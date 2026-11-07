@@ -276,7 +276,7 @@ Reglas actuales:
 - Importaciones nuevas de Contifico/Meta: `is_active = false`.
 - El sync de Contifico no debe pisar el contenido aprobado.
 - Las variantes nuevas creadas por el reconciliador Meta quedan inactivas.
-- Los productos nuevos creados desde Meta quedan inactivos bajo la categoría `Meta` / `Catálogo Meta`.
+- Los productos nuevos creados desde Meta quedan inactivos y se asignan a la taxonomía canónica (`Sillas`, `Taburetes`, `Bases`, `Mesas`, `Otros`); lo no clasificable va a `Otros` / `Otros`.
 
 El ERP descarga todos los productos (`active=all`) y filtra en cliente. Por defecto el dropdown `Actividad` muestra `Activos`; el usuario puede elegir `Inactivos` o `Todos`. Los inactivos se ven con fondo suave y badge `Inactivo`, sin atenuar texto ni imágenes; sus variantes inactivas muestran badge `Inactiva`.
 
@@ -564,7 +564,7 @@ Regla: `producto + color/atributo`; si el color es `Estándar` o no existe, usa 
 Altosa es la fuente de verdad. El CRUD del ERP se apoya en la API de Altosa y en sus write-through a Meta/Contifico:
 
 - **Estados**: `1 = activo`, `2 = inactivo`, `3 = anulado`. `isActive` se deriva: solo el estado 1 está activo.
-- **Taxonomía**: el formulario usa dos dropdowns dependientes, **Categoría** y **Subcategoría**, desde `GET /api/v1/categories` (Altosa). Se guardan los IDs (`categoryId`/`subcategoryId`); Altosa deriva la categoría desde la subcategoría. El filtro de productos usa las categorías reales, no una lista fija.
+- **Taxonomía**: el formulario usa dos dropdowns dependientes, **Categoría** y **Subcategoría**, desde `GET /api/v1/categories` (Altosa). Se guardan los IDs (`categoryId`/`subcategoryId`); Altosa deriva la categoría desde la subcategoría. El filtro de productos usa las categorías reales, no una lista fija. La taxonomía canónica es `Sillas`, `Taburetes`, `Bases`, `Mesas`, `Otros` con las subcategorías `Sillas Tapizadas`, `Sillas de Plastico`, `Sillas de Oficina`, `Sillas Bistro y exterior`, `Taburetes`, `Bases`, `Mesas`, `Otros`; Altosa normaliza sync/imports y `scripts/normalize-taxonomy.sh` purga lo no canónico.
 - **Palabras clave / sinónimos**: se guardan editables en `products.palabras_clave` (arreglo JSON). Si el producto nunca tuvo palabras propias (`NULL`), el ERP muestra sugerencias derivadas de nombre/categoría/variantes; al guardar quedan persistidas y se pueden borrar (`[]`).
 - **Crear/actualizar producto o variante**: Altosa guarda primero; los cambios de nombre, descripción, precio, imagen, stock/disponibilidad y estado se propagan a Meta/Contifico de forma best-effort. Si el catálogo externo falla, el cambio local no se pierde y la salud de mapeos reporta la diferencia.
 - **Eliminar en el ERP**: no borra físicamente ni en Altosa ni en Meta/Contifico. El producto y sus variantes pasan a estado 3 (anulados) y se desactivan en Meta/Contifico (availability `out of stock` / estado `I`). Aparecen en el filtro **Actividad → Anulados**.
@@ -608,7 +608,7 @@ En Commerce Manager: elige **Utiliza una URL**, pega la URL, usuario y contrase�
 
 ### Reconciliación WooCommerce
 
-`scripts/woocommerce-reconcile.mjs` cruza `woo_commerce/productos_woocommerce.json` contra Altosa por `WC-<id de Woo>` (`meta_retailer_id`), slug y nombre. Es dry-run por defecto; `--apply` crea los faltantes en la subcategoría **Catálogo Meta** con `meta_retailer_id`, precio, imagen, URL y stock de Woo.
+`scripts/woocommerce-reconcile.mjs` cruza `woo_commerce/productos_woocommerce.json` contra Altosa por `WC-<id de Woo>` (`meta_retailer_id`), slug y nombre. Es dry-run por defecto; `--apply` crea los faltantes en **Otros / Otros** (o con `--subcategory-id`) con `meta_retailer_id`, precio, imagen, URL y stock de Woo.
 
 Resultado del 2026-11-04: 417 existentes + 31 creados con meta ID + 8 creados sin meta ID (aún no existen en Meta) + 2 duplicados existentes (Romeo Beige/Gris) = los 458 productos Woo están representados en Altosa. Los 8 sin meta ID se publican con su SKU estable `WC-<id>` y se pueden mapear cuando existan en Meta.
 

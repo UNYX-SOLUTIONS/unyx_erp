@@ -86,7 +86,7 @@ WooCommerce:
   2 duplicados existentes (Romeo Beige/Gris; no se duplicaron)
 ```
 
-Los 39 productos nuevos se crearon activos en la subcategoría **Catálogo Meta**. Los 8 sin meta ID usan su SKU `WC-<id>` como ID de feed.
+Los 39 productos nuevos se crearon activos y, tras la normalización de taxonomía, quedan en las categorías canónicas (los no clasificables en **Otros / Otros**). Los 8 sin meta ID usan su SKU `WC-<id>` como ID de feed.
 
 ## 4. Módulo Productos: lo más importante
 
@@ -147,6 +147,12 @@ Al editar un producto o variante ya mapeado, Altosa actualiza Meta y Contifico:
 - Fuente: `GET /api/v1/categories` de Altosa (vía BFF).
 - Se guardan `categoryId`/`subcategoryId`; Altosa deriva la categoría desde la subcategoría.
 - Se eliminó el campo “Línea” del formulario; el filtro del listado ahora es **Categoría** y usa categorías reales.
+- **Taxonomía canónica** (solo estas opciones en los dropdowns):
+  - Categorías: `Sillas`, `Taburetes`, `Bases`, `Mesas`, `Otros`.
+  - Subcategorías: `Sillas Tapizadas`, `Sillas de Plastico`, `Sillas de Oficina`, `Sillas Bistro y exterior`, `Taburetes`, `Bases`, `Mesas`, `Otros`.
+  - Altosa normaliza cualquier categoría que llegue de Contifico, Meta, WooCommerce o sync legacy. Lo desconocido cae en `Otros / Otros`.
+  - `scripts/normalize-taxonomy.sh` remapea productos existentes y elimina categorías/subcategorías vacías no canónicas. Dry-run por defecto; `--apply` para escribir.
+  - Estado detectado el 2026-11-07: 966 productos, 34 categorías y 41 subcategorías. El objetivo después de normalizar es 5 categorías y 8 subcategorías.
 - **Palabras clave / sinónimos**:
   - Se guardan en `products.palabras_clave` (JSON).
   - `NULL` = nunca tuvo palabras propias; el ERP muestra sugerencias derivadas.
@@ -233,6 +239,8 @@ Orden obligatorio: **Altosa primero**, luego ERP.
 cd /docker/altosa_infrastructure
 sudo bash update.sh --api-only
 
+# Usa la MISMA ruta/proyecto Compose de la instalación actual.
+# En este VPS puede ser /docker/unyx_erp; verifica antes con docker inspect.
 cd /opt/unyx-erp
 sudo bash deploy/deploy-prod.sh
 ```
@@ -243,6 +251,12 @@ sudo bash deploy/deploy-prod.sh
   - `contifico_mapping.sql` (`contifico_id`, `contifico_sku`, `contifico_mapping_locked`)
   - más las de Meta/Kommo existentes.
 - El deploy de Altosa recompila la API y ejecuta el backfill de nombres.
+- Después de desplegar Altosa, normaliza la taxonomía existente:
+  ```bash
+  cd /docker/altosa_infrastructure
+  bash scripts/normalize-taxonomy.sh              # dry-run + reporte
+  bash scripts/normalize-taxonomy.sh --apply      # remapea y purga vacías
+  ```
 - El deploy del ERP no requiere migración nueva.
 - Si se ejecuta por git: commit/push primero. Si se usan los scripts `deploy.ps1`/`deploy-prod.ps1`, suben el working tree.
 - El `.env` de Altosa debe tener `META_FEED_USER`/`META_FEED_PASSWORD` para el feed Basic Auth; el compose las pasa al contenedor.
@@ -273,6 +287,13 @@ Backfill de nombres:
 ```bash
 bash scripts/backfill-variant-names.sh
 bash scripts/backfill-variant-names.sh --apply
+```
+
+Normalizar taxonomía:
+
+```bash
+bash scripts/normalize-taxonomy.sh
+bash scripts/normalize-taxonomy.sh --apply
 ```
 
 Feed:
