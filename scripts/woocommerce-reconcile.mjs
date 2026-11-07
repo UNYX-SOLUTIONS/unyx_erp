@@ -6,7 +6,7 @@
  * - Cruza cada producto contra Altosa por `WC-<id de Woo>` (meta_retailer_id),
  *   luego por slug y nombre.
  * - Reporta los que faltan y los candidatos duplicados.
- * - Con `--apply` crea en Altosa los faltantes (subcategoría Catálogo Meta),
+ * - Con `--apply` crea en Altosa los faltantes (subcategoría Otros/Otros),
  *   con una variante, `meta_retailer_id=WC-<id>`, precio, imagen, URL y stock.
  * - Es idempotente: al volver a correrlo, los creados se reconocen por meta ID.
  *
@@ -66,7 +66,9 @@ const file = readOption('file') ?? DEFAULT_FILE;
 const reportPath = readOption('report') ?? DEFAULT_REPORT;
 const summaryPath = readOption('summary') ?? DEFAULT_SUMMARY;
 const apply = process.argv.includes('--apply');
-const subcategoryId = Number(readOption('subcategory-id') ?? 41);
+let subcategoryId = readOption('subcategory-id')
+  ? Number(readOption('subcategory-id'))
+  : null;
 const estadoId = Number(readOption('estado-id') ?? 1);
 const limitRaw = readOption('limit');
 const limit = limitRaw ? Number(limitRaw) : null;
@@ -140,6 +142,22 @@ function wooUrl(product) {
 
 const csvEscape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 
+async function resolveDefaultSubcategoryId() {
+  const categories = await api('/api/v1/categories');
+  const category = (categories ?? []).find(
+    (item) => normalize(item.nombre) === 'otros'
+  );
+  const subcategory = (category?.subcategorias ?? []).find(
+    (item) => normalize(item.nombre) === 'otros'
+  );
+  if (!subcategory) {
+    throw new Error(
+      'No existe la subcategoría Otros/Otros en Altosa. Ejecuta normalize-taxonomy en Altosa.'
+    );
+  }
+  return subcategory.id;
+}
+
 async function api(pathname, { method = 'GET', body } = {}) {
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -178,6 +196,10 @@ async function api(pathname, { method = 'GET', body } = {}) {
     }
   }
   throw lastError;
+}
+
+if (subcategoryId === null) {
+  subcategoryId = await resolveDefaultSubcategoryId();
 }
 
 const woo = JSON.parse(fs.readFileSync(file, 'utf8'));

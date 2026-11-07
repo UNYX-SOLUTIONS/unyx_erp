@@ -219,12 +219,17 @@ correcto.
 | `codigo` | `product_variants.contifico_sku` y `sku` de la variante |
 | `nombre` | `products.producto` + color (nombre plano al crear en Contifico) |
 | `descripcion` | `products.descripcion` / `product_variants.descripcion` |
-| `categoria_id` | `categories.nombre` / `subcategories.nombre` |
+| `categoria_id` | taxonomía canónica de Altosa (`Sillas`/`Taburetes`/`Bases`/`Mesas`/`Otros`) |
 | `pvp1` | `product_variants.precio_usd` |
 | `cantidad_stock` | `especificacionesAdicionales.stock` |
 | `estado` (`A`/`I`) | `is_active` de producto/variante |
 | `codigo_barra`, `porcentaje_iva`, `minimo`, `marca_nombre`, `tipo` | `especificacionesAdicionales` |
 | `imagen` | `product_variants.imagen_url` (read-only en Contifico) |
+
+Altosa no crea categorías nuevas a partir de la categoría de Contifico: la
+normaliza a la taxonomía canónica y lo que no puede clasificar cae en
+`Otros / Otros`. Para remapear datos históricos: `scripts/normalize-taxonomy.sh`
+(dry-run) y `--apply`.
 
 ## Detalles de la API v1 (conservados)
 

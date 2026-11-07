@@ -142,7 +142,7 @@ export async function syncLocalProductToAltosa(
         syncAltosaProducts(
           [options.updateTaxonomy ? { ...payload, updateTaxonomy: true } : payload],
           {
-            matchByName: options.matchByName ?? false,
+            matchByName: options.matchByName ?? options.updateTaxonomy ?? false,
             syncExternals: options.syncExternals ?? false,
             writeThroughMeta: options.writeThroughMeta ?? false,
             writeThroughContifico: options.writeThroughContifico ?? false,
