@@ -198,6 +198,10 @@ correcto.
 3. **Editar variante** → Altosa guarda el cambio local y luego intenta
    actualizar `nombre`, `descripcion`, `pvp1` y `estado` en Contifico
    (best-effort; si falla, el cambio local se conserva y queda en logs).
+   **La subcategoría de Altosa se envía como categoría de Contifico.** Si la
+   variante está en `Sillas Tapizadas`, Contifico recibe/busca esa categoría
+   por nombre exacto y, si no existe, la crea. Si no hay subcategoría, se
+   conserva la categoría actual de Contifico.
    El SKU de una variante mapeada está bloqueado; se cambia en Contifico o se
    quita el mapeo.
    Editar una variante **no** vuelve a crear mapeos quitados. Al quitar el
@@ -219,17 +223,18 @@ correcto.
 | `codigo` | `product_variants.contifico_sku` y `sku` de la variante |
 | `nombre` | `products.producto` + color (nombre plano al crear en Contifico) |
 | `descripcion` | `products.descripcion` / `product_variants.descripcion` |
-| `categoria_id` | taxonomía canónica de Altosa (`Sillas`/`Taburetes`/`Bases`/`Mesas`/`Otros`) |
+| `categoria_id` | subcategoría de Altosa (`Sillas Tapizadas`, `Taburetes`, etc.); se busca por nombre exacto o se crea en Contifico |
 | `pvp1` | `product_variants.precio_usd` |
 | `cantidad_stock` | `especificacionesAdicionales.stock` |
 | `estado` (`A`/`I`) | `is_active` de producto/variante |
 | `codigo_barra`, `porcentaje_iva`, `minimo`, `marca_nombre`, `tipo` | `especificacionesAdicionales` |
 | `imagen` | `product_variants.imagen_url` (read-only en Contifico) |
 
-Altosa no crea categorías nuevas a partir de la categoría de Contifico: la
-normaliza a la taxonomía visible y lo que no puede clasificar cae en
-`Otros / Otros`, que es una categoría de sistema oculta. La taxonomía se
-administra desde **Base de conocimiento → Categorías** en el ERP.
+Al leer/sincronizar, Altosa normaliza la categoría de Contifico a su taxonomía
+visible y lo que no puede clasificar cae en `Otros / Otros`, que es una
+categoría de sistema oculta. Al escribir desde el ERP, la subcategoría de
+Altosa se envía como categoría de Contifico. La taxonomía se administra desde
+**Base de conocimiento → Categorías** en el ERP.
 
 ## Detalles de la API v1 (conservados)
 

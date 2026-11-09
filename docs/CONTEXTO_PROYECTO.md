@@ -572,9 +572,9 @@ Altosa es la fuente de verdad. El CRUD del ERP se apoya en la API de Altosa y en
 - **Inactivar un producto** (estado 2) inactiva automáticamente todas sus variantes. Inactivar una variante solo afecta a esa variante. El toggle tiene confirmación antes de inactivar.
 - Editar un producto/variante anulado sin cambiar explícitamente de estado **no lo restaura**; para volver a activarlo se usa el toggle correspondiente.
 - **Edición con mapeo externo**:
-  - Producto: nombre, descripción, categoría/subcategoría y estado se propagan a Meta/Contifico.
+  - Producto: nombre, descripción y estado se propagan a Meta/Contifico. La categoría/subcategoría es propia de Altosa; **la subcategoría se envía como categoría de Contifico** (por nombre exacto, se crea si no existe).
   - Variante: nombre, color, descripción, precio, imagen y estado se propagan a Meta/Contifico.
-  - Meta recibe `price` en centavos y `availability`; Contifico recibe `estado` (`A`/`I`) y `categoria_id`.
+  - Meta recibe `price` en centavos y `availability`; Contifico recibe `estado` (`A`/`I`) y la subcategoría de Altosa como `categoria_id`.
   - Cambiar el nombre del producto actualiza los nombres automáticos de las variantes; los nombres manuales se conservan.
   - Cambiar el color de una variante con nombre automático actualiza el nombre; con nombre manual se conserva.
   - El SKU de una variante mapeada no se puede cambiar desde Altosa.
@@ -982,7 +982,7 @@ frontend/src/features/ai-knowledge-base/products/hooks/
 - Contifico v2 es la fuente de listado/búsqueda/sync (~1.367 productos); v1 está incompleto (784).
 - WooCommerce: 458 productos representados; 39 creados; 2 duplicados; 8 sin meta ID.
 - El CRUD de productos/variantes está implementado: crear, editar, activar/inactivar, anular (estado 3), sin borrado definitivo.
-- Editar producto/variante propaga a Meta/Contifico (nombre, descripción, precio, imagen, estado, categoría) de forma best-effort.
+- Editar producto/variante propaga a Meta/Contifico (nombre, descripción, precio, imagen, estado) de forma best-effort. La subcategoría de Altosa se envía como categoría de Contifico, con búsqueda por nombre exacto y creación si no existe.
 - Categoría/subcategoría se seleccionan desde Altosa; las palabras clave son editables y persistentes.
 - El feed CSV de Meta está disponible y el ERP tiene botón de descarga.
 - Pendientes principales: importar los ~583 productos Contifico faltantes, resolver cobertura de variantes sin Contifico/Meta y agregar warnings/health de precio-descripción.
