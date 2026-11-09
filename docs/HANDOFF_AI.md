@@ -123,10 +123,10 @@ Los 39 productos nuevos se crearon activos y, tras la normalización de taxonom�
 
 Al editar un producto o variante ya mapeado, Altosa actualiza Meta y Contifico:
 
-- Producto: nombre, descripción, categoría/subcategoría, estado.
+- Producto: nombre, descripción, categoría/subcategoría en Altosa, estado.
 - Variante: nombre, color, descripción, precio, imagen, estado.
 - Meta recibe: `name`, `description`, `price` (entero en centavos), `image_url`, `url`, `availability`.
-- Contifico recibe: `nombre`, `descripcion`, `pvp1`, `estado` (`A`/`I`), `categoria_id`.
+- Contifico recibe: `nombre`, `descripcion`, `pvp1`, `estado` (`A`/`I`) y, como `categoria_id`, **la subcategoría de Altosa** (`Sillas Tapizadas`, `Taburetes`, `Bases`, `Mesas`, etc.). Se busca por nombre exacto en Contifico; si no existe, se crea. Si la variante no tiene subcategoría, se conserva la categoría actual de Contifico.
 - El nombre de la variante se propaga a Meta/Contifico.
 - Renombrar un producto actualiza los nombres automáticos de sus variantes; los nombres manuales se conservan.
 - Si el nombre de la variante era automático y se cambia el color, el nombre se actualiza; si era manual, se respeta.
