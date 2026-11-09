@@ -175,6 +175,25 @@ export async function listCategoriesAdmin(): Promise<
   const response = await apiClient.get<ApiResponse<TaxonomyCategoryDto[]>>(
     `${BASE}/categories?scope=admin`
   );
+  const categories = response.data.data;
+  const hasAdminShape = categories.every(
+    (category) =>
+      typeof category.isActive === 'boolean' &&
+      typeof category.isSystem === 'boolean' &&
+      typeof category.sortOrder === 'number' &&
+      typeof category.productCount === 'number' &&
+      category.subcategorias.every(
+        (subcategory) =>
+          typeof subcategory.isActive === 'boolean' &&
+          typeof subcategory.isSystem === 'boolean' &&
+          typeof subcategory.productCount === 'number'
+      )
+  );
+  if (!hasAdminShape) {
+    throw new Error(
+      'Altosa no está actualizado: la vista de administración de categorías no devolvió isActive/isSystem/productCount. Despliega altosa-api con update.sh --api-only.'
+    );
+  }
   return response.data;
 }
 
