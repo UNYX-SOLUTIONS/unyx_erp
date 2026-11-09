@@ -30,8 +30,8 @@ import type {
   TaxonomyCategoryDto,
   TaxonomySubcategoryDto,
 } from '../../../types/product.types';
-import { CategoryFormDialog } from '../../../../catalogs/components/CategoryFormDialog';
-import { SubcategoryFormDialog } from '../../../../catalogs/components/SubcategoryFormDialog';
+import { CategoryFormDialog } from '../../../../categories/components/CategoryFormDialog';
+import { SubcategoryFormDialog } from '../../../../categories/components/SubcategoryFormDialog';
 
 const CREATE_CATEGORY_VALUE = '__create_category__';
 const CREATE_SUBCATEGORY_VALUE = '__create_subcategory__';

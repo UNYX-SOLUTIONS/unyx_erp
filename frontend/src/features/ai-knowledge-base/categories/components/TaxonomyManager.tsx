@@ -28,7 +28,7 @@ import {
   useDeleteSubcategory,
   useUpdateCategory,
   useUpdateSubcategory,
-} from '../../products/hooks/useTaxonomyAdmin';
+} from '../hooks/useTaxonomyAdmin';
 import type {
   TaxonomyCategoryDto,
   TaxonomySubcategoryDto,
