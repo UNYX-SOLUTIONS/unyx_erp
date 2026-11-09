@@ -9,14 +9,11 @@ import { useAuthStore } from '../stores/auth-store';
 export function useLogout() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const refreshToken = useAuthStore((state) => state.refreshToken);
   const clearSession = useAuthStore((state) => state.clearSession);
 
   return useMutation({
     mutationFn: async () => {
-      if (refreshToken) {
-        await authApi.logout(refreshToken).catch(() => undefined);
-      }
+      await authApi.logout().catch(() => undefined);
     },
     onSuccess: () => {
       clearSession();

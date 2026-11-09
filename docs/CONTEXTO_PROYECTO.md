@@ -12,6 +12,13 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
 
 ### Actualización 2026-11-09
 
+- **Auth multi-tenant (SaaS)**: el ERP ahora modela `Company` como tenant y
+  `User.companyId` aísla todas las queries. `User.role` es
+  `OWNER | ADMIN | MEMBER`; existe `Invitation` con token UUID de 48 h. El
+  registro público crea empresa + OWNER, y OWNER/ADMIN invitan al equipo desde
+  `Ajustes → Usuarios` o vía `/register?invite=TOKEN`. El access token JWT vive
+  en memoria y el refresh token en cookie httpOnly. Ver
+  [`docs/auth-multi-tenant.md`](./auth-multi-tenant.md).
 - **Taxonomía administrable**: la vista `Base de conocimiento → Categorías`
   (`/ai/knowledge-base/categories`) permite crear categorías con su primera
   subcategoría, crear subcategorías, renombrar, activar/desactivar y eliminar

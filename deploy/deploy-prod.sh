@@ -33,10 +33,17 @@ set -a
 # shellcheck source=/dev/null
 source "$ENV_FILE"
 set +a
+# Valores derivados para el auth multi-tenant si no están en .env.production.
+export APP_PUBLIC_URL="${APP_PUBLIC_URL:-https://$UNYX_DOMAIN}"
+export COOKIE_SECURE="${COOKIE_SECURE:-true}"
 require_var() { [ -n "${!1:-}" ] || fail "Falta $1 en $ENV_FILE"; }
-for key in UNYX_DOMAIN POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB JWT_ACCESS_SECRET JWT_REFRESH_SECRET ALTOSA_API_URL ALTOSA_API_KEY; do
+for key in UNYX_DOMAIN POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB JWT_ACCESS_SECRET JWT_REFRESH_SECRET APP_PUBLIC_URL ALTOSA_API_URL ALTOSA_API_KEY; do
   require_var "$key"
 done
+[[ "$APP_PUBLIC_URL" =~ ^https:// ]] || fail "APP_PUBLIC_URL debe utilizar HTTPS."
+case "$APP_PUBLIC_URL" in
+  *localhost*|*127.0.0.1*) fail "APP_PUBLIC_URL no puede apuntar a localhost en producción." ;;
+esac
 [ "${#POSTGRES_PASSWORD}" -ge 16 ] || fail "POSTGRES_PASSWORD debe tener al menos 16 caracteres."
 [ "${#JWT_ACCESS_SECRET}" -ge 32 ] || fail "JWT_ACCESS_SECRET debe tener al menos 32 caracteres."
 [ "${#JWT_REFRESH_SECRET}" -ge 32 ] || fail "JWT_REFRESH_SECRET debe tener al menos 32 caracteres."

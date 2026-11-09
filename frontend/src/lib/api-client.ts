@@ -7,6 +7,7 @@ import type { AuthResponse } from '@/features/auth/types/auth-types';
 export const apiClient = axios.create({
   baseURL: siteConfig.apiUrl,
   timeout: 15000,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -15,16 +16,14 @@ type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 let refreshPromise: Promise<string> | null = null;
 
 async function refreshAccessToken(): Promise<string> {
-  const { refreshToken } = useAuthStore.getState();
-  if (!refreshToken) {
-    throw new Error('Sin refresh token disponible');
-  }
   const response = await axios.post<ApiResponse<AuthResponse>>(
     `${siteConfig.apiUrl}/api/v1/auth/refresh`,
-    { refreshToken }
+    undefined,
+    { withCredentials: true }
   );
-  useAuthStore.getState().setSession(response.data.data.user, response.data.data.tokens);
-  return response.data.data.tokens.accessToken;
+  const { user, company, permissions, tokens } = response.data.data;
+  useAuthStore.getState().setSession(user, company, permissions, tokens);
+  return tokens.accessToken;
 }
 
 apiClient.interceptors.request.use((config) => {

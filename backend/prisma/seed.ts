@@ -65,6 +65,7 @@ async function main() {
     update: {},
     create: {
       name: 'Unyx Demo',
+      slug: 'unyx-demo',
       legalName: 'Unyx Solutions Demo',
       taxId: DEMO_COMPANY_TAX_ID,
       email: 'demo@unyx.erp',
@@ -76,7 +77,7 @@ async function main() {
 
   const adminUser = await prisma.user.upsert({
     where: { email: DEMO_ADMIN_EMAIL },
-    update: { username: DEMO_ADMIN_USERNAME },
+    update: { username: DEMO_ADMIN_USERNAME, role: 'OWNER' },
     create: {
       companyId: demoCompany.id,
       email: DEMO_ADMIN_EMAIL,
@@ -84,6 +85,7 @@ async function main() {
       passwordHash: await bcrypt.hash(demoAdminPassword, 12),
       firstName: 'Xavier',
       lastName: 'Naranjo',
+      role: 'OWNER',
       isSuperAdmin: true,
       emailVerified: true,
     },

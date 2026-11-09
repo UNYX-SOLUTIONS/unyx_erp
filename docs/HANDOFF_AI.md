@@ -338,7 +338,25 @@ pnpm type-check && pnpm lint && pnpm build
 10. No hay borrado definitivo; Contifico/Meta conservan los ítems desactivados.
 11. Verificar `git status` antes de desplegar. El deploy por scripts sube el working tree; el deploy por git exige commit/push. Recordar que `update.sh` no actualiza el código por sí solo. La migración de taxonomía ya fue corregida a `id_categoria` y validada de forma idempotente.
 
-## 11. Reglas para la próxima IA
+## 11. Auth multi-tenant (ERP)
+
+El auth vive solo en `unyx-postgres` y se implementó el 2026-11-09:
+
+- `Company` es el tenant; `User.companyId` aísla todas las queries.
+- `User.role` es `CompanyRole`: `OWNER | ADMIN | MEMBER`.
+- `Invitation` invita por email con token UUID y expiración de 48 h.
+- Access token JWT (15 min) en memoria del frontend; refresh token en cookie
+  `httpOnly` (`unyx_refresh_token`).
+- Registro público crea empresa + OWNER; los OWNER/ADMIN invitan al equipo.
+- Endpoints: `/api/v1/auth/*`, `/api/v1/users`, `/api/v1/invitations`.
+- El frontend tiene `/register` (también acepta `?invite=TOKEN`) y
+  `Ajustes → Usuarios` para gestionar el equipo.
+- Detalle completo, variables SMTP y migración: `docs/auth-multi-tenant.md`.
+
+Regla: **no leer `companyId` de parámetros/body del cliente**; siempre del JWT
+inyectado por `authenticate`.
+
+## 12. Reglas para la próxima IA
 
 - No inventar conteos: consultar la API/SQL.
 - No tocar mapeos Meta/Contifico de producción sin respaldo y confirmación.

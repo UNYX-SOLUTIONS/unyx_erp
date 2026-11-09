@@ -1,0 +1,129 @@
+import { StatusCodes } from 'http-status-codes';
+import type { CompanyRole, Invitation } from '@prisma/client';
+import { prisma } from '../../config/database';
+import { ApiError } from '../../utils/api-error';
+import { writeAudit } from '../../utils/audit';
+import { buildInvitationUrl, sendInvitationEmail } from './invitation-email';
+import { createInvitationToken } from '../auth/auth-service';
+import type { CreateInvitationInput } from './invitations-schema';
+
+export interface InvitationDto {
+  id: string;
+  email: string;
+  role: CompanyRole;
+  token: string;
+  inviteUrl: string;
+  expiresAt: string;
+  createdAt: string;
+  expired: boolean;
+}
+
+export interface CreateInvitationResult {
+  invitation: InvitationDto;
+  emailDelivered: boolean;
+}
+
+function toInvitationDto(invitation: Invitation): InvitationDto {
+  return {
+    id: invitation.id,
+    email: invitation.email,
+    role: invitation.role,
+    token: invitation.token,
+    inviteUrl: buildInvitationUrl(invitation.token),
+    expiresAt: invitation.expiresAt.toISOString(),
+    createdAt: invitation.createdAt.toISOString(),
+    expired: invitation.expiresAt.getTime() <= Date.now(),
+  };
+}
+
+export async function listInvitations(companyId: string): Promise<InvitationDto[]> {
+  const invitations = await prisma.invitation.findMany({
+    where: { companyId },
+    orderBy: { createdAt: 'desc' },
+  });
+  return invitations.map(toInvitationDto);
+}
+
+export async function createInvitation(
+  actor: AuthUser,
+  input: CreateInvitationInput
+): Promise<CreateInvitationResult> {
+  if (input.role === 'OWNER' && actor.role !== 'OWNER' && !actor.isSuperAdmin) {
+    throw new ApiError(
+      StatusCodes.FORBIDDEN,
+      'Solo el propietario de la empresa puede invitar con rol Propietario',
+      'INVITATION_ROLE_FORBIDDEN'
+    );
+  }
+
+  const existingUser = await prisma.user.findUnique({ where: { email: input.email } });
+  if (existingUser) {
+    throw new ApiError(
+      StatusCodes.CONFLICT,
+      'El email ya pertenece a un usuario registrado',
+      'INVITATION_EMAIL_EXISTS'
+    );
+  }
+
+  const { token, expiresAt } = createInvitationToken();
+  const invitation = await prisma.invitation.upsert({
+    where: { companyId_email: { companyId: actor.companyId, email: input.email } },
+    update: { role: input.role, token, expiresAt },
+    create: {
+      companyId: actor.companyId,
+      email: input.email,
+      role: input.role,
+      token,
+      expiresAt,
+    },
+  });
+
+  const [company, inviter] = await Promise.all([
+    prisma.company.findUnique({ where: { id: actor.companyId } }),
+    prisma.user.findUnique({ where: { id: actor.id } }),
+  ]);
+  if (!company) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Empresa no encontrada', 'COMPANY_NOT_FOUND');
+  }
+
+  const inviteUrl = buildInvitationUrl(invitation.token);
+  const { delivered } = await sendInvitationEmail({
+    to: invitation.email,
+    companyName: company.name,
+    inviterName: `${inviter?.firstName ?? 'Un administrador'} ${inviter?.lastName ?? ''}`.trim(),
+    role: invitation.role,
+    inviteUrl,
+    expiresAt: invitation.expiresAt,
+  });
+
+  await writeAudit({
+    companyId: actor.companyId,
+    userId: actor.id,
+    action: 'auth.invitation.create',
+    entity: 'Invitation',
+    entityId: invitation.id,
+    newValues: { email: invitation.email, role: invitation.role },
+  });
+
+  return { invitation: toInvitationDto(invitation), emailDelivered: delivered };
+}
+
+export async function revokeInvitation(actor: AuthUser, id: string): Promise<void> {
+  const result = await prisma.invitation.deleteMany({
+    where: { id, companyId: actor.companyId },
+  });
+  if (result.count === 0) {
+    throw new ApiError(
+      StatusCodes.NOT_FOUND,
+      'Invitación no encontrada',
+      'INVITATION_NOT_FOUND'
+    );
+  }
+  await writeAudit({
+    companyId: actor.companyId,
+    userId: actor.id,
+    action: 'auth.invitation.revoke',
+    entity: 'Invitation',
+    entityId: id,
+  });
+}

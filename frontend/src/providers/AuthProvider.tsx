@@ -1,29 +1,34 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { authApi } from '@/features/auth/api/auth-api';
 import { useAuthStore } from '@/features/auth/stores/auth-store';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isHydrated = useAuthStore((state) => state.isHydrated);
-  const accessToken = useAuthStore((state) => state.accessToken);
-  const user = useAuthStore((state) => state.user);
-  const setUser = useAuthStore((state) => state.setUser);
+  const setSession = useAuthStore((state) => state.setSession);
   const clearSession = useAuthStore((state) => state.clearSession);
+  const setHydrated = useAuthStore((state) => state.setHydrated);
+  const started = useRef(false);
 
   useEffect(() => {
-    if (!isHydrated || !accessToken || user) {
+    if (isHydrated || started.current) {
       return;
     }
+    started.current = true;
     authApi
-      .me()
+      .refresh()
       .then((response) => {
-        setUser(response.data.user, response.data.company, response.data.permissions);
+        const { user, company, permissions, tokens } = response.data;
+        setSession(user, company, permissions, tokens);
       })
       .catch(() => {
         clearSession();
+      })
+      .finally(() => {
+        setHydrated(true);
       });
-  }, [isHydrated, accessToken, user, setUser, clearSession]);
+  }, [isHydrated, setSession, clearSession, setHydrated]);
 
   return <>{children}</>;
 }

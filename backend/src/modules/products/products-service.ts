@@ -17,22 +17,6 @@ import type {
   VariantDto,
 } from './products-types';
 
-const DEFAULT_COMPANY_TAX_ID = '0000000000001';
-
-export async function resolveCompanyId(): Promise<string> {
-  const company =
-    (await prisma.company.findUnique({ where: { taxId: DEFAULT_COMPANY_TAX_ID } })) ??
-    (await prisma.company.findFirst({ orderBy: { createdAt: 'asc' } }));
-  if (!company) {
-    throw new ApiError(
-      StatusCodes.PRECONDITION_FAILED,
-      'No hay una empresa configurada',
-      'COMPANY_NOT_CONFIGURED'
-    );
-  }
-  return company.id;
-}
-
 function toVariantDto(variant: KbProductVariant): VariantDto {
   return {
     id: variant.id,
@@ -127,8 +111,11 @@ async function generateVariantSku(
   }
 }
 
-export async function listProducts(filters: ProductListFilters): Promise<ProductListResult> {
-  const companyId = await resolveCompanyId();
+export async function listProducts(
+  actor: AuthUser,
+  filters: ProductListFilters
+): Promise<ProductListResult> {
+  const companyId = actor.companyId;
   const { skip, take, page, limit } = getPagination({
     page: filters.page,
     limit: filters.limit,
@@ -182,10 +169,9 @@ export async function listProducts(filters: ProductListFilters): Promise<Product
   };
 }
 
-export async function getProductById(id: string): Promise<ProductDetailDto> {
-  const companyId = await resolveCompanyId();
+export async function getProductById(actor: AuthUser, id: string): Promise<ProductDetailDto> {
   const product = await prisma.kbProduct.findFirst({
-    where: { id, companyId, deletedAt: null },
+    where: { id, companyId: actor.companyId, deletedAt: null },
     include: {
       variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } },
     },
@@ -200,6 +186,7 @@ export async function getProductById(id: string): Promise<ProductDetailDto> {
 }
 
 export async function createProduct(
+  actor: AuthUser,
   input: CreateProductInput,
   options: {
     syncExternals?: boolean;
@@ -209,7 +196,7 @@ export async function createProduct(
     matchByName?: boolean;
   } = {}
 ): Promise<ProductDetailDto> {
-  const companyId = await resolveCompanyId();
+  const companyId = actor.companyId;
 
   const existing = await prisma.kbProduct.findUnique({
     where: { companyId_sku: { companyId, sku: input.sku } },
@@ -282,6 +269,7 @@ export async function createProduct(
 
   await writeAudit({
     companyId,
+    userId: actor.id,
     action: 'kb-product.create',
     entity: 'KbProduct',
     entityId: product.id,
@@ -295,15 +283,16 @@ export async function createProduct(
     writeThroughMeta: options.writeThroughMeta ?? false,
     writeThroughContifico: options.writeThroughContifico ?? false,
   });
-  return getProductById(product.id);
+  return getProductById(actor, product.id);
 }
 
 export async function updateProduct(
+  actor: AuthUser,
   id: string,
   input: UpdateProductInput,
   options: { writeThroughMeta?: boolean; writeThroughContifico?: boolean } = {}
 ): Promise<ProductDetailDto> {
-  const companyId = await resolveCompanyId();
+  const companyId = actor.companyId;
 
   const existing = await prisma.kbProduct.findFirst({
     where: { id, companyId, deletedAt: null },
@@ -357,6 +346,7 @@ export async function updateProduct(
 
   await writeAudit({
     companyId,
+    userId: actor.id,
     action: 'kb-product.update',
     entity: 'KbProduct',
     entityId: product.id,
@@ -369,11 +359,11 @@ export async function updateProduct(
     writeThroughMeta: options.writeThroughMeta ?? false,
     writeThroughContifico: options.writeThroughContifico ?? false,
   });
-  return getProductById(id);
+  return getProductById(actor, id);
 }
 
-export async function deleteProduct(id: string): Promise<ProductDto> {
-  const companyId = await resolveCompanyId();
+export async function deleteProduct(actor: AuthUser, id: string): Promise<ProductDto> {
+  const companyId = actor.companyId;
 
   const existing = await prisma.kbProduct.findFirst({
     where: { id, companyId, deletedAt: null },
@@ -402,6 +392,7 @@ export async function deleteProduct(id: string): Promise<ProductDto> {
 
   await writeAudit({
     companyId,
+    userId: actor.id,
     action: 'kb-product.delete',
     entity: 'KbProduct',
     entityId: product.id,
@@ -411,10 +402,9 @@ export async function deleteProduct(id: string): Promise<ProductDto> {
   return toProductDto(product, []);
 }
 
-export async function listVariants(productId: string): Promise<VariantDto[]> {
-  const companyId = await resolveCompanyId();
+export async function listVariants(actor: AuthUser, productId: string): Promise<VariantDto[]> {
   const product = await prisma.kbProduct.findFirst({
-    where: { id: productId, companyId, deletedAt: null },
+    where: { id: productId, companyId: actor.companyId, deletedAt: null },
   });
   if (!product) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
@@ -426,8 +416,12 @@ export async function listVariants(productId: string): Promise<VariantDto[]> {
   return variants.map(toVariantDto);
 }
 
-export async function addVariant(productId: string, input: CreateVariantInput): Promise<VariantDto> {
-  const companyId = await resolveCompanyId();
+export async function addVariant(
+  actor: AuthUser,
+  productId: string,
+  input: CreateVariantInput
+): Promise<VariantDto> {
+  const companyId = actor.companyId;
   const product = await prisma.kbProduct.findFirst({
     where: { id: productId, companyId, deletedAt: null },
     include: { _count: { select: { variants: true } } },
@@ -463,6 +457,7 @@ export async function addVariant(productId: string, input: CreateVariantInput): 
 
   await writeAudit({
     companyId,
+    userId: actor.id,
     action: 'kb-variant.create',
     entity: 'KbProductVariant',
     entityId: variant.id,
@@ -474,16 +469,22 @@ export async function addVariant(productId: string, input: CreateVariantInput): 
 }
 
 export async function updateVariant(
+  actor: AuthUser,
   productId: string,
   variantId: string,
   input: UpdateVariantInput
 ): Promise<VariantDto> {
-  const companyId = await resolveCompanyId();
+  const companyId = actor.companyId;
   const existing = await prisma.kbProductVariant.findFirst({
-    where: { id: variantId, productId, deletedAt: null },
+    where: {
+      id: variantId,
+      productId,
+      deletedAt: null,
+      product: { companyId, deletedAt: null },
+    },
     include: { product: { select: { companyId: true } } },
   });
-  if (!existing || existing.product.companyId !== companyId) {
+  if (!existing) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Variante no encontrada', 'VARIANT_NOT_FOUND');
   }
 
@@ -516,6 +517,7 @@ export async function updateVariant(
 
   await writeAudit({
     companyId,
+    userId: actor.id,
     action: 'kb-variant.update',
     entity: 'KbProductVariant',
     entityId: variant.id,
@@ -527,13 +529,22 @@ export async function updateVariant(
   return toVariantDto(variant);
 }
 
-export async function deleteVariant(productId: string, variantId: string): Promise<VariantDto> {
-  const companyId = await resolveCompanyId();
+export async function deleteVariant(
+  actor: AuthUser,
+  productId: string,
+  variantId: string
+): Promise<VariantDto> {
+  const companyId = actor.companyId;
   const existing = await prisma.kbProductVariant.findFirst({
-    where: { id: variantId, productId, deletedAt: null },
+    where: {
+      id: variantId,
+      productId,
+      deletedAt: null,
+      product: { companyId, deletedAt: null },
+    },
     include: { product: { select: { companyId: true } } },
   });
-  if (!existing || existing.product.companyId !== companyId) {
+  if (!existing) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Variante no encontrada', 'VARIANT_NOT_FOUND');
   }
 
@@ -544,6 +555,7 @@ export async function deleteVariant(productId: string, variantId: string): Promi
 
   await writeAudit({
     companyId,
+    userId: actor.id,
     action: 'kb-variant.delete',
     entity: 'KbProductVariant',
     entityId: variant.id,

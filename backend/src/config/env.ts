@@ -16,6 +16,23 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  APP_PUBLIC_URL: z.preprocess(
+    emptyToUndefined,
+    z.string().url().default('http://localhost:3000')
+  ),
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
+  SMTP_HOST: z.preprocess(emptyToUndefined, z.string().optional()),
+  SMTP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().default(587)),
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  SMTP_USER: z.preprocess(emptyToUndefined, z.string().optional()),
+  SMTP_PASS: z.preprocess(emptyToUndefined, z.string().optional()),
+  SMTP_FROM: z.string().default('Unyx ERP <no-reply@unyxsolutions.com>'),
   ALTOSA_API_URL: z.preprocess(
     emptyToUndefined,
     z.string().url().default('http://localhost:4100')
