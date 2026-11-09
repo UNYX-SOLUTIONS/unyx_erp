@@ -155,7 +155,7 @@ Al editar un producto o variante ya mapeado, Altosa actualiza Meta y Contifico:
   - Administración: **Base de conocimiento → Categorías** (`/ai/knowledge-base/categories`) con crear/editar/activar/desactivar y conteo de productos. Quick-create `+ Nueva categoría` / `+ Nueva subcategoría` en los dropdowns del producto.
   - Crear categoría exige al menos una subcategoría inicial; crear subcategoría hereda la categoría seleccionada.
   - La migración `taxonomy_admin.sql` agrega `is_active`, `is_system`, `sort_order` y deja `Otro` como `Otros` de sistema.
-  - API Altosa: `GET /api/v1/categories` (visibles), `GET /api/v1/categories/admin`, `POST/PATCH/DELETE /api/v1/categories`, `POST/PATCH/DELETE /api/v1/subcategories`. BFF: mismas rutas bajo `/api/v1/integrations/altosa`; lectura con `products.read`, mutaciones con `products.update`.
+  - API Altosa: `GET /api/v1/categories` (visibles), `GET /api/v1/categories?scope=admin` (administración), `POST/PATCH/DELETE /api/v1/categories`, `POST/PATCH/DELETE /api/v1/subcategories`. BFF: mismas rutas bajo `/api/v1/integrations/altosa`; mutaciones con `products.update`.
   - Al guardar un producto desde el ERP, `updateTaxonomy=true` resuelve la categoría/subcategoría **por nombre exacto**, así las categorías nuevas creadas por el usuario se conservan. El sync automático de Contifico/Meta sigue normalizando y lo desconocido cae en `Otros/Otros`.
 - **Palabras clave / sinónimos**:
   - Se guardan en `products.palabras_clave` (JSON).

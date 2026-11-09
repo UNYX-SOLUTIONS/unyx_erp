@@ -46,12 +46,10 @@ export async function getProductByVariantSku(sku: string) {
   return altosaGet<unknown>(`/api/v1/products/sku/${encodeURIComponent(sku)}`);
 }
 
-export async function listCategories() {
-  return altosaGet<unknown>('/api/v1/categories');
-}
-
-export async function listCategoriesAdmin() {
-  return altosaGet<unknown>('/api/v1/categories/admin');
+export async function listCategories(scope: 'visible' | 'admin' = 'visible') {
+  return altosaGet<unknown>(
+    scope === 'admin' ? '/api/v1/categories?scope=admin' : '/api/v1/categories'
+  );
 }
 
 export async function createCategory(input: AltosaCategoryCreateBody) {

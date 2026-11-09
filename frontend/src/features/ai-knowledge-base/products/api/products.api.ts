@@ -173,7 +173,7 @@ export async function listCategoriesAdmin(): Promise<
   ApiResponse<TaxonomyCategoryDto[]>
 > {
   const response = await apiClient.get<ApiResponse<TaxonomyCategoryDto[]>>(
-    `${BASE}/categories/admin`
+    `${BASE}/categories?scope=admin`
   );
   return response.data;
 }

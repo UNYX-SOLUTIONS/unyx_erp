@@ -52,7 +52,7 @@ type ConfirmAction =
 export function TaxonomyManager() {
   const { can } = usePermission();
   const canEdit = can('products.update');
-  const { data, isLoading, isError } = useCategoriesAdmin();
+  const { data, isLoading, isError, error, refetch } = useCategoriesAdmin();
   const updateCategory = useUpdateCategory();
   const updateSubcategory = useUpdateSubcategory();
   const deleteCategory = useDeleteCategory();
@@ -178,8 +178,18 @@ export function TaxonomyManager() {
         </div>
       ) : isError ? (
         <Card>
-          <CardContent className="py-8 text-center text-sm text-red-600 dark:text-red-400">
-            No se pudo cargar la taxonomía. Intenta recargar la página.
+          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+            <p className="text-sm text-red-600 dark:text-red-400">
+              {taxonomyErrorMessage(error)}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch()}
+            >
+              Reintentar
+            </Button>
           </CardContent>
         </Card>
       ) : !data || data.length === 0 ? (
