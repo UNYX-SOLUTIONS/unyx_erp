@@ -7,12 +7,16 @@ import {
 } from './altosa-client';
 import type {
   AltosaActiveQuery,
+  AltosaCategoryCreateBody,
+  AltosaCategoryUpdateBody,
   AltosaCreateProductBody,
   AltosaDocumentsQuery,
   AltosaMetaCatalogItemQuery,
   AltosaMetaCatalogSearchQuery,
   AltosaMetaFeedQuery,
   AltosaProductsQuery,
+  AltosaSubcategoryCreateBody,
+  AltosaSubcategoryUpdateBody,
   AltosaUpdateProductBody,
   AltosaUpdateVariantBody,
   AltosaVariantBody,
@@ -44,6 +48,48 @@ export async function getProductByVariantSku(sku: string) {
 
 export async function listCategories() {
   return altosaGet<unknown>('/api/v1/categories');
+}
+
+export async function listCategoriesAdmin() {
+  return altosaGet<unknown>('/api/v1/categories/admin');
+}
+
+export async function createCategory(input: AltosaCategoryCreateBody) {
+  return altosaRequest<unknown>('POST', '/api/v1/categories', {
+    body: input,
+  });
+}
+
+export async function updateCategory(
+  id: number,
+  input: AltosaCategoryUpdateBody
+) {
+  return altosaRequest<unknown>('PATCH', `/api/v1/categories/${id}`, {
+    body: input,
+  });
+}
+
+export async function deleteCategory(id: number) {
+  return altosaRequest<unknown>('DELETE', `/api/v1/categories/${id}`);
+}
+
+export async function createSubcategory(input: AltosaSubcategoryCreateBody) {
+  return altosaRequest<unknown>('POST', '/api/v1/subcategories', {
+    body: input,
+  });
+}
+
+export async function updateSubcategory(
+  id: number,
+  input: AltosaSubcategoryUpdateBody
+) {
+  return altosaRequest<unknown>('PATCH', `/api/v1/subcategories/${id}`, {
+    body: input,
+  });
+}
+
+export async function deleteSubcategory(id: number) {
+  return altosaRequest<unknown>('DELETE', `/api/v1/subcategories/${id}`);
 }
 
 export async function listCatalogs(query: AltosaActiveQuery) {

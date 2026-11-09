@@ -205,6 +205,8 @@ export async function createProduct(
     syncExternals?: boolean;
     writeThroughMeta?: boolean;
     writeThroughContifico?: boolean;
+    updateTaxonomy?: boolean;
+    matchByName?: boolean;
   } = {}
 ): Promise<ProductDetailDto> {
   const companyId = await resolveCompanyId();
@@ -287,6 +289,8 @@ export async function createProduct(
   });
 
   await syncLocalProductToAltosa(product.id, {
+    updateTaxonomy: options.updateTaxonomy ?? false,
+    matchByName: options.matchByName ?? false,
     syncExternals: options.syncExternals ?? false,
     writeThroughMeta: options.writeThroughMeta ?? false,
     writeThroughContifico: options.writeThroughContifico ?? false,

@@ -8,6 +8,8 @@ import * as altosaExternalService from './altosa-external-service';
 import * as altosaWriteThrough from './altosa-write-through';
 import type {
   AltosaActiveQuery,
+  AltosaCategoryCreateBody,
+  AltosaCategoryUpdateBody,
   AltosaCreateProductBody,
   AltosaDocumentsQuery,
   AltosaExternalHealthQuery,
@@ -18,6 +20,8 @@ import type {
   AltosaMetaCatalogSearchQuery,
   AltosaMetaFeedQuery,
   AltosaProductsQuery,
+  AltosaSubcategoryCreateBody,
+  AltosaSubcategoryUpdateBody,
   AltosaUpdateProductBody,
   AltosaUpdateVariantBody,
   AltosaVariantBody,
@@ -46,6 +50,67 @@ export const listCategories = asyncHandler(async (_req: Request, res: Response) 
   const { data } = await altosaService.listCategories();
   sendSuccess(res, data);
 });
+
+export const listCategoriesAdmin = asyncHandler(
+  async (_req: Request, res: Response) => {
+    const { data } = await altosaService.listCategoriesAdmin();
+    sendSuccess(res, data);
+  }
+);
+
+export const createCategory = asyncHandler(
+  async (req: Request, res: Response) => {
+    const input = req.body as AltosaCategoryCreateBody;
+    const { data } = await altosaService.createCategory(input);
+    sendSuccess(res, data, undefined, StatusCodes.CREATED);
+  }
+);
+
+export const updateCategory = asyncHandler(
+  async (req: Request, res: Response) => {
+    const input = req.body as AltosaCategoryUpdateBody;
+    const { data } = await altosaService.updateCategory(
+      Number(req.params.id),
+      input
+    );
+    sendSuccess(res, data);
+  }
+);
+
+export const deleteCategory = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { data } = await altosaService.deleteCategory(Number(req.params.id));
+    sendSuccess(res, data);
+  }
+);
+
+export const createSubcategory = asyncHandler(
+  async (req: Request, res: Response) => {
+    const input = req.body as AltosaSubcategoryCreateBody;
+    const { data } = await altosaService.createSubcategory(input);
+    sendSuccess(res, data, undefined, StatusCodes.CREATED);
+  }
+);
+
+export const updateSubcategory = asyncHandler(
+  async (req: Request, res: Response) => {
+    const input = req.body as AltosaSubcategoryUpdateBody;
+    const { data } = await altosaService.updateSubcategory(
+      Number(req.params.id),
+      input
+    );
+    sendSuccess(res, data);
+  }
+);
+
+export const deleteSubcategory = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { data } = await altosaService.deleteSubcategory(
+      Number(req.params.id)
+    );
+    sendSuccess(res, data);
+  }
+);
 
 export const listCatalogs = asyncHandler(async (req: Request, res: Response) => {
   const query = req.query as unknown as AltosaActiveQuery;

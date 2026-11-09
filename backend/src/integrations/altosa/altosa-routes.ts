@@ -8,6 +8,8 @@ import { validate } from '../../middlewares/validate-middleware';
 import * as altosaController from './altosa-controller';
 import {
   altosaActiveQuerySchema,
+  altosaCategoryCreateBodySchema,
+  altosaCategoryUpdateBodySchema,
   altosaCreateProductBodySchema,
   altosaDocumentsQuerySchema,
   altosaExternalHealthQuerySchema,
@@ -20,6 +22,8 @@ import {
   altosaMetaFeedQuerySchema,
   altosaProductsQuerySchema,
   altosaSkuParamSchema,
+  altosaSubcategoryCreateBodySchema,
+  altosaSubcategoryUpdateBodySchema,
   altosaUpdateProductBodySchema,
   altosaUpdateVariantBodySchema,
   altosaVariantBodySchema,
@@ -152,6 +156,49 @@ altosaRoutes.post(
 );
 
 altosaRoutes.get('/categories', altosaController.listCategories);
+altosaRoutes.get(
+  '/categories/admin',
+  requirePermission('products.read'),
+  altosaController.listCategoriesAdmin
+);
+altosaRoutes.post(
+  '/categories',
+  requirePermission('products.update'),
+  validate(altosaCategoryCreateBodySchema),
+  altosaController.createCategory
+);
+altosaRoutes.patch(
+  '/categories/:id',
+  requirePermission('products.update'),
+  validate(altosaIdParamSchema, 'params'),
+  validate(altosaCategoryUpdateBodySchema),
+  altosaController.updateCategory
+);
+altosaRoutes.delete(
+  '/categories/:id',
+  requirePermission('products.update'),
+  validate(altosaIdParamSchema, 'params'),
+  altosaController.deleteCategory
+);
+altosaRoutes.post(
+  '/subcategories',
+  requirePermission('products.update'),
+  validate(altosaSubcategoryCreateBodySchema),
+  altosaController.createSubcategory
+);
+altosaRoutes.patch(
+  '/subcategories/:id',
+  requirePermission('products.update'),
+  validate(altosaIdParamSchema, 'params'),
+  validate(altosaSubcategoryUpdateBodySchema),
+  altosaController.updateSubcategory
+);
+altosaRoutes.delete(
+  '/subcategories/:id',
+  requirePermission('products.update'),
+  validate(altosaIdParamSchema, 'params'),
+  altosaController.deleteSubcategory
+);
 altosaRoutes.get(
   '/catalogs',
   validate(altosaActiveQuerySchema, 'query'),

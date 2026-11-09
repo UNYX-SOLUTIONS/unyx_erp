@@ -50,6 +50,32 @@ export const altosaWarrantiesQuerySchema = z.object({
     .transform((value) => (value === 'all' ? undefined : value === 'true')),
 });
 
+const taxonomyName = z.string().trim().min(1).max(120);
+const taxonomySortOrder = z.number().int().min(0).max(1_000_000);
+
+export const altosaCategoryCreateBodySchema = z.object({
+  nombre: taxonomyName,
+  subcategorias: z.array(taxonomyName).min(1).max(50),
+});
+
+export const altosaCategoryUpdateBodySchema = z.object({
+  nombre: taxonomyName.optional(),
+  isActive: z.boolean().optional(),
+  sortOrder: taxonomySortOrder.optional(),
+});
+
+export const altosaSubcategoryCreateBodySchema = z.object({
+  idCategoria: z.number().int().positive(),
+  nombre: taxonomyName,
+  sortOrder: taxonomySortOrder.optional(),
+});
+
+export const altosaSubcategoryUpdateBodySchema = z.object({
+  nombre: taxonomyName.optional(),
+  isActive: z.boolean().optional(),
+  sortOrder: taxonomySortOrder.optional(),
+});
+
 const optionalUrl = z.string().trim().url().max(500).optional().or(z.literal(''));
 const optionalExternalUrl = z.string().trim().max(1000).nullable().optional();
 
@@ -230,6 +256,19 @@ export const altosaExternalRepairBodySchema = z.object({
   source: z.enum(['meta', 'contifico']),
   action: z.enum(['republish', 'recreate', 'reactivate', 'unmap']),
 });
+
+export type AltosaCategoryCreateBody = z.infer<
+  typeof altosaCategoryCreateBodySchema
+>;
+export type AltosaCategoryUpdateBody = z.infer<
+  typeof altosaCategoryUpdateBodySchema
+>;
+export type AltosaSubcategoryCreateBody = z.infer<
+  typeof altosaSubcategoryCreateBodySchema
+>;
+export type AltosaSubcategoryUpdateBody = z.infer<
+  typeof altosaSubcategoryUpdateBodySchema
+>;
 
 export type AltosaSyncVariant = z.infer<typeof altosaSyncVariantSchema>;
 export type AltosaSyncProduct = z.infer<typeof altosaSyncProductSchema>;

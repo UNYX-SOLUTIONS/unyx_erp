@@ -7,6 +7,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -22,8 +23,18 @@ import {
 import { Button } from '@/components/ui/button';
 import { FormField, detailInputClassName } from '../FormField';
 import { SectionCard } from '../SectionCard';
+import { usePermission } from '@/hooks/usePermission';
 import { useCategories } from '../../../hooks/useCategories';
 import type { GeneralFormValues } from '../../../schemas/product-schema';
+import type {
+  TaxonomyCategoryDto,
+  TaxonomySubcategoryDto,
+} from '../../../types/product.types';
+import { CategoryFormDialog } from '../../../../catalogs/components/CategoryFormDialog';
+import { SubcategoryFormDialog } from '../../../../catalogs/components/SubcategoryFormDialog';
+
+const CREATE_CATEGORY_VALUE = '__create_category__';
+const CREATE_SUBCATEGORY_VALUE = '__create_subcategory__';
 
 export function IdentificationSection({
   form,
@@ -33,12 +44,47 @@ export function IdentificationSection({
   onToggleActive?: (isActive: boolean) => void | Promise<void>;
 }) {
   const { register, control, watch, formState, setValue } = form;
+  const { can } = usePermission();
+  const canManageTaxonomy = can('products.update');
   const [confirmInactivateOpen, setConfirmInactivateOpen] = useState(false);
+  const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
+  const [createSubcategoryOpen, setCreateSubcategoryOpen] = useState(false);
   const { data: categories, isLoading: categoriesLoading } = useCategories();
   const selectedCategoryId = watch('categoryId');
+  const selectedSubcategoryId = watch('subcategoryId');
   const selectedCategory = categories?.find(
     (category) => category.id === selectedCategoryId
   );
+  const selectedSubcategory = selectedCategory?.subcategorias.find(
+    (subcategory) => subcategory.id === selectedSubcategoryId
+  );
+  const categoryUnavailable =
+    Boolean(selectedCategoryId) &&
+    !categoriesLoading &&
+    Boolean(categories) &&
+    !selectedCategory;
+  const subcategoryUnavailable =
+    Boolean(selectedSubcategoryId) &&
+    Boolean(selectedCategory) &&
+    !selectedSubcategory;
+
+  const handleCategoryCreated = (category: TaxonomyCategoryDto) => {
+    setValue('categoryId', category.id, { shouldDirty: true });
+    setValue('category', category.nombre, { shouldDirty: true });
+    setValue('line', category.nombre, { shouldDirty: true });
+    const firstSubcategory = category.subcategorias[0];
+    if (firstSubcategory) {
+      setValue('subcategoryId', firstSubcategory.id, { shouldDirty: true });
+      setValue('subcategory', firstSubcategory.nombre, { shouldDirty: true });
+    }
+  };
+
+  const handleSubcategoryCreated = (
+    subcategory: TaxonomySubcategoryDto
+  ) => {
+    setValue('subcategoryId', subcategory.id, { shouldDirty: true });
+    setValue('subcategory', subcategory.nombre, { shouldDirty: true });
+  };
 
   return (
     <>
@@ -113,6 +159,10 @@ export function IdentificationSection({
               <Select
                 value={field.value ? String(field.value) : undefined}
                 onValueChange={(value) => {
+                  if (value === CREATE_CATEGORY_VALUE) {
+                    setCreateCategoryOpen(true);
+                    return;
+                  }
                   const id = Number(value);
                   const category = categories?.find((item) => item.id === id);
                   field.onChange(id);
@@ -142,6 +192,14 @@ export function IdentificationSection({
                       {category.nombre}
                     </SelectItem>
                   ))}
+                  {canManageTaxonomy && (
+                    <>
+                      <SelectSeparator />
+                      <SelectItem value={CREATE_CATEGORY_VALUE}>
+                        + Nueva categoría
+                      </SelectItem>
+                    </>
+                  )}
                 </SelectContent>
               </Select>
             )}
@@ -160,6 +218,10 @@ export function IdentificationSection({
               <Select
                 value={field.value ? String(field.value) : undefined}
                 onValueChange={(value) => {
+                  if (value === CREATE_SUBCATEGORY_VALUE) {
+                    setCreateSubcategoryOpen(true);
+                    return;
+                  }
                   const id = Number(value);
                   const subcategory = selectedCategory?.subcategorias.find(
                     (item) => item.id === id
@@ -189,12 +251,33 @@ export function IdentificationSection({
                       {subcategory.nombre}
                     </SelectItem>
                   ))}
+                  {canManageTaxonomy && selectedCategory && (
+                    <>
+                      <SelectSeparator />
+                      <SelectItem value={CREATE_SUBCATEGORY_VALUE}>
+                        + Nueva subcategoría
+                      </SelectItem>
+                    </>
+                  )}
                 </SelectContent>
               </Select>
             )}
           />
         </FormField>
       </div>
+
+      {categoryUnavailable && (
+        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+          La categoría actual está inactiva o es de sistema. Selecciona una
+          categoría visible para clasificar el producto.
+        </p>
+      )}
+      {subcategoryUnavailable && (
+        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+          La subcategoría actual está inactiva. Selecciona una subcategoría
+          visible.
+        </p>
+      )}
     </SectionCard>
 
     <Dialog
@@ -230,6 +313,23 @@ export function IdentificationSection({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <CategoryFormDialog
+      open={createCategoryOpen}
+      onOpenChange={setCreateCategoryOpen}
+      onCreated={handleCategoryCreated}
+    />
+
+    <SubcategoryFormDialog
+      open={createSubcategoryOpen}
+      onOpenChange={setCreateSubcategoryOpen}
+      category={
+        selectedCategory
+          ? { id: selectedCategory.id, nombre: selectedCategory.nombre }
+          : null
+      }
+      onCreated={handleSubcategoryCreated}
+    />
     </>
   );
 }

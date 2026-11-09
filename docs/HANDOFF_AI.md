@@ -147,12 +147,16 @@ Al editar un producto o variante ya mapeado, Altosa actualiza Meta y Contifico:
 - Fuente: `GET /api/v1/categories` de Altosa (vía BFF).
 - Se guardan `categoryId`/`subcategoryId`; Altosa deriva la categoría desde la subcategoría.
 - Se eliminó el campo “Línea” del formulario; el filtro del listado ahora es **Categoría** y usa categorías reales.
-- **Taxonomía canónica** (solo estas opciones en los dropdowns):
-  - Categorías: `Sillas`, `Taburetes`, `Bases`, `Mesas`, `Otros`.
-  - Subcategorías: `Sillas Tapizadas`, `Sillas de Plastico`, `Sillas de Oficina`, `Sillas Bistro y exterior`, `Taburetes`, `Bases`, `Mesas`, `Otros`.
-  - Altosa normaliza cualquier categoría que llegue de Contifico, Meta, WooCommerce o sync legacy. Lo desconocido cae en `Otros / Otros`.
-  - `scripts/normalize-taxonomy.sh` remapea productos existentes y elimina categorías/subcategorías vacías no canónicas. Dry-run por defecto; `--apply` para escribir.
-  - Estado detectado el 2026-11-07: 966 productos, 34 categorías y 41 subcategorías. El objetivo después de normalizar es 5 categorías y 8 subcategorías.
+- **Taxonomía visible** (solo estas opciones en los dropdowns):
+  - Categorías: `Sillas`, `Taburetes`, `Bases`, `Mesas`.
+  - Subcategorías: `Sillas Tapizadas`, `Sillas de Plastico`, `Sillas de Oficina`, `Sillas Bistro y exterior`, `Taburetes`, `Bases`, `Mesas`.
+  - `Otros/Otros` existe como categoría de sistema (`is_system=true`), oculta de los dropdowns, para sync/imports no clasificados.
+  - Altosa normaliza cualquier categoría que llegue de Contifico, Meta, WooCommerce o sync legacy.
+  - Administración: **Catálogos IA** (`/ai/knowledge-base/catalogs`) con crear/editar/activar/desactivar y conteo de productos. Quick-create `+ Nueva categoría` / `+ Nueva subcategoría` en los dropdowns del producto.
+  - Crear categoría exige al menos una subcategoría inicial; crear subcategoría hereda la categoría seleccionada.
+  - La migración `taxonomy_admin.sql` agrega `is_active`, `is_system`, `sort_order` y deja `Otro` como `Otros` de sistema.
+  - API Altosa: `GET /api/v1/categories` (visibles), `GET /api/v1/categories/admin`, `POST/PATCH/DELETE /api/v1/categories`, `POST/PATCH/DELETE /api/v1/subcategories`. BFF: mismas rutas bajo `/api/v1/integrations/altosa`; lectura con `products.read`, mutaciones con `products.update`.
+  - Al guardar un producto desde el ERP, `updateTaxonomy=true` resuelve la categoría/subcategoría **por nombre exacto**, así las categorías nuevas creadas por el usuario se conservan. El sync automático de Contifico/Meta sigue normalizando y lo desconocido cae en `Otros/Otros`.
 - **Palabras clave / sinónimos**:
   - Se guardan en `products.palabras_clave` (JSON).
   - `NULL` = nunca tuvo palabras propias; el ERP muestra sugerencias derivadas.
@@ -249,14 +253,10 @@ sudo bash deploy/deploy-prod.sh
   - `variant_nombre.sql` (`product_variants.nombre`)
   - `product_keywords.sql` (`products.palabras_clave`)
   - `contifico_mapping.sql` (`contifico_id`, `contifico_sku`, `contifico_mapping_locked`)
+  - `taxonomy_admin.sql` (`is_active`, `is_system`, `sort_order` + `Otros/Otros` de sistema)
   - más las de Meta/Kommo existentes.
 - El deploy de Altosa recompila la API y ejecuta el backfill de nombres.
-- Después de desplegar Altosa, normaliza la taxonomía existente:
-  ```bash
-  cd /docker/altosa_infrastructure
-  bash scripts/normalize-taxonomy.sh              # dry-run + reporte
-  bash scripts/normalize-taxonomy.sh --apply      # remapea y purga vacías
-  ```
+- La taxonomía se administra desde `Catálogos IA` en el ERP; no hay script de purga que ejecutar en cada deploy.
 - El deploy del ERP no requiere migración nueva.
 - Si se ejecuta por git: commit/push primero. Si se usan los scripts `deploy.ps1`/`deploy-prod.ps1`, suben el working tree.
 - El `.env` de Altosa debe tener `META_FEED_USER`/`META_FEED_PASSWORD` para el feed Basic Auth; el compose las pasa al contenedor.
@@ -289,12 +289,7 @@ bash scripts/backfill-variant-names.sh
 bash scripts/backfill-variant-names.sh --apply
 ```
 
-Normalizar taxonomía:
-
-```bash
-bash scripts/normalize-taxonomy.sh
-bash scripts/normalize-taxonomy.sh --apply
-```
+Taxonomía: administrar desde `Catálogos IA` (`/ai/knowledge-base/catalogs`). No volver a ejecutar scripts de purga sobre datos ya curados.
 
 Feed:
 

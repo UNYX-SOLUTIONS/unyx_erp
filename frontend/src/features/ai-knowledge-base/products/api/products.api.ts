@@ -9,6 +9,8 @@ import {
 import type {
   CategoryDto,
   CreateProductPayload,
+  CreateTaxonomyCategoryPayload,
+  CreateTaxonomySubcategoryPayload,
   CreateVariantPayload,
   ContificoCatalogItem,
   ExternalHealthResult,
@@ -22,7 +24,11 @@ import type {
   ProductDetailDto,
   ProductDto,
   ProductListParams,
+  TaxonomyCategoryDto,
+  TaxonomySubcategoryDto,
   UpdateProductPayload,
+  UpdateTaxonomyCategoryPayload,
+  UpdateTaxonomySubcategoryPayload,
   UpdateVariantPayload,
   VariantDto,
 } from '../types/product.types';
@@ -159,6 +165,73 @@ export async function listProducts(params: ProductListParams): Promise<ApiRespon
 export async function listCategories(): Promise<ApiResponse<CategoryDto[]>> {
   const response = await apiClient.get<ApiResponse<CategoryDto[]>>(
     `${BASE}/categories`
+  );
+  return response.data;
+}
+
+export async function listCategoriesAdmin(): Promise<
+  ApiResponse<TaxonomyCategoryDto[]>
+> {
+  const response = await apiClient.get<ApiResponse<TaxonomyCategoryDto[]>>(
+    `${BASE}/categories/admin`
+  );
+  return response.data;
+}
+
+export async function createCategory(
+  payload: CreateTaxonomyCategoryPayload
+): Promise<ApiResponse<TaxonomyCategoryDto>> {
+  const response = await apiClient.post<ApiResponse<TaxonomyCategoryDto>>(
+    `${BASE}/categories`,
+    payload
+  );
+  return response.data;
+}
+
+export async function updateCategory(
+  id: number,
+  payload: UpdateTaxonomyCategoryPayload
+): Promise<ApiResponse<TaxonomyCategoryDto>> {
+  const response = await apiClient.patch<ApiResponse<TaxonomyCategoryDto>>(
+    `${BASE}/categories/${id}`,
+    payload
+  );
+  return response.data;
+}
+
+export async function deleteCategory(id: number): Promise<ApiResponse<{ id: number }>> {
+  const response = await apiClient.delete<ApiResponse<{ id: number }>>(
+    `${BASE}/categories/${id}`
+  );
+  return response.data;
+}
+
+export async function createSubcategory(
+  payload: CreateTaxonomySubcategoryPayload
+): Promise<ApiResponse<TaxonomySubcategoryDto>> {
+  const response = await apiClient.post<ApiResponse<TaxonomySubcategoryDto>>(
+    `${BASE}/subcategories`,
+    payload
+  );
+  return response.data;
+}
+
+export async function updateSubcategory(
+  id: number,
+  payload: UpdateTaxonomySubcategoryPayload
+): Promise<ApiResponse<TaxonomySubcategoryDto>> {
+  const response = await apiClient.patch<ApiResponse<TaxonomySubcategoryDto>>(
+    `${BASE}/subcategories/${id}`,
+    payload
+  );
+  return response.data;
+}
+
+export async function deleteSubcategory(
+  id: number
+): Promise<ApiResponse<{ id: number }>> {
+  const response = await apiClient.delete<ApiResponse<{ id: number }>>(
+    `${BASE}/subcategories/${id}`
   );
   return response.data;
 }
