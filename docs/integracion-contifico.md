@@ -80,7 +80,7 @@ el backend ya no las lee. En Docker/VPS las variables salen de
    Altosa:
 
    ```bash
-   cd /opt/unyx-erp
+   cd /docker/unyx_erp
    docker compose --env-file .env.production -f docker-compose.prod.yml \
      exec -T unyx-backend node dist/scripts/backfill-altosa-mappings.js
    ```
@@ -194,7 +194,8 @@ correcto.
    Altosa crea el producto/variante y, con `writeThroughContifico=true`, crea el
    producto plano en Contifico y guarda `contifico_id`/`contifico_sku`.
 2. **Editar producto** → Altosa actualiza sus filas y, si la variante tiene
-   `contifico_id`, actualiza nombre/descripción/precio/estado en Contifico.
+   `contifico_id`, actualiza nombre/descripción/precio/estado en Contifico y
+   envía la subcategoría de Altosa como categoría de Contifico.
 3. **Editar variante** → Altosa guarda el cambio local y luego intenta
    actualizar `nombre`, `descripcion`, `pvp1` y `estado` en Contifico
    (best-effort; si falla, el cambio local se conserva y queda en logs).
@@ -259,3 +260,10 @@ Altosa se envía como categoría de Contifico. La taxonomía se administra desde
 - El sync masivo no reactiva productos desactivados.
 - El contenido de la tarjeta Meta no se reescribe aún desde el ERP.
 - El stock se lee de Contifico; no se edita desde el ERP.
+- El stock que muestra el ERP es el **cacheado** en
+  `especificacionesAdicionales.stock` por el último sync. Mapear una variante no
+  trae stock inmediato: el cron corre cada 15 minutos. Para forzarlo:
+  `bash scripts/contifico-sync.sh --apply --only-sku=SKU`.
+- La categoría de Contifico se resuelve por **nombre exacto** (case-insensitive);
+  ya no se usa match parcial. Si no existe, se crea con el nombre de la
+  subcategoría de Altosa.

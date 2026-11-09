@@ -1,6 +1,6 @@
 # Handoff para una IA — Unyx ERP + Altosa
 
-> Estado verificado: **2026-11-06**. Los conteos cambian con el uso del ERP; antes de tomar decisiones de datos, vuelve a consultarlos con los comandos de este documento. No uses cifras históricas de otras secciones sin confirmarlas.
+> Estado verificado: **2026-11-09**. Los conteos cambian con el uso del ERP; antes de tomar decisiones de datos, vuelve a consultarlos con los comandos de este documento. No uses cifras históricas de otras secciones sin confirmarlas.
 
 ## 1. Repositorios y rutas
 
@@ -154,7 +154,7 @@ Al editar un producto o variante ya mapeado, Altosa actualiza Meta y Contifico:
   - Altosa normaliza cualquier categoría que llegue de Contifico, Meta, WooCommerce o sync legacy.
   - Administración: **Base de conocimiento → Categorías** (`/ai/knowledge-base/categories`) con crear/editar/activar/desactivar y conteo de productos. Quick-create `+ Nueva categoría` / `+ Nueva subcategoría` en los dropdowns del producto.
   - Crear categoría exige al menos una subcategoría inicial; crear subcategoría hereda la categoría seleccionada.
-  - La migración `taxonomy_admin.sql` agrega `is_active`, `is_system`, `sort_order` y deja `Otro` como `Otros` de sistema.
+  - La migración `taxonomy_admin.sql` agrega `is_active`, `is_system`, `sort_order`, crea/renombra `Otros/Otros` de sistema y fija el orden; usa `id_categoria` como PK.
   - API Altosa: `GET /api/v1/categories` (visibles), `GET /api/v1/categories?scope=admin` (administración), `POST/PATCH/DELETE /api/v1/categories`, `POST/PATCH/DELETE /api/v1/subcategories`. BFF: mismas rutas bajo `/api/v1/integrations/altosa`; mutaciones con `products.update`.
   - Al guardar un producto desde el ERP, `updateTaxonomy=true` resuelve la categoría/subcategoría **por nombre exacto**, así las categorías nuevas creadas por el usuario se conservan. El sync automático de Contifico/Meta sigue normalizando y lo desconocido cae en `Otros/Otros`.
 - **Palabras clave / sinónimos**:
@@ -175,6 +175,7 @@ Al editar un producto o variante ya mapeado, Altosa actualiza Meta y Contifico:
   - Anulada: fondo rosa suave + badge **Anulada**.
   - Sin atenuar texto/imágenes (nada de `grayscale` u opacity global).
 - La VariantCard del panel derecho también tiene fondo gris suave si inactiva y rosa suave si anulada.
+- **El stock es cacheado**: `product_variants.especificacionesAdicionales.stock` se actualiza con el sync de Contifico, no al mapear. Mapear una variante no trae stock inmediato; el cron corre cada 15 min. Para forzarlo: `bash scripts/contifico-sync.sh --apply --only-sku=SKU`. Si no hay `stock` en specs, el mapper muestra 0 (pendiente de sync).
 - La salud externa:
   - Busca por `contifico_id`, luego `contifico_sku`/`sku`, luego nombre normalizado.
   - `missing` = no encontrado por ID/código/nombre → UI **“Contifico no encontrado”**, no “eliminado”.
@@ -244,10 +245,17 @@ cd /docker/altosa_infrastructure
 sudo bash update.sh --api-only
 
 # Usa la MISMA ruta/proyecto Compose de la instalación actual.
-# En este VPS puede ser /docker/unyx_erp; verifica antes con docker inspect.
-cd /opt/unyx-erp
+# En el VPS actual: /docker/unyx_erp; verifica antes con docker inspect.
+cd /docker/unyx_erp
 sudo bash deploy/deploy-prod.sh
 ```
+
+- **`update.sh` no descarga código**: reconstruye lo que ya está en
+  `/docker/altosa_infrastructure/backend/src`. Antes de ejecutarlo hay que
+  actualizar el checkout (`git pull`) o usar `deploy.ps1`, que sube el working
+  tree. Si sólo se corre `update.sh`, se reconstruye la versión vieja.
+- La migración `taxonomy_admin.sql` usa `id_categoria` como PK de `categories`;
+  si falla, `update.sh` se detiene antes de reconstruir la API.
 
 - `update.sh` aplica migraciones SQL idempotentes de Altosa:
   - `variant_nombre.sql` (`product_variants.nombre`)
@@ -328,7 +336,7 @@ pnpm type-check && pnpm lint && pnpm build
 8. `updated_at` no mide la última sync (el schema no usa `@updatedAt`); considerar `last_synced_at`.
 9. La primera búsqueda Contifico por SKU tarda ~20 s; cachear/avisar en UI si molesta.
 10. No hay borrado definitivo; Contifico/Meta conservan los ítems desactivados.
-11. Verificar `git status` antes de desplegar: al escribir este doc hay cambios sin commit en Altosa (`catalog-schema.ts`, `catalog-service.ts`) y en el ERP (`altosa-schema.ts`, `ProductVariantsPanel.tsx`, `VariantCard.tsx`, `products.api.ts`, docs). El deploy por scripts sube el working tree; el deploy por git exige commit/push.
+11. Verificar `git status` antes de desplegar. El deploy por scripts sube el working tree; el deploy por git exige commit/push. Recordar que `update.sh` no actualiza el código por sí solo. La migración de taxonomía ya fue corregida a `id_categoria` y validada de forma idempotente.
 
 ## 11. Reglas para la próxima IA
 
