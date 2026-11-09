@@ -143,7 +143,7 @@ function wooUrl(product) {
 const csvEscape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 
 async function resolveDefaultSubcategoryId() {
-  const categories = await api('/api/v1/categories');
+  const categories = await api('/api/v1/categories/admin');
   const category = (categories ?? []).find(
     (item) => normalize(item.nombre) === 'otros'
   );
@@ -152,7 +152,7 @@ async function resolveDefaultSubcategoryId() {
   );
   if (!subcategory) {
     throw new Error(
-      'No existe la subcategoría Otros/Otros en Altosa. Ejecuta normalize-taxonomy en Altosa.'
+      'No existe la subcategoría Otros/Otros en Altosa. Verifica la migración de taxonomía en Altosa.'
     );
   }
   return subcategory.id;

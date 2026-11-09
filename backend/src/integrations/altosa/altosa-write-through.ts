@@ -189,7 +189,13 @@ export async function createProduct(input: AltosaCreateProductBody): Promise<unk
     // El alta desde el ERP valida/duplica y publica la primera variante en
     // Meta/Contifico dentro de Altosa. El sync masivo de Contifico no usa
     // estos flags.
-    { syncExternals: true, writeThroughMeta: true, writeThroughContifico: true }
+    {
+      updateTaxonomy: true,
+      matchByName: false,
+      syncExternals: true,
+      writeThroughMeta: true,
+      writeThroughContifico: true,
+    }
   );
 
   const lookupSku = variants?.[0]?.sku || sku;
@@ -262,7 +268,6 @@ export async function updateProduct(
     ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
   });
 
-  // Un update explícito desde el ERP sí puede cambiar la taxonomía de Altosa.
   await syncLocalProductToAltosa(local.id, { updateTaxonomy: true });
 
   if (

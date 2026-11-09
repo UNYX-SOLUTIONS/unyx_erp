@@ -14,6 +14,49 @@ export interface CategoryDto {
   subcategorias: Array<{ id: number; nombre: string }>;
 }
 
+export interface TaxonomySubcategoryDto {
+  id: number;
+  idCategoria: number;
+  nombre: string;
+  isActive: boolean;
+  isSystem: boolean;
+  sortOrder: number;
+  productCount: number;
+}
+
+export interface TaxonomyCategoryDto {
+  id: number;
+  nombre: string;
+  isActive: boolean;
+  isSystem: boolean;
+  sortOrder: number;
+  productCount: number;
+  subcategorias: TaxonomySubcategoryDto[];
+}
+
+export interface CreateTaxonomyCategoryPayload {
+  nombre: string;
+  subcategorias: string[];
+}
+
+export interface UpdateTaxonomyCategoryPayload {
+  nombre?: string;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+export interface CreateTaxonomySubcategoryPayload {
+  idCategoria: number;
+  nombre: string;
+  sortOrder?: number;
+}
+
+export interface UpdateTaxonomySubcategoryPayload {
+  nombre?: string;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
 export type ProductDetailTab = 'general' | 'variants';
 
 export interface ProductVariantInfo {

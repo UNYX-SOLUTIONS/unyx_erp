@@ -227,9 +227,9 @@ correcto.
 | `imagen` | `product_variants.imagen_url` (read-only en Contifico) |
 
 Altosa no crea categorías nuevas a partir de la categoría de Contifico: la
-normaliza a la taxonomía canónica y lo que no puede clasificar cae en
-`Otros / Otros`. Para remapear datos históricos: `scripts/normalize-taxonomy.sh`
-(dry-run) y `--apply`.
+normaliza a la taxonomía visible y lo que no puede clasificar cae en
+`Otros / Otros`, que es una categoría de sistema oculta. La taxonomía se
+administra desde **Catálogos IA** en el ERP.
 
 ## Detalles de la API v1 (conservados)
 
