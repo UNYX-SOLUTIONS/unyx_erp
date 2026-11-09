@@ -12,7 +12,7 @@ import {
   listCategoriesAdmin,
   updateCategory,
   updateSubcategory,
-} from '../api/products.api';
+} from '../../products/api/products.api';
 import type {
   CategoryDto,
   CreateTaxonomyCategoryPayload,
@@ -21,7 +21,7 @@ import type {
   TaxonomySubcategoryDto,
   UpdateTaxonomyCategoryPayload,
   UpdateTaxonomySubcategoryPayload,
-} from '../types/product.types';
+} from '../../products/types/product.types';
 
 export function taxonomyErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {

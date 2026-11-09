@@ -143,7 +143,7 @@ function wooUrl(product) {
 const csvEscape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 
 async function resolveDefaultSubcategoryId() {
-  const categories = await api('/api/v1/categories/admin');
+  const categories = await api('/api/v1/categories?scope=admin');
   const category = (categories ?? []).find(
     (item) => normalize(item.nombre) === 'otros'
   );

@@ -152,10 +152,10 @@ Al editar un producto o variante ya mapeado, Altosa actualiza Meta y Contifico:
   - Subcategorías: `Sillas Tapizadas`, `Sillas de Plastico`, `Sillas de Oficina`, `Sillas Bistro y exterior`, `Taburetes`, `Bases`, `Mesas`.
   - `Otros/Otros` existe como categoría de sistema (`is_system=true`), oculta de los dropdowns, para sync/imports no clasificados.
   - Altosa normaliza cualquier categoría que llegue de Contifico, Meta, WooCommerce o sync legacy.
-  - Administración: **Catálogos IA** (`/ai/knowledge-base/catalogs`) con crear/editar/activar/desactivar y conteo de productos. Quick-create `+ Nueva categoría` / `+ Nueva subcategoría` en los dropdowns del producto.
+  - Administración: **Base de conocimiento → Categorías** (`/ai/knowledge-base/categories`) con crear/editar/activar/desactivar y conteo de productos. Quick-create `+ Nueva categoría` / `+ Nueva subcategoría` en los dropdowns del producto.
   - Crear categoría exige al menos una subcategoría inicial; crear subcategoría hereda la categoría seleccionada.
   - La migración `taxonomy_admin.sql` agrega `is_active`, `is_system`, `sort_order` y deja `Otro` como `Otros` de sistema.
-  - API Altosa: `GET /api/v1/categories` (visibles), `GET /api/v1/categories/admin`, `POST/PATCH/DELETE /api/v1/categories`, `POST/PATCH/DELETE /api/v1/subcategories`. BFF: mismas rutas bajo `/api/v1/integrations/altosa`; lectura con `products.read`, mutaciones con `products.update`.
+  - API Altosa: `GET /api/v1/categories` (visibles), `GET /api/v1/categories?scope=admin` (administración), `POST/PATCH/DELETE /api/v1/categories`, `POST/PATCH/DELETE /api/v1/subcategories`. BFF: mismas rutas bajo `/api/v1/integrations/altosa`; mutaciones con `products.update`.
   - Al guardar un producto desde el ERP, `updateTaxonomy=true` resuelve la categoría/subcategoría **por nombre exacto**, así las categorías nuevas creadas por el usuario se conservan. El sync automático de Contifico/Meta sigue normalizando y lo desconocido cae en `Otros/Otros`.
 - **Palabras clave / sinónimos**:
   - Se guardan en `products.palabras_clave` (JSON).
@@ -256,7 +256,7 @@ sudo bash deploy/deploy-prod.sh
   - `taxonomy_admin.sql` (`is_active`, `is_system`, `sort_order` + `Otros/Otros` de sistema)
   - más las de Meta/Kommo existentes.
 - El deploy de Altosa recompila la API y ejecuta el backfill de nombres.
-- La taxonomía se administra desde `Catálogos IA` en el ERP; no hay script de purga que ejecutar en cada deploy.
+- La taxonomía se administra desde `Base de conocimiento → Categorías` en el ERP; no hay script de purga que ejecutar en cada deploy.
 - El deploy del ERP no requiere migración nueva.
 - Si se ejecuta por git: commit/push primero. Si se usan los scripts `deploy.ps1`/`deploy-prod.ps1`, suben el working tree.
 - El `.env` de Altosa debe tener `META_FEED_USER`/`META_FEED_PASSWORD` para el feed Basic Auth; el compose las pasa al contenedor.
@@ -289,7 +289,7 @@ bash scripts/backfill-variant-names.sh
 bash scripts/backfill-variant-names.sh --apply
 ```
 
-Taxonomía: administrar desde `Catálogos IA` (`/ai/knowledge-base/catalogs`). No volver a ejecutar scripts de purga sobre datos ya curados.
+Taxonomía: administrar desde `Base de conocimiento → Categorías` (`/ai/knowledge-base/categories`). No volver a ejecutar scripts de purga sobre datos ya curados.
 
 Feed:
 

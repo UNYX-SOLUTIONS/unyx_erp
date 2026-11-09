@@ -36,4 +36,12 @@ export const TOPBAR_PAGE_CONFIG: Record<string, TopbarPageConfig> = {
     badgeTone: 'blue',
     subtitle: 'Base de conocimiento · Productos',
   },
+  '/ai/knowledge-base/categories': {
+    breadcrumb: [
+      { label: 'Inicio', href: '/operations/dashboard' },
+      { label: 'Base de conocimiento', href: '/ai/knowledge-base/summary' },
+      { label: 'Categorías' },
+    ],
+    subtitle: 'Base de conocimiento · Categorías',
+  },
 };

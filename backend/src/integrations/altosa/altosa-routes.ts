@@ -156,11 +156,6 @@ altosaRoutes.post(
 );
 
 altosaRoutes.get('/categories', altosaController.listCategories);
-altosaRoutes.get(
-  '/categories/admin',
-  requirePermission('products.read'),
-  altosaController.listCategoriesAdmin
-);
 altosaRoutes.post(
   '/categories',
   requirePermission('products.update'),

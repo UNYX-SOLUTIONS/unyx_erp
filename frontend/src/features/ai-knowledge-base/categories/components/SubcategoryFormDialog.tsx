@@ -17,7 +17,7 @@ import {
   taxonomyErrorMessage,
   useCreateSubcategory,
   useUpdateSubcategory,
-} from '../../products/hooks/useTaxonomyAdmin';
+} from '../hooks/useTaxonomyAdmin';
 import type { TaxonomySubcategoryDto } from '../../products/types/product.types';
 
 interface SubcategoryFormDialogProps {

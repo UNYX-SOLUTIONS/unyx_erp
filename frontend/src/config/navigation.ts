@@ -15,6 +15,7 @@ import {
   Settings2,
   ShieldCheck,
   ShoppingCart,
+  Tags,
   Truck,
 } from 'lucide-react';
 
@@ -79,6 +80,7 @@ export const NAV_SECTIONS: NavSection[] = [
         items: [
           { title: 'Resumen', href: '/ai/knowledge-base/summary', icon: FileText },
           { title: 'Productos', href: '/ai/knowledge-base/products', icon: Package },
+          { title: 'Categorías', href: '/ai/knowledge-base/categories', icon: Tags },
           { title: 'Ubicaciones', href: '/ai/knowledge-base/locations', icon: MapPin },
           { title: 'Catálogos', href: '/ai/knowledge-base/catalogs', icon: Library },
           {

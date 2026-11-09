@@ -6,6 +6,7 @@ import { sendSuccess } from '../../utils/api-response';
 import * as altosaService from './altosa-service';
 import * as altosaExternalService from './altosa-external-service';
 import * as altosaWriteThrough from './altosa-write-through';
+import { altosaCategoriesQuerySchema } from './altosa-schema';
 import type {
   AltosaActiveQuery,
   AltosaCategoryCreateBody,
@@ -46,14 +47,10 @@ export const getProductBySku = asyncHandler(async (req: Request, res: Response) 
   sendSuccess(res, data);
 });
 
-export const listCategories = asyncHandler(async (_req: Request, res: Response) => {
-  const { data } = await altosaService.listCategories();
-  sendSuccess(res, data);
-});
-
-export const listCategoriesAdmin = asyncHandler(
-  async (_req: Request, res: Response) => {
-    const { data } = await altosaService.listCategoriesAdmin();
+export const listCategories = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { scope } = altosaCategoriesQuerySchema.parse(req.query);
+    const { data } = await altosaService.listCategories(scope);
     sendSuccess(res, data);
   }
 );

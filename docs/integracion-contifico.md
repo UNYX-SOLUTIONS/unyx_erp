@@ -229,7 +229,7 @@ correcto.
 Altosa no crea categorías nuevas a partir de la categoría de Contifico: la
 normaliza a la taxonomía visible y lo que no puede clasificar cae en
 `Otros / Otros`, que es una categoría de sistema oculta. La taxonomía se
-administra desde **Catálogos IA** en el ERP.
+administra desde **Base de conocimiento → Categorías** en el ERP.
 
 ## Detalles de la API v1 (conservados)
 
