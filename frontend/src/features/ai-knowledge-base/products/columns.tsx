@@ -54,7 +54,7 @@ export const productColumns: ColumnDef<Product, unknown>[] = [
   {
     id: 'actions',
     header: () => <span className="block text-right">Acciones</span>,
-    size: 80,
+    size: 190,
     enableSorting: false,
     cell: ({ row }) => <ProductActions product={row.original} />,
   },

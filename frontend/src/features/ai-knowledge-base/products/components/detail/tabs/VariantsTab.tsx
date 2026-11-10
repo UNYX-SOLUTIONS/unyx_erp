@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { UseFieldArrayReturn, UseFormReturn } from 'react-hook-form';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAddVariant } from '../../../hooks/useAddVariant';
 import { useDeleteVariant } from '../../../hooks/useDeleteVariant';
+import { usePermanentDeleteVariant } from '../../../hooks/usePermanentDeleteVariant';
 import { useUpdateVariant } from '../../../hooks/useUpdateVariant';
 import { VariantCard } from '../sections/VariantCard';
 import type { ProductDetailDto } from '../../../types/product.types';
@@ -18,7 +19,11 @@ interface VariantsTabProps {
   addVariant: ReturnType<typeof useAddVariant>;
   updateVariant: ReturnType<typeof useUpdateVariant>;
   deleteVariant: ReturnType<typeof useDeleteVariant>;
+  permanentDeleteVariant: ReturnType<typeof usePermanentDeleteVariant>;
   focusVariantId?: string | null;
+  createVariantRequest?: number;
+  formProductId?: string | null;
+  showAnnulledVariants?: boolean;
 }
 
 export function VariantsTab({
@@ -28,16 +33,25 @@ export function VariantsTab({
   addVariant,
   updateVariant,
   deleteVariant,
+  permanentDeleteVariant,
   focusVariantId,
+  createVariantRequest = 0,
+  formProductId = null,
+  showAnnulledVariants = false,
 }: VariantsTabProps) {
   const { fields } = variantsArray;
   const watchedVariants = form.watch('variants');
   const activeCount = watchedVariants.filter((variant) => variant.isActive).length;
   const [autoOpenIndex, setAutoOpenIndex] = useState<number | null>(null);
-  const isBusy = addVariant.isPending || updateVariant.isPending || deleteVariant.isPending;
+  const handledCreateRequest = useRef(0);
+  const isBusy =
+    addVariant.isPending ||
+    updateVariant.isPending ||
+    deleteVariant.isPending ||
+    permanentDeleteVariant.isPending;
 
-  const handleAdd = () => {
-    const nextIndex = fields.length;
+  const appendBlankVariant = () => {
+    const nextIndex = variantsArray.fields.length;
     variantsArray.append({
       id: '',
       name: product.name,
@@ -45,13 +59,51 @@ export function VariantsTab({
       color: '#9CA3AF',
       colorLabel: '',
       price: 0,
+      ivaPercent: 15,
       description: '',
       imageUrl: '',
       isActive: true,
       kommoTemplateId: null,
       garantiaId: null,
+      material: '',
+      tapizado: '',
+      estructura: '',
+      mecanismo: '',
+      proteccionUv: '',
+      resistenciaIntemperie: '',
+      apilable: '',
+      brazos: '',
+      soporteLumbar: '',
+      cabecera: '',
+      usoRecomendado: '',
+      medidas: {
+        anchoTotalCm: '',
+        profundidadAsientoCm: '',
+        alturaTotalCm: '',
+        alturaAsientoCm: '',
+        anchoAsientoCm: '',
+        pesoKg: '',
+      },
     });
     setAutoOpenIndex(nextIndex);
+  };
+
+  useEffect(() => {
+    if (!createVariantRequest || handledCreateRequest.current === createVariantRequest) {
+      return;
+    }
+    // Espera a que useProductDetail haya hidratado el formulario con este
+    // producto para no marcarlo dirty antes de tiempo.
+    if (formProductId !== product.id) {
+      return;
+    }
+    handledCreateRequest.current = createVariantRequest;
+    appendBlankVariant();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createVariantRequest, formProductId, product.id]);
+
+  const handleAdd = () => {
+    appendBlankVariant();
   };
 
   const handleDuplicate = (index: number) => {
@@ -74,6 +126,10 @@ export function VariantsTab({
     }
     deleteVariant.mutate(current.id, {
       onSuccess: (response) => {
+        if (!showAnnulledVariants) {
+          variantsArray.remove(index);
+          return;
+        }
         form.setValue(`variants.${index}.isActive`, response.data.isActive, {
           shouldDirty: false,
         });
@@ -83,6 +139,17 @@ export function VariantsTab({
           { shouldDirty: false }
         );
       },
+    });
+  };
+
+  const handlePermanentDelete = (index: number) => {
+    const current = form.getValues(`variants.${index}`);
+    if (!current.id) {
+      variantsArray.remove(index);
+      return;
+    }
+    permanentDeleteVariant.mutate(current.id, {
+      onSuccess: () => variantsArray.remove(index),
     });
   };
 
@@ -165,11 +232,17 @@ export function VariantsTab({
               initialContificoMappingLocked={
                 product.variants[index]?.contificoMappingLocked ?? false
               }
-              isFocused={focusVariantId != null && product.variants[index]?.id === focusVariantId}
+              isFocused={
+                (focusVariantId != null &&
+                  product.variants[index]?.id === focusVariantId) ||
+                autoOpenIndex === index
+              }
               defaultOpen={autoOpenIndex === index ? true : undefined}
               onDuplicate={handleDuplicate}
               onRemove={handleRemove}
               onToggleActive={handleToggleActive}
+              onPermanentDelete={handlePermanentDelete}
+              isPermanentDeleting={permanentDeleteVariant.isPending}
             />
           ))}
         </div>

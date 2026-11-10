@@ -1,3 +1,4 @@
+import { resolveColorHex } from '../lib/color-palette';
 import type {
   KbValidationStatus,
   KommoTemplateDto,
@@ -33,6 +34,7 @@ export interface AltosaVariantDto {
   color: string | null;
   descripcion: string | null;
   precioUsd: number | null;
+  porcentajeIva?: number | null;
   imagenUrl: string | null;
   urlProducto: string | null;
   material: string | null;
@@ -171,11 +173,31 @@ export function mapAltosaVariant(
       variante.color?.trim() ||
       `Variante ${index + 1}`,
     color: variante.color,
-    colorHex: null,
+    colorHex: resolveColorHex(variante.color),
     price: variante.precioUsd,
+    ivaPercent: variante.porcentajeIva ?? 15,
     stock,
     imageUrl: variante.imagenUrl,
     description: variante.descripcion,
+    material: variante.material,
+    tapizado: variante.tapizado,
+    estructura: variante.estructura,
+    mecanismo: variante.mecanismo,
+    proteccionUv: variante.proteccionUv,
+    resistenciaIntemperie: variante.resistenciaIntemperie,
+    apilable: variante.apilable,
+    brazos: variante.brazos,
+    soporteLumbar: variante.soporteLumbar,
+    cabecera: variante.cabecera,
+    usoRecomendado: variante.usoRecomendado,
+    medidas: {
+      anchoTotalCm: variante.medidas?.anchoTotalCm ?? null,
+      profundidadAsientoCm: variante.medidas?.profundidadAsientoCm ?? null,
+      alturaTotalCm: variante.medidas?.alturaTotalCm ?? null,
+      alturaAsientoCm: variante.medidas?.alturaAsientoCm ?? null,
+      anchoAsientoCm: variante.medidas?.anchoAsientoCm ?? null,
+      pesoKg: variante.medidas?.pesoKg ?? null,
+    },
     isActive: variante.isActive,
     estadoId: variante.estado?.id ?? (variante.isActive ? 1 : 2),
     sortOrder: index,

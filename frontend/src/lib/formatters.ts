@@ -1,11 +1,16 @@
 import { format, formatDistanceToNow, isToday, isYesterday } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-export function formatCurrency(amount: number, currency = 'USD'): string {
+export function formatCurrency(
+  amount: number,
+  currency = 'USD',
+  maximumFractionDigits = 2
+): string {
   return new Intl.NumberFormat('es-EC', {
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
+    maximumFractionDigits,
   }).format(amount);
 }
 

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { ProductDetailDto } from '../types/product.types';
+import { resolveColorHex } from '../lib/color-palette';
+import type { ProductDetailDto, VariantDto } from '../types/product.types';
 import {
   generalSchema,
   variantsSchema,
@@ -44,22 +45,50 @@ function buildGeneralDefaults(product: ProductDetailDto): GeneralFormValues {
   };
 }
 
+function measurementToText(value: number | string | null | undefined): string {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function buildVariantDefaults(variant: VariantDto) {
+  return {
+    id: variant.id,
+    name: variant.name,
+    sku: variant.sku,
+    color: variant.colorHex ?? resolveColorHex(variant.color) ?? '#9CA3AF',
+    colorLabel: variant.color ?? '',
+    price: variant.price ?? 0,
+    ivaPercent: variant.ivaPercent ?? 15,
+    description: variant.description ?? '',
+    imageUrl: variant.imageUrl ?? '',
+    isActive: variant.isActive,
+    estadoId: variant.estadoId,
+    kommoTemplateId: variant.kommoTemplateId ?? null,
+    garantiaId: variant.garantiaId ?? null,
+    material: variant.material ?? '',
+    tapizado: variant.tapizado ?? '',
+    estructura: variant.estructura ?? '',
+    mecanismo: variant.mecanismo ?? '',
+    proteccionUv: variant.proteccionUv ?? '',
+    resistenciaIntemperie: variant.resistenciaIntemperie ?? '',
+    apilable: variant.apilable ?? '',
+    brazos: variant.brazos ?? '',
+    soporteLumbar: variant.soporteLumbar ?? '',
+    cabecera: variant.cabecera ?? '',
+    usoRecomendado: variant.usoRecomendado ?? '',
+    medidas: {
+      anchoTotalCm: measurementToText(variant.medidas?.anchoTotalCm),
+      profundidadAsientoCm: measurementToText(variant.medidas?.profundidadAsientoCm),
+      alturaTotalCm: measurementToText(variant.medidas?.alturaTotalCm),
+      alturaAsientoCm: measurementToText(variant.medidas?.alturaAsientoCm),
+      anchoAsientoCm: measurementToText(variant.medidas?.anchoAsientoCm),
+      pesoKg: measurementToText(variant.medidas?.pesoKg),
+    },
+  };
+}
+
 function buildVariantsDefaults(product: ProductDetailDto): VariantsFormValues {
   return {
-    variants: product.variants.map((variant) => ({
-      id: variant.id,
-      name: variant.name,
-      sku: variant.sku,
-      color: variant.colorHex ?? '#9CA3AF',
-      colorLabel: variant.color ?? '',
-      price: variant.price ?? 0,
-      description: variant.description ?? '',
-      imageUrl: variant.imageUrl ?? '',
-      isActive: variant.isActive,
-      estadoId: variant.estadoId,
-      kommoTemplateId: variant.kommoTemplateId ?? null,
-      garantiaId: variant.garantiaId ?? null,
-    })),
+    variants: product.variants.map(buildVariantDefaults),
   };
 }
 
@@ -82,6 +111,7 @@ export function useProductDetail(
     control: variantsForm.control,
     name: 'variants',
   });
+  const [formProductId, setFormProductId] = useState<string | null>(null);
 
   // Los refetch en segundo plano (p. ej. al quitar un mapeo) no deben borrar
   // ediciones locales. Si el formulario está limpio, sí se sincroniza con la
@@ -93,16 +123,20 @@ export function useProductDetail(
     if (isCreate) {
       generalForm.reset(createGeneralDefaults());
       variantsForm.reset({ variants: [] });
+      setFormProductId(null);
       return;
     }
     if (!product) {
       return;
     }
     if (generalForm.formState.isDirty || variantsForm.formState.isDirty) {
+      // No sobrescribir ediciones locales; formProductId conserva el producto
+      // al que pertenece el formulario actual.
       return;
     }
     generalForm.reset(buildGeneralDefaults(product));
     variantsForm.reset(buildVariantsDefaults(product));
+    setFormProductId(product.id);
   }, [isCreate, isOpen, product, generalForm, variantsForm]);
 
   const resetAll = () => {
@@ -121,6 +155,7 @@ export function useProductDetail(
     generalForm,
     variantsForm,
     variantsArray,
+    formProductId,
     isDirty,
     resetAll,
   };

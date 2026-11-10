@@ -20,6 +20,7 @@ import {
   altosaMetaCatalogItemQuerySchema,
   altosaMetaCatalogSearchQuerySchema,
   altosaMetaFeedQuerySchema,
+  altosaPermanentDeleteQuerySchema,
   altosaProductsQuerySchema,
   altosaSkuParamSchema,
   altosaSubcategoryCreateBodySchema,
@@ -88,6 +89,7 @@ altosaRoutes.patch(
 altosaRoutes.delete(
   '/products/:id',
   validate(altosaIdParamSchema, 'params'),
+  validate(altosaPermanentDeleteQuerySchema, 'query'),
   altosaController.deleteProduct
 );
 altosaRoutes.post(

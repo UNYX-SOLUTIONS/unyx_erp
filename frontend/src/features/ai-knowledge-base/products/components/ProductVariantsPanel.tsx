@@ -2,7 +2,14 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { AlertTriangle, Package, PackageOpen, SquarePen } from 'lucide-react';
+import {
+  AlertTriangle,
+  GripVertical,
+  Package,
+  PackageOpen,
+  Plus,
+  SquarePen,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TableCell, TableRow } from '@/components/ui/table';
@@ -10,6 +17,10 @@ import { formatCurrency } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
 import type { Product, VariantDto } from '../types/product.types';
 import { useExternalHealth } from '../hooks/useExternalHealth';
+import {
+  orderVariantsById,
+  useProductVariantsUiStore,
+} from '../stores/product-variants-ui-store';
 import { ContificoMappingDialog } from './detail/sections/ContificoMappingDialog';
 import { MetaMappingDialog } from './detail/sections/MetaMappingDialog';
 import { ExternalHealthDialog } from './ExternalHealthDialog';
@@ -17,6 +28,7 @@ import { ExternalHealthDialog } from './ExternalHealthDialog';
 interface ProductVariantsPanelProps {
   product: Product;
   onEditVariant: (variantId: string) => void;
+  onAddVariant: () => void;
 }
 
 function VariantStatus({ variant }: { variant: VariantDto }) {
@@ -67,8 +79,32 @@ function VariantStatus({ variant }: { variant: VariantDto }) {
   );
 }
 
-export function ProductVariantsPanel({ product, onEditVariant }: ProductVariantsPanelProps) {
-  const variants = product.variantDetails;
+export function ProductVariantsPanel({
+  product,
+  onEditVariant,
+  onAddVariant,
+}: ProductVariantsPanelProps) {
+  const showAnnulled = useProductVariantsUiStore((state) =>
+    Boolean(state.showAnnulledByProduct[product.id])
+  );
+  const savedOrder = useProductVariantsUiStore(
+    (state) => state.orderByProduct[product.id]
+  );
+  const setOrder = useProductVariantsUiStore((state) => state.setOrder);
+  const toggleAnnulled = useProductVariantsUiStore((state) => state.toggleAnnulled);
+  const allVariants = product.variantDetails;
+  const hiddenAnnulledCount = allVariants.filter(
+    (variant) => variant.estadoId === 3
+  ).length;
+  const variants = orderVariantsById(
+    allVariants.filter(
+      (variant) => showAnnulled || variant.estadoId !== 3
+    ),
+    savedOrder
+  );
+  const canAddVariant = product.estadoId !== 3;
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [contificoVariant, setContificoVariant] = useState<VariantDto | null>(null);
   const [metaVariant, setMetaVariant] = useState<VariantDto | null>(null);
   const [healthOpen, setHealthOpen] = useState(false);
@@ -99,17 +135,75 @@ export function ProductVariantsPanel({ product, onEditVariant }: ProductVariants
     </button>
   );
 
+  const resetDrag = () => {
+    setDraggedId(null);
+    setDragOverId(null);
+  };
+
+  const handleDrop = (targetId: string) => {
+    if (!draggedId || draggedId === targetId) {
+      resetDrag();
+      return;
+    }
+    const ids = variants.map((variant) => variant.id);
+    const from = ids.indexOf(draggedId);
+    const to = ids.indexOf(targetId);
+    if (from === -1 || to === -1) {
+      resetDrag();
+      return;
+    }
+    const next = [...ids];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    const hiddenIds = allVariants
+      .filter((variant) => !next.includes(variant.id))
+      .map((variant) => variant.id);
+    setOrder(product.id, [...next, ...hiddenIds]);
+    resetDrag();
+  };
+
   return (
     <>
       {variants.length === 0 ? (
         <TableRow className="hover:bg-transparent">
           <TableCell
             colSpan={7}
-            className="border-l-2 border-l-blue-500/60 px-4 py-4 pl-16" // <-- pl-16 agregado
+            className="border-l-2 border-l-blue-500/60 px-4 py-4 pl-16"
           >
-            <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
-              <PackageOpen className="h-4 w-4" />
-              Este producto todavía no tiene variantes registradas.
+            <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500 dark:text-slate-400">
+              <span className="flex items-center gap-2">
+                <PackageOpen className="h-4 w-4" />
+                {hiddenAnnulledCount > 0
+                  ? `Este producto tiene ${hiddenAnnulledCount} variante${
+                      hiddenAnnulledCount === 1 ? '' : 's'
+                    } anulada${hiddenAnnulledCount === 1 ? '' : 's'} oculta${
+                      hiddenAnnulledCount === 1 ? '' : 's'
+                    }.`
+                  : 'Este producto todavía no tiene variantes registradas.'}
+              </span>
+              {hiddenAnnulledCount > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => toggleAnnulled(product.id)}
+                  className="h-7 text-xs text-gray-600 dark:text-slate-300"
+                >
+                  Mostrar anuladas
+                </Button>
+              )}
+              {canAddVariant && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onAddVariant}
+                  className="h-7 gap-1 border-blue-200 bg-blue-50/60 px-2 text-xs text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-300"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Agregar variante
+                </Button>
+              )}
             </div>
           </TableCell>
         </TableRow>
@@ -133,12 +227,34 @@ export function ProductVariantsPanel({ product, onEditVariant }: ProductVariants
           return (
           <TableRow
             key={variant.id}
+            draggable
+            onDragStart={(event) => {
+              setDraggedId(variant.id);
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', variant.id);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+              if (dragOverId !== variant.id) {
+                setDragOverId(variant.id);
+              }
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              handleDrop(variant.id);
+            }}
+            onDragEnd={resetDrag}
             className={cn(
               'border-b border-gray-100 hover:bg-transparent dark:border-slate-800/60',
               index % 2 === 0 ? 'bg-slate-50/80 dark:bg-slate-900/50' : 'bg-white dark:bg-slate-900',
               variant.estadoId === 3
                 ? 'bg-rose-50/50 dark:bg-rose-950/10'
-                : !variant.isActive && 'bg-slate-100/70 dark:bg-slate-900/50'
+                : !variant.isActive && 'bg-slate-100/70 dark:bg-slate-900/50',
+              draggedId === variant.id && 'opacity-40',
+              dragOverId === variant.id &&
+                draggedId !== variant.id &&
+                'ring-1 ring-inset ring-blue-400 dark:ring-blue-600'
             )}
           >
             {/* Variante: ocupa Producto + Variantes para alinear el precio */}
@@ -154,6 +270,13 @@ export function ProductVariantsPanel({ product, onEditVariant }: ProductVariants
               )}
             >
               <div className="flex min-w-0 items-center gap-3">
+                <span
+                  title="Arrastra para reordenar"
+                  aria-label="Arrastra para reordenar"
+                  className="shrink-0 cursor-grab text-gray-300 active:cursor-grabbing dark:text-slate-600"
+                >
+                  <GripVertical className="h-4 w-4" />
+                </span>
                 {variant.imageUrl ? (
                   <Image
                     src={variant.imageUrl}
@@ -189,7 +312,7 @@ export function ProductVariantsPanel({ product, onEditVariant }: ProductVariants
               {variant.price === null ? (
                 <span className="text-xs font-normal text-gray-400 dark:text-slate-500">—</span>
               ) : (
-                formatCurrency(variant.price)
+                          formatCurrency(variant.price, 'USD', 4)
               )}
             </TableCell>
 
@@ -276,19 +399,51 @@ export function ProductVariantsPanel({ product, onEditVariant }: ProductVariants
               </div>
             </TableCell>
 
-            {/* Acción */}
+            {/* Acciones */}
             <TableCell className="px-4 py-3 text-right">
-              <button
-                type="button"
-                onClick={() => onEditVariant(variant.id)}
-                className="text-sm font-medium text-gray-600 transition-colors hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-300 pr-2"
-              >
-                <SquarePen className="h-4 w-4" />
-              </button>
+              <div className="flex items-center justify-end gap-0.5">
+                {canAddVariant && (
+                  <button
+                    type="button"
+                    onClick={onAddVariant}
+                    title="Agregar variante"
+                    aria-label="Agregar variante"
+                    className="rounded p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-slate-400 dark:hover:bg-blue-900/20 dark:hover:text-blue-300"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onEditVariant(variant.id)}
+                  title="Editar variante"
+                  aria-label="Editar variante"
+                  className="rounded p-1.5 text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-slate-800 dark:hover:text-gray-300"
+                >
+                  <SquarePen className="h-4 w-4" />
+                </button>
+              </div>
             </TableCell>
           </TableRow>
           );
         })
+      )}
+
+      {variants.length > 0 && canAddVariant && (
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={7} className="border-l-2 border-l-blue-500/60 px-4 py-2 pl-16">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onAddVariant}
+              className="h-8 w-full justify-start gap-2 border border-dashed border-gray-300 text-xs font-medium text-gray-600 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-blue-800 dark:hover:bg-blue-900/20 dark:hover:text-blue-300"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Agregar variante
+            </Button>
+          </TableCell>
+        </TableRow>
       )}
 
       {contificoVariant && (

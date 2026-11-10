@@ -88,6 +88,15 @@ export interface Product {
   lastUpdate: ProductLastUpdate;
 }
 
+export interface VariantMeasurements {
+  anchoTotalCm: number | null;
+  profundidadAsientoCm: number | null;
+  alturaTotalCm: string | null;
+  alturaAsientoCm: string | null;
+  anchoAsientoCm: number | null;
+  pesoKg: number | null;
+}
+
 export interface VariantDto {
   id: string;
   productId: string;
@@ -96,9 +105,22 @@ export interface VariantDto {
   color: string | null;
   colorHex: string | null;
   price: number | null;
+  ivaPercent: number;
   stock: number;
   imageUrl: string | null;
   description: string | null;
+  material: string | null;
+  tapizado: string | null;
+  estructura: string | null;
+  mecanismo: string | null;
+  proteccionUv: string | null;
+  resistenciaIntemperie: string | null;
+  apilable: string | null;
+  brazos: string | null;
+  soporteLumbar: string | null;
+  cabecera: string | null;
+  usoRecomendado: string | null;
+  medidas: VariantMeasurements;
   isActive: boolean;
   estadoId?: number;
   sortOrder: number;
@@ -177,12 +199,33 @@ export interface ProductListParams {
   active?: 'active' | 'inactive' | 'annulled' | 'all';
 }
 
-export interface CreateVariantPayload {
+export interface VariantSpecsPayload {
+  material?: string;
+  tapizado?: string;
+  estructura?: string;
+  mecanismo?: string;
+  proteccionUv?: string;
+  resistenciaIntemperie?: string;
+  apilable?: string;
+  brazos?: string;
+  soporteLumbar?: string;
+  cabecera?: string;
+  usoRecomendado?: string;
+  anchoTotalCm?: number | null;
+  profundidadAsientoCm?: number | null;
+  alturaTotalCm?: string;
+  alturaAsientoCm?: string;
+  anchoAsientoCm?: number | null;
+  pesoKg?: number | null;
+}
+
+export interface CreateVariantPayload extends VariantSpecsPayload {
   sku?: string;
   name: string;
   color?: string;
   colorHex?: string;
   price?: number | null;
+  ivaPercent?: number;
   stock?: number;
   imageUrl?: string;
   description?: string;
@@ -192,13 +235,14 @@ export interface CreateVariantPayload {
   garantiaId?: number | null;
 }
 
-export type UpdateVariantPayload = Partial<CreateVariantPayload> & {
-  metaRetailerId?: string | null;
-  metaMappingLocked?: boolean;
-  contificoId?: string | null;
-  contificoSku?: string | null;
-  contificoMappingLocked?: boolean;
-};
+export type UpdateVariantPayload = Partial<CreateVariantPayload> &
+  VariantSpecsPayload & {
+    metaRetailerId?: string | null;
+    metaMappingLocked?: boolean;
+    contificoId?: string | null;
+    contificoSku?: string | null;
+    contificoMappingLocked?: boolean;
+  };
 
 export type ExternalSource = 'meta' | 'contifico';
 

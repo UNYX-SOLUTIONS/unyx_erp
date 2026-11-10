@@ -20,12 +20,12 @@ export function CurrencyInput({
   hasError = false,
   id,
 }: CurrencyInputProps) {
-  const [text, setText] = useState(() => value.toFixed(2));
+  const [text, setText] = useState(() => value.toFixed(4));
   const [isFocused, setIsFocused] = useState(false);
 
   useEffect(() => {
     if (!isFocused) {
-      setText(value.toFixed(2));
+      setText(value.toFixed(4));
     }
   }, [value, isFocused]);
 
@@ -49,15 +49,16 @@ export function CurrencyInput({
           setText(raw);
           const parsed = Number(raw);
           if (!Number.isNaN(parsed)) {
-            onChange(parsed);
+            onChange(Math.round(parsed * 10000) / 10000);
           }
         }}
         onBlur={() => {
           setIsFocused(false);
           const parsed = Number(text);
           const safeValue = Number.isNaN(parsed) ? 0 : parsed;
-          onChange(safeValue);
-          setText(safeValue.toFixed(2));
+          const rounded = Math.round(safeValue * 10000) / 10000;
+          onChange(rounded);
+          setText(rounded.toFixed(4));
           onBlur?.();
         }}
         className="h-full w-full bg-transparent pr-3 text-sm text-gray-900 dark:text-slate-100 outline-none"

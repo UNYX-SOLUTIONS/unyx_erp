@@ -201,8 +201,10 @@ correcto.
    (best-effort; si falla, el cambio local se conserva y queda en logs).
    **La subcategoría de Altosa se envía como categoría de Contifico.** Si la
    variante está en `Sillas Tapizadas`, Contifico recibe/busca esa categoría
-   por nombre exacto y, si no existe, la crea. Si no hay subcategoría, se
-   conserva la categoría actual de Contifico.
+   por nombre exacto y, si no existe, la crea como `tipo_producto=PROD`
+   heredando la `cuenta_venta` de una categoría existente para que quede
+   habilitada para facturación. Si no hay subcategoría, se conserva la
+   categoría actual de Contifico.
    El SKU de una variante mapeada está bloqueado; se cambia en Contifico o se
    quita el mapeo.
    Editar una variante **no** vuelve a crear mapeos quitados. Al quitar el
@@ -211,10 +213,12 @@ correcto.
 
 4. **Agregar variante** → Altosa crea el producto plano en Contifico e intenta
    guardar `contifico_id`/`contifico_sku`.
-5. **Eliminar en el ERP = anular** (estado 3): no hay borrado físico. Altosa
-   desactiva la variante/producto (`estado = I` en Contifico, `out of stock` en
-   Meta) y el ERP lo muestra en **Actividad → Anulados**. Nada se borra en
-   Altosa/Meta/Contifico.
+5. **Eliminar en el ERP = anular** (estado 3): Altosa desactiva la
+   variante/producto (`estado = I` en Contifico, `out of stock` en Meta) y el
+   ERP lo muestra en **Actividad → Anulados**. Excepción: si el ítem está
+   anulado y no tiene mapeos a Contifico/Meta, el usuario puede borrarlo
+   definitivamente con `DELETE ?permanent=true` (el producto exige que ninguna
+   variante esté mapeada).
 
 ## Mapeo de campos
 
@@ -225,10 +229,11 @@ correcto.
 | `nombre` | `products.producto` + color (nombre plano al crear en Contifico) |
 | `descripcion` | `products.descripcion` / `product_variants.descripcion` |
 | `categoria_id` | subcategoría de Altosa (`Sillas Tapizadas`, `Taburetes`, etc.); se busca por nombre exacto o se crea en Contifico |
-| `pvp1` | `product_variants.precio_usd` |
+| `pvp1` | `product_variants.precio_usd` (subtotal unitario, 4 decimales) |
+| `porcentaje_iva` | `product_variants.porcentaje_iva` (default 15) |
 | `cantidad_stock` | `especificacionesAdicionales.stock` |
 | `estado` (`A`/`I`) | `is_active` de producto/variante |
-| `codigo_barra`, `porcentaje_iva`, `minimo`, `marca_nombre`, `tipo` | `especificacionesAdicionales` |
+| `codigo_barra`, `minimo`, `marca_nombre`, `tipo` | `especificacionesAdicionales` |
 | `imagen` | `product_variants.imagen_url` (read-only en Contifico) |
 
 Al leer/sincronizar, Altosa normaliza la categoría de Contifico a su taxonomía

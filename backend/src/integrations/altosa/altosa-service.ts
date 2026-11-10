@@ -146,8 +146,10 @@ export async function updateProduct(id: number, input: AltosaUpdateProductBody) 
   return altosaRequest<unknown>('PATCH', `/api/v1/products/${id}`, { body: input });
 }
 
-export async function deleteProduct(id: number) {
-  return altosaRequest<unknown>('DELETE', `/api/v1/products/${id}`);
+export async function deleteProduct(id: number, permanent = false) {
+  return altosaRequest<unknown>('DELETE', `/api/v1/products/${id}`, {
+    query: permanent ? { permanent: 'true' } : undefined,
+  });
 }
 
 export async function createVariant(productId: number, input: AltosaVariantBody) {
@@ -160,8 +162,10 @@ export async function updateVariant(variantId: number, input: AltosaUpdateVarian
   return altosaRequest<unknown>('PATCH', `/api/v1/variants/${variantId}`, { body: input });
 }
 
-export async function deleteVariant(variantId: number) {
-  return altosaRequest<unknown>('DELETE', `/api/v1/variants/${variantId}`);
+export async function deleteVariant(variantId: number, permanent = false) {
+  return altosaRequest<unknown>('DELETE', `/api/v1/variants/${variantId}`, {
+    query: permanent ? { permanent: 'true' } : undefined,
+  });
 }
 
 export async function uploadVariantImage(file: AltosaUploadFile) {

@@ -307,7 +307,42 @@ export async function updateProduct(
   return data;
 }
 
-export async function deleteProduct(actor: AuthUser, altosaId: number): Promise<unknown> {
+export async function deleteProduct(
+  actor: AuthUser,
+  altosaId: number,
+  permanent = false
+): Promise<unknown> {
+  if (permanent) {
+    const { data } = await altosaService.deleteProduct(altosaId, true);
+    const result = data as { id: number; skus?: string[]; deleted: boolean };
+    const skus = result.skus ?? [];
+
+    if (skus.length > 0) {
+      const locals = await prisma.kbProduct.findMany({
+        where: {
+          companyId: actor.companyId,
+          variants: { some: { sku: { in: skus } } },
+        },
+        select: { id: true },
+      });
+      if (locals.length > 0) {
+        await prisma.kbProduct.deleteMany({
+          where: { id: { in: locals.map((local) => local.id) } },
+        });
+      }
+    }
+
+    await writeAudit({
+      companyId: actor.companyId,
+      userId: actor.id,
+      action: 'altosa.product.delete_permanent',
+      entity: 'AltosaProduct',
+      entityId: String(altosaId),
+      oldValues: { skus },
+    });
+    return result;
+  }
+
   const current = await getAltosaProduct(altosaId);
   const sku = primarySku(current);
   const local = sku ? await findLocalProductBySku(actor.companyId, sku) : null;
@@ -323,10 +358,31 @@ export async function deleteProduct(actor: AuthUser, altosaId: number): Promise<
 }
 
 export async function deleteVariant(
+  actor: AuthUser,
   variantId: number,
-  productId?: number
+  productId?: number,
+  permanent = false
 ): Promise<unknown> {
   void productId;
+
+  if (permanent) {
+    const { data } = await altosaService.deleteVariant(variantId, true);
+    const result = data as { id: number; sku?: string | null; deleted: boolean };
+    if (result.sku) {
+      await prisma.kbProductVariant.deleteMany({
+        where: { sku: result.sku, product: { companyId: actor.companyId } },
+      });
+    }
+    await writeAudit({
+      companyId: actor.companyId,
+      userId: actor.id,
+      action: 'altosa.variant.delete_permanent',
+      entity: 'AltosaVariant',
+      entityId: String(variantId),
+      oldValues: { sku: result.sku ?? null },
+    });
+    return result;
+  }
 
   const { data } = await altosaService.deleteVariant(variantId);
   return data;

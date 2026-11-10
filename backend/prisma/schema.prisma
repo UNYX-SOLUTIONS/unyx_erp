@@ -910,7 +910,7 @@ model KbProductVariant {
   name             String
   color            String?
   colorHex         String?
-  price            Decimal? @db.Decimal(14, 2)
+  price            Decimal? @db.Decimal(14, 4)
   stock            Int      @default(0)
   imageUrl         String?
   description      String?

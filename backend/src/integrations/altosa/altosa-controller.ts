@@ -181,7 +181,11 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const deleteProduct = asyncHandler(async (req: Request, res: Response) => {
-  const data = await altosaWriteThrough.deleteProduct(actor(req), Number(req.params.id));
+  const data = await altosaWriteThrough.deleteProduct(
+    actor(req),
+    Number(req.params.id),
+    req.query.permanent === 'true'
+  );
   sendSuccess(res, data);
 });
 
@@ -217,10 +221,12 @@ export const updateVariant = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const deleteVariant = asyncHandler(async (req: Request, res: Response) => {
-  const query = req.query as unknown as { productId?: number };
+  const query = req.query as unknown as { productId?: number; permanent?: string };
   const data = await altosaWriteThrough.deleteVariant(
+    actor(req),
     Number(req.params.id),
-    query.productId
+    query.productId,
+    query.permanent === 'true'
   );
   sendSuccess(res, data);
 });

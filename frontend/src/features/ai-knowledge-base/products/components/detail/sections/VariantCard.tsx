@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { 
@@ -9,6 +9,7 @@ import {
   ImageIcon, 
   Loader2, 
   MoreVertical, 
+  Trash2,
   Upload,
   ShieldCheck
 } from 'lucide-react';
@@ -31,6 +32,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { formatCurrency } from '@/lib/formatters';
 import { useUploadVariantImage } from '../../../hooks/useUploadVariantImage';
 import { useWarranties } from '../../../../warranties/hooks/useWarranties';
 import { warrantyLabel } from '../../../../warranties/lib/warranty-label';
@@ -43,6 +45,30 @@ import { MetaMappingField } from './MetaMappingField';
 import { ContificoMappingField } from './ContificoMappingField';
 import type { VariantsFormValues } from '../../../schemas/product-schema';
 import type { KommoTemplateDto } from '../../../types/product.types';
+
+function SpecField({
+  label,
+  htmlFor,
+  className,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn('space-y-1', className)}>
+      <label
+        htmlFor={htmlFor}
+        className="block text-[10px] font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400"
+      >
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
 
 interface VariantCardProps {
   productId: string;
@@ -60,6 +86,8 @@ interface VariantCardProps {
   onDuplicate: (index: number) => void;
   onRemove: (index: number) => void;
   onToggleActive: (index: number) => void;
+  onPermanentDelete?: (index: number) => void;
+  isPermanentDeleting?: boolean;
 }
 
 export function VariantCard({
@@ -78,11 +106,21 @@ export function VariantCard({
   onDuplicate,
   onRemove,
   onToggleActive,
+  onPermanentDelete,
+  isPermanentDeleting = false,
 }: VariantCardProps) {
   const { register, control, watch, setValue, formState } = form;
   const variant = watch(`variants.${index}`);
   const errors = formState.errors.variants?.[index];
   const variantNumber = String(index + 1).padStart(2, '0');
+  const [confirmPermanentOpen, setConfirmPermanentOpen] = useState(false);
+  const hasExternalMappings = Boolean(
+    initialContificoId || initialContificoSku || initialMetaRetailerId
+  );
+  const subtotal = Number(variant?.price ?? 0) || 0;
+  const ivaPercent = Number(variant?.ivaPercent ?? 15) || 0;
+  const ivaAmount = Math.round(subtotal * ivaPercent * 100) / 10000;
+  const total = Math.round((subtotal + ivaAmount) * 10000) / 10000;
   const [confirmInactivateOpen, setConfirmInactivateOpen] = useState(false);
 
   const requestToggleActive = () => {
@@ -168,7 +206,7 @@ export function VariantCard({
 
           {/* Precio */}
           <span className="text-sm font-bold text-gray-900 dark:text-slate-100">
-            ${variant?.price?.toFixed(2) || '0.00'}
+            {formatCurrency(subtotal, 'USD', 4)}
           </span>
 
           {/* Estado */}
@@ -243,6 +281,24 @@ export function VariantCard({
                   </DropdownMenuItem>
                 </>
               ) : null}
+              {isAnnulledVariant && variant?.id && onPermanentDelete ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={hasExternalMappings || isPermanentDeleting}
+                    title={
+                      hasExternalMappings
+                        ? 'Quita los mapeos de Contifico/Meta antes de eliminar'
+                        : undefined
+                    }
+                    onClick={() => setConfirmPermanentOpen(true)}
+                    className="text-red-600 focus:text-red-600"
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Eliminar permanentemente
+                  </DropdownMenuItem>
+                </>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -276,6 +332,41 @@ export function VariantCard({
               className="bg-red-600 text-white hover:bg-red-700"
             >
               Inactivar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={confirmPermanentOpen}
+        onOpenChange={setConfirmPermanentOpen}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Eliminar variante permanentemente</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de eliminar permanentemente esta variante? Se
+              borrará de la base de datos de Altosa y no se puede deshacer.
+              Solo es posible porque no está mapeada a Contifico ni Meta.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmPermanentOpen(false)}
+              className="border-gray-300 text-gray-700 dark:text-slate-300"
+            >
+              Cancelar
+            </Button>
+            <Button
+              disabled={isPermanentDeleting}
+              onClick={() => {
+                setConfirmPermanentOpen(false);
+                onPermanentDelete?.(index);
+              }}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              Eliminar permanentemente
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -315,25 +406,77 @@ export function VariantCard({
                     color={variant?.color ?? '#9CA3AF'}
                     label={field.value ?? ''}
                     onLabelChange={field.onChange}
+                    onColorChange={(hex) =>
+                      setValue(`variants.${index}.color`, hex, { shouldDirty: true })
+                    }
                   />
                 )}
               />
             </FormField>
 
-            <FormField label="PRECIO USD *" htmlFor={`variant-${index}-price`} error={errors?.price?.message}>
-              <Controller
-                control={control}
-                name={`variants.${index}.price`}
-                render={({ field }) => (
-                  <CurrencyInput
-                    id={`variant-${index}-price`}
-                    value={field.value}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    hasError={Boolean(errors?.price?.message)}
+            <FormField
+              label="PRECIO / SUBTOTAL USD *"
+              htmlFor={`variant-${index}-price`}
+              error={errors?.price?.message}
+            >
+              <div className="space-y-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-2">
+                  <Controller
+                    control={control}
+                    name={`variants.${index}.price`}
+                    render={({ field }) => (
+                      <CurrencyInput
+                        id={`variant-${index}-price`}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        hasError={Boolean(errors?.price?.message)}
+                      />
+                    )}
                   />
+                  <div className="relative">
+                    <input
+                      id={`variant-${index}-iva`}
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      inputMode="numeric"
+                      aria-label="Porcentaje de IVA"
+                      className={cn(detailInputClassName, 'pr-7')}
+                      {...register(`variants.${index}.ivaPercent`, {
+                        valueAsNumber: true,
+                      })}
+                    />
+                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                      %
+                    </span>
+                  </div>
+                </div>
+                {errors?.ivaPercent?.message && (
+                  <p className="text-[12px] font-medium text-rose-600">
+                    {errors.ivaPercent.message}
+                  </p>
                 )}
-              />
+                <div className="rounded-md border border-gray-200 bg-gray-50/80 px-3 py-2 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
+                  <div className="flex items-center justify-between text-gray-500 dark:text-slate-400">
+                    <span>Subtotal</span>
+                    <span className="font-medium text-gray-700 dark:text-slate-200">
+                      {formatCurrency(subtotal, 'USD', 4)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-500 dark:text-slate-400">
+                    <span>IVA ({ivaPercent}%)</span>
+                    <span className="font-medium text-gray-700 dark:text-slate-200">
+                      {formatCurrency(ivaAmount, 'USD', 4)}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between border-t border-gray-200 pt-1 font-semibold text-gray-800 dark:border-slate-700 dark:text-slate-100">
+                    <span>Total</span>
+                    <span>{formatCurrency(total, 'USD', 4)}</span>
+                  </div>
+                </div>
+              </div>
             </FormField>
 
             {/* Fila 3: Imagen (Se mantiene tu lógica intacta) */}
@@ -371,6 +514,191 @@ export function VariantCard({
                 className="resize-none"
               />
             </FormField>
+
+            <details className="group sm:col-span-2 rounded-lg border border-gray-200 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-900/40">
+              <summary className="flex cursor-pointer select-none items-center justify-between px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-slate-300">
+                <span className="flex items-center gap-2">
+                  Medidas y especificaciones
+                  <span className="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-gray-500 dark:bg-slate-800 dark:text-slate-400">
+                    Opcional
+                  </span>
+                </span>
+                <ChevronDown className="h-4 w-4 text-gray-400 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="border-t border-gray-200 px-4 py-4 dark:border-slate-800">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <SpecField label="Material" htmlFor={`variant-${index}-material`}>
+                    <input
+                      id={`variant-${index}-material`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Madera maciza"
+                      {...register(`variants.${index}.material`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Tapizado" htmlFor={`variant-${index}-tapizado`}>
+                    <input
+                      id={`variant-${index}-tapizado`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Tela bouclé"
+                      {...register(`variants.${index}.tapizado`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Estructura" htmlFor={`variant-${index}-estructura`}>
+                    <input
+                      id={`variant-${index}-estructura`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Aluminio reforzado"
+                      {...register(`variants.${index}.estructura`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Mecanismo" htmlFor={`variant-${index}-mecanismo`}>
+                    <input
+                      id={`variant-${index}-mecanismo`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Reclinable manual"
+                      {...register(`variants.${index}.mecanismo`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Protección UV" htmlFor={`variant-${index}-uv`}>
+                    <input
+                      id={`variant-${index}-uv`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Sí, tratamiento UV50"
+                      {...register(`variants.${index}.proteccionUv`)}
+                    />
+                  </SpecField>
+                  <SpecField
+                    label="Resistencia intemperie"
+                    htmlFor={`variant-${index}-intemperie`}
+                  >
+                    <input
+                      id={`variant-${index}-intemperie`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Uso exterior"
+                      {...register(`variants.${index}.resistenciaIntemperie`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Apilable" htmlFor={`variant-${index}-apilable`}>
+                    <input
+                      id={`variant-${index}-apilable`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Hasta 4 unidades"
+                      {...register(`variants.${index}.apilable`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Brazos" htmlFor={`variant-${index}-brazos`}>
+                    <input
+                      id={`variant-${index}-brazos`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Con brazos de madera"
+                      {...register(`variants.${index}.brazos`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Soporte lumbar" htmlFor={`variant-${index}-lumbar`}>
+                    <input
+                      id={`variant-${index}-lumbar`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Ajustable"
+                      {...register(`variants.${index}.soporteLumbar`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Cabecera" htmlFor={`variant-${index}-cabecera`}>
+                    <input
+                      id={`variant-${index}-cabecera`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Cabecera alta"
+                      {...register(`variants.${index}.cabecera`)}
+                    />
+                  </SpecField>
+                  <SpecField
+                    label="Uso recomendado"
+                    htmlFor={`variant-${index}-uso`}
+                    className="sm:col-span-2"
+                  >
+                    <input
+                      id={`variant-${index}-uso`}
+                      className={detailInputClassName}
+                      placeholder="Ej: Sala, terraza, oficina"
+                      {...register(`variants.${index}.usoRecomendado`)}
+                    />
+                  </SpecField>
+                </div>
+
+                <p className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                  Medidas
+                </p>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <SpecField label="Ancho total (cm)" htmlFor={`variant-${index}-ancho-total`}>
+                    <input
+                      id={`variant-${index}-ancho-total`}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      inputMode="decimal"
+                      className={detailInputClassName}
+                      placeholder="0"
+                      {...register(`variants.${index}.medidas.anchoTotalCm`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Profundidad asiento (cm)" htmlFor={`variant-${index}-profundidad`}>
+                    <input
+                      id={`variant-${index}-profundidad`}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      inputMode="decimal"
+                      className={detailInputClassName}
+                      placeholder="0"
+                      {...register(`variants.${index}.medidas.profundidadAsientoCm`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Altura total (cm)" htmlFor={`variant-${index}-altura-total`}>
+                    <input
+                      id={`variant-${index}-altura-total`}
+                      className={detailInputClassName}
+                      placeholder="0"
+                      {...register(`variants.${index}.medidas.alturaTotalCm`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Altura asiento (cm)" htmlFor={`variant-${index}-altura-asiento`}>
+                    <input
+                      id={`variant-${index}-altura-asiento`}
+                      className={detailInputClassName}
+                      placeholder="0"
+                      {...register(`variants.${index}.medidas.alturaAsientoCm`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Ancho asiento (cm)" htmlFor={`variant-${index}-ancho-asiento`}>
+                    <input
+                      id={`variant-${index}-ancho-asiento`}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      inputMode="decimal"
+                      className={detailInputClassName}
+                      placeholder="0"
+                      {...register(`variants.${index}.medidas.anchoAsientoCm`)}
+                    />
+                  </SpecField>
+                  <SpecField label="Peso (kg)" htmlFor={`variant-${index}-peso`}>
+                    <input
+                      id={`variant-${index}-peso`}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      inputMode="decimal"
+                      className={detailInputClassName}
+                      placeholder="0"
+                      {...register(`variants.${index}.medidas.pesoKg`)}
+                    />
+                  </SpecField>
+                </div>
+                <p className="mt-3 text-[11px] text-gray-400 dark:text-slate-500">
+                  Estos campos ya existen en el catálogo; se guardan con la variante pero aún
+                  no se usan en la tabla de productos.
+                </p>
+              </div>
+            </details>
 
             {/* Sección especial de Garantía */}
             <FormField

@@ -145,6 +145,12 @@ export function ProductsTable() {
               onEditVariant={(variantId) =>
                 openProductDetail(product.id, { tab: 'variants', variantId })
               }
+              onAddVariant={() =>
+                openProductDetail(product.id, {
+                  tab: 'variants',
+                  createVariant: true,
+                })
+              }
             />
           )}
           selectedRowId={isDetailOpen ? (openedProductId ?? undefined) : undefined}
