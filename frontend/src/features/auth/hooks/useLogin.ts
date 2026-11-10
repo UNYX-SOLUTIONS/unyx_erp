@@ -13,7 +13,8 @@ export function useLogin() {
     mutationFn: (input: LoginInput) =>
       authApi.login({ identifier: input.email, password: input.password }),
     onSuccess: (response) => {
-      setSession(response.data.user, response.data.tokens);
+      const { user, company, permissions, tokens } = response.data;
+      setSession(user, company, permissions, tokens);
       void queryClient.invalidateQueries({ queryKey: ['current-user'] });
     },
   });

@@ -1,4 +1,4 @@
-import type { User } from '@prisma/client';
+import type { CompanyRole, User } from '@prisma/client';
 
 export type SafeUser = Omit<
   User,
@@ -7,7 +7,6 @@ export type SafeUser = Omit<
 
 export interface AuthTokens {
   accessToken: string;
-  refreshToken: string;
   expiresIn: string;
 }
 
@@ -16,13 +15,36 @@ export interface AuthSessionMeta {
   ipAddress?: string;
 }
 
+export interface CompanySummary {
+  id: string;
+  name: string;
+  slug: string;
+  currency: string;
+  timezone: string;
+}
+
 export interface AuthResponse {
   user: SafeUser;
+  company: CompanySummary;
+  permissions: string[];
   tokens: AuthTokens;
+}
+
+export interface AuthServiceResult {
+  response: AuthResponse;
+  refreshToken: string;
 }
 
 export interface MeResponse {
   user: SafeUser;
-  company: { id: string; name: string; currency: string; timezone: string };
+  company: CompanySummary;
   permissions: string[];
+  role: CompanyRole;
+}
+
+export interface InvitationPublicInfo {
+  companyName: string;
+  email: string;
+  role: CompanyRole;
+  expiresAt: Date;
 }

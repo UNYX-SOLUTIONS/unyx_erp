@@ -1,6 +1,6 @@
 # Integración multi-base-de-datos: ERP Unyx ↔ Altosa
 
-> Actualizado 2026-11-06. Estado vigente y pendientes: `docs/HANDOFF_AI.md`.
+> Actualizado 2026-11-09. Estado vigente y pendientes: `docs/HANDOFF_AI.md`.
 > Altosa PostgreSQL sigue siendo la fuente de verdad del catálogo. El ERP solo
 > habla con Altosa vía BFF.
 
@@ -33,7 +33,8 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
   - `GET /health`
   - `GET /api/v1/products` — paginado (`page`, `pageSize`≤100, `search`, `categoryId`, `subcategoryId`, `active=all|true|false`, `withVariants`, `includeInactiveVariants`)
   - `GET /api/v1/products/:id` · `GET /api/v1/products/sku/:sku`
-  - `GET /api/v1/categories` · `/catalogs?active` · `/locations?active` · `/warranties?active`
+  - `GET /api/v1/categories` (visibles) · `GET /api/v1/categories?scope=admin` (administración) · `/catalogs?active` · `/locations?active` · `/warranties?active`
+  - `POST/PATCH/DELETE /api/v1/categories` · `POST/PATCH/DELETE /api/v1/subcategories` (taxonomía; protegidas por API key; el BFF exige `products.update` en mutaciones)
   - `GET /api/v1/documents` — metadatos (sin `embedding`); `includeContent=true` para el texto
   - `GET /api/v1/external/links` — variantes y sus IDs Meta/Contifico
   - `GET /api/v1/external/health?refresh=true` — salud de mapeos (por ID/código/nombre)
@@ -44,7 +45,7 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
 
 ### Estado vigente del catálogo y CRUD
 
-- Altosa tiene 966 productos / 1.239 variantes (cifras 2026-11-06; recalcular).
+- Altosa tiene 966 productos / 1.239 variantes (cifras 2026-11-09; recalcular).
 - `estado_id`: 1 activo, 2 inactivo, 3 anulado; `is_active` se deriva.
 - El ERP descarga `active=all` e `includeInactiveVariants=true`; el toggle
   **Actividad** muestra Activos/Inactivos/Anulados.
@@ -56,13 +57,18 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
   evitan que los syncs lo vuelvan a crear. Guardar la variante no auto-mapea.
 - Categoría/Subcategoría se envían por ID; `products.palabras_clave` guarda los
   sinónimos editables.
+- Taxonomía: visibles `Sillas`, `Taburetes`, `Bases`, `Mesas` con 7
+  subcategorías; `Otros/Otros` es sistema oculto. La administración vive en
+  `Base de conocimiento → Categorías` del ERP, con quick-create en los
+  dropdowns del producto. Al escribir en Contifico, la **subcategoría** de
+  Altosa se envía como categoría de Contifico.
 - El feed CSV de Meta se sirve en `/feeds/meta-catalog.csv` (Basic Auth).
 
 ### 2. Backend del ERP — integración (backend/src/integrations/altosa/)
 
 - Vars: `ALTOSA_API_URL` (VPS: `http://altosa-api:4100`; local: `http://localhost:4100` o el puerto elegido) y `ALTOSA_API_KEY` (misma clave que altosa_infrastructure/.env). Si falta la key, los endpoints responden `503 ALTOSA_NOT_CONFIGURED` (el resto del ERP sigue funcionando).
 - Cliente `altosa-client.ts`: fetch con timeout 10s (30s para el catálogo Meta y 60s para lotes de sincronización), errores mapeados (502/504/503).
-- BFF (requieren `authenticate` del ERP): `GET /api/v1/integrations/altosa/{products, products/:id, products/sku/:sku, categories, catalogs, locations, warranties, documents, meta/catalog/search, meta/catalog/item}`.
+- BFF (requieren `authenticate` del ERP): `GET /api/v1/integrations/altosa/{products, products/:id, products/sku/:sku, categories, categories?scope=admin, catalogs, locations, warranties, documents, meta/catalog/search, meta/catalog/item}` y CRUD de `categories`/`subcategories`.
 - Errores típicos: `502 ALTOSA_API_ERROR`, `502 ALTOSA_UNREACHABLE`, `504 ALTOSA_TIMEOUT`.
 
 ### 3. Productos: Contifico → Altosa → ERP

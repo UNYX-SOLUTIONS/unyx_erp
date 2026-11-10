@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { sendSuccess } from '../utils/api-response';
 import { authRoutes } from '../modules/auth/auth-routes';
+import { usersRoutes } from '../modules/users/users-routes';
+import { invitationsRoutes } from '../modules/invitations/invitations-routes';
 import { productsRoutes } from '../modules/products/products-routes';
 import { altosaRoutes } from '../integrations/altosa/altosa-routes';
 import { contificoProxyRoutes } from '../integrations/altosa/altosa-contifico-proxy';
@@ -13,6 +15,8 @@ router.get('/health', (_req, res) => {
 });
 
 router.use('/auth', authRoutes);
+router.use('/users', usersRoutes);
+router.use('/invitations', invitationsRoutes);
 router.use('/products', productsRoutes);
 router.use('/integrations/altosa', altosaRoutes);
 router.use('/integrations/contifico', contificoProxyRoutes);

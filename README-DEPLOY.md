@@ -112,6 +112,9 @@ KOMMO_API_KEY=<token de larga duración>
 `.env.production.example` y completa:
 
 - `UNYX_DOMAIN`, `POSTGRES_*`, `JWT_*`
+- `APP_PUBLIC_URL` con el dominio público del ERP (se usa en los enlaces de invitación)
+- `COOKIE_SECURE=true` (el refresh token viaja en cookie httpOnly sobre HTTPS)
+- `SMTP_*` opcional para enviar invitaciones por correo (sin SMTP el enlace se devuelve en la API)
 - `ALTOSA_API_URL` y `ALTOSA_API_KEY` con los valores del paso 1
 - `DATABASE_URL_ALTOSA` solo si usarás el ETL legado
 

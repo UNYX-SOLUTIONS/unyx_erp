@@ -4,7 +4,12 @@ import { env } from '../config/env';
 
 export function signAccessToken(user: AuthUser): string {
   return jwt.sign(
-    { companyId: user.companyId, branchId: user.branchId, isSuperAdmin: user.isSuperAdmin },
+    {
+      companyId: user.companyId,
+      branchId: user.branchId,
+      role: user.role,
+      isSuperAdmin: user.isSuperAdmin,
+    },
     env.JWT_ACCESS_SECRET,
     { subject: user.id, expiresIn: env.JWT_ACCESS_EXPIRES as SignOptions['expiresIn'] }
   );
@@ -16,7 +21,8 @@ export function verifyAccessToken(token: string): AuthUser {
     id: payload.sub as string,
     companyId: payload.companyId as string,
     branchId: (payload.branchId as string | null) ?? null,
-    isSuperAdmin: payload.isSuperAdmin as boolean,
+    role: (payload.role as AuthUser['role']) ?? 'MEMBER',
+    isSuperAdmin: Boolean(payload.isSuperAdmin),
   };
 }
 

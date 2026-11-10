@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/features/auth/stores/auth-store';
+import { SplashScreen } from '@/components/SplashScreen';
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -14,6 +15,14 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       router.replace('/operations/dashboard');
     }
   }, [isHydrated, accessToken, router]);
+
+  if (!isHydrated) {
+    return <SplashScreen />;
+  }
+
+  if (accessToken) {
+    return null;
+  }
 
   return <>{children}</>;
 }

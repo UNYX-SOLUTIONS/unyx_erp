@@ -1,3 +1,5 @@
+import type { CompanyRole } from '@prisma/client';
+
 export {};
 
 declare global {
@@ -5,6 +7,7 @@ declare global {
     id: string;
     companyId: string;
     branchId: string | null;
+    role: CompanyRole;
     isSuperAdmin: boolean;
   }
 }

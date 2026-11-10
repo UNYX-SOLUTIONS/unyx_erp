@@ -5,7 +5,6 @@ import { logger } from '../../config/logger';
 import { ApiError } from '../../utils/api-error';
 import { writeAudit } from '../../utils/audit';
 import * as productsService from '../../modules/products/products-service';
-import { resolveCompanyId } from '../../modules/products/products-service';
 import { syncLocalProductToAltosa } from './altosa-local-sync';
 import type { CreateVariantInput } from '../../modules/products/products-types';
 import * as altosaService from './altosa-service';
@@ -118,9 +117,7 @@ function primarySku(product: AltosaProductRaw): string | null {
   return product.variantes?.find((variant) => Boolean(variant.sku))?.sku ?? null;
 }
 
-async function findLocalProductBySku(sku: string) {
-  const companyId = await resolveCompanyId();
-
+async function findLocalProductBySku(companyId: string, sku: string) {
   const byProductSku = await prisma.kbProduct.findUnique({
     where: { companyId_sku: { companyId, sku } },
     include: { variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } } },
@@ -166,7 +163,10 @@ function mapVariantCreate(
   }));
 }
 
-export async function createProduct(input: AltosaCreateProductBody): Promise<unknown> {
+export async function createProduct(
+  actor: AuthUser,
+  input: AltosaCreateProductBody
+): Promise<unknown> {
   const sku =
     input.sku?.trim() ||
     input.variantes?.find((variant) => variant.sku)?.sku ||
@@ -174,6 +174,7 @@ export async function createProduct(input: AltosaCreateProductBody): Promise<unk
   const variants = mapVariantCreate(input.variantes);
 
   await productsService.createProduct(
+    actor,
     {
       sku,
       name: input.nombre,
@@ -225,12 +226,13 @@ export async function createProduct(input: AltosaCreateProductBody): Promise<unk
 }
 
 export async function updateProduct(
+  actor: AuthUser,
   altosaId: number,
   input: AltosaUpdateProductBody
 ): Promise<unknown> {
   const current = await getAltosaProduct(altosaId);
   const sku = primarySku(current);
-  const local = sku ? await findLocalProductBySku(sku) : null;
+  const local = sku ? await findLocalProductBySku(actor.companyId, sku) : null;
 
   if (
     input.sku !== undefined &&
@@ -252,7 +254,7 @@ export async function updateProduct(
     return data;
   }
 
-  await productsService.updateProduct(local.id, {
+  await productsService.updateProduct(actor, local.id, {
     ...(input.sku !== undefined ? { sku: input.sku } : {}),
     ...(input.nombre !== undefined ? { name: input.nombre } : {}),
     ...(input.line !== undefined ? { line: input.line } : {}),
@@ -305,13 +307,13 @@ export async function updateProduct(
   return data;
 }
 
-export async function deleteProduct(altosaId: number): Promise<unknown> {
+export async function deleteProduct(actor: AuthUser, altosaId: number): Promise<unknown> {
   const current = await getAltosaProduct(altosaId);
   const sku = primarySku(current);
-  const local = sku ? await findLocalProductBySku(sku) : null;
+  const local = sku ? await findLocalProductBySku(actor.companyId, sku) : null;
 
   if (local) {
-    await productsService.updateProduct(local.id, { isActive: false });
+    await productsService.updateProduct(actor, local.id, { isActive: false });
   }
 
   // Altosa anula (estado 3) y desactiva Meta/Contifico. No se borra
@@ -348,6 +350,7 @@ async function markProductUnsynced(productId: string | undefined): Promise<void>
 }
 
 export async function updateVariant(
+  actor: AuthUser,
   variantId: number,
   input: AltosaUpdateVariantBody,
   productId?: number,
@@ -371,7 +374,7 @@ export async function updateVariant(
     );
   }
 
-  const local = sku ? await findLocalProductBySku(sku) : null;
+  const local = sku ? await findLocalProductBySku(actor.companyId, sku) : null;
   const localVariant = local?.variants.find(
     (variant) => variant.sku === (rawVariant?.sku ?? sku)
   );
@@ -391,7 +394,7 @@ export async function updateVariant(
   };
 
   if (local && localVariant && Object.keys(localUpdate).length > 0) {
-    await productsService.updateVariant(local.id, localVariant.id, localUpdate);
+    await productsService.updateVariant(actor, local.id, localVariant.id, localUpdate);
   }
 
   let data: unknown;

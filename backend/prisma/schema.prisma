@@ -10,6 +10,7 @@ datasource db {
 model Company {
   id        String   @id @default(cuid())
   name      String
+  slug      String   @unique
   legalName String?
   taxId     String?  @unique
   email     String?
@@ -28,6 +29,7 @@ model Company {
   branches    Branch[]
   warehouses  Warehouse[]
   users       User[]
+  invitations Invitation[]
   roles       Role[]
   products    Product[]
   kbProducts  KbProduct[]
@@ -98,19 +100,26 @@ model Warehouse {
   @@map("warehouses")
 }
 
+enum CompanyRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
 model User {
-  id             String    @id @default(cuid())
+  id             String      @id @default(cuid())
   companyId      String
   branchId       String?
-  email          String    @unique
-  username       String    @unique
+  email          String      @unique
+  username       String      @unique
   passwordHash   String
   firstName      String
   lastName       String
+  role           CompanyRole @default(MEMBER)
   avatarUrl      String?
   phone          String?
-  isActive       Boolean   @default(true)
-  isSuperAdmin   Boolean   @default(false)
+  isActive       Boolean     @default(true)
+  isSuperAdmin   Boolean     @default(false)
   emailVerified  Boolean   @default(false)
   lastLoginAt    DateTime?
   failedAttempts Int       @default(0)
@@ -205,6 +214,23 @@ model Session {
   @@index([userId])
   @@index([refreshToken])
   @@map("sessions")
+}
+
+model Invitation {
+  id        String      @id @default(cuid())
+  companyId String
+  email     String
+  role      CompanyRole @default(MEMBER)
+  token     String      @unique
+  expiresAt DateTime
+  createdAt DateTime    @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, email])
+  @@index([companyId])
+  @@index([email])
+  @@map("invitations")
 }
 
 model AuditLog {

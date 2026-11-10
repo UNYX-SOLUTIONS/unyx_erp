@@ -15,8 +15,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
-import { ACTIVE_COMPANY } from '@/config/companies';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import { ROLE_LABELS } from '@/features/auth/types/auth-types';
 import { useLogout } from '@/features/auth/hooks/useLogout';
 import { initials } from '@/lib/formatters';
 import { ThemeOptions } from './ThemeOptions';
@@ -38,7 +38,7 @@ interface UserMenuProps {
 }
 
 export function UserMenu({ variant = 'topbar', collapsed = false }: UserMenuProps) {
-  const { user } = useCurrentUser();
+  const { user, company } = useCurrentUser();
   const logout = useLogout();
   const [open, setOpen] = useState(false);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -122,7 +122,7 @@ export function UserMenu({ variant = 'topbar', collapsed = false }: UserMenuProp
                   isSidebar ? 'text-slate-400' : 'text-gray-400 dark:text-slate-500'
                 )}
               >
-                {user.isSuperAdmin ? 'Administrador' : 'Usuario'}
+                {user.isSuperAdmin ? 'Superadministrador' : ROLE_LABELS[user.role]}
               </span>
             </span>
           )}
@@ -201,19 +201,21 @@ export function UserMenu({ variant = 'topbar', collapsed = false }: UserMenuProp
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">{ACTIVE_COMPANY.name}</p>
+            <p className="text-sm font-medium leading-none">{company?.name ?? 'Mi empresa'}</p>
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <span className="truncate" title={ACTIVE_COMPANY.id}>
-                ID de espacio de trabajo: {ACTIVE_COMPANY.id}
+              <span className="truncate" title={company?.id}>
+                ID de espacio de trabajo: {company?.id ?? '—'}
               </span>
-              <button
-                type="button"
-                onClick={() => copyToClipboard(ACTIVE_COMPANY.id, 'ID de espacio de trabajo')}
-                title="Copiar ID"
-                className="rounded p-0.5 transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <Copy className="h-3 w-3" />
-              </button>
+              {company && (
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(company.id, 'ID de espacio de trabajo')}
+                  title="Copiar ID"
+                  className="rounded p-0.5 transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <Copy className="h-3 w-3" />
+                </button>
+              )}
             </div>
           </div>
         </DropdownMenuLabel>

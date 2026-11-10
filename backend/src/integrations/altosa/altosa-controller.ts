@@ -31,6 +31,13 @@ import type {
   AltosaWarrantyUpdateBody,
 } from './altosa-schema';
 
+function actor(req: Request): AuthUser {
+  if (!req.user) {
+    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Usuario no autenticado', 'AUTH_REQUIRED');
+  }
+  return req.user;
+}
+
 export const listProducts = asyncHandler(async (req: Request, res: Response) => {
   const query = req.query as unknown as AltosaProductsQuery;
   const { data, meta } = await altosaService.listProducts(query);
@@ -159,18 +166,22 @@ export const listDocuments = asyncHandler(async (req: Request, res: Response) =>
 
 export const createProduct = asyncHandler(async (req: Request, res: Response) => {
   const input = req.body as AltosaCreateProductBody;
-  const data = await altosaWriteThrough.createProduct(input);
+  const data = await altosaWriteThrough.createProduct(actor(req), input);
   sendSuccess(res, data, undefined, StatusCodes.CREATED);
 });
 
 export const updateProduct = asyncHandler(async (req: Request, res: Response) => {
   const input = req.body as AltosaUpdateProductBody;
-  const data = await altosaWriteThrough.updateProduct(Number(req.params.id), input);
+  const data = await altosaWriteThrough.updateProduct(
+    actor(req),
+    Number(req.params.id),
+    input
+  );
   sendSuccess(res, data);
 });
 
 export const deleteProduct = asyncHandler(async (req: Request, res: Response) => {
-  const data = await altosaWriteThrough.deleteProduct(Number(req.params.id));
+  const data = await altosaWriteThrough.deleteProduct(actor(req), Number(req.params.id));
   sendSuccess(res, data);
 });
 
@@ -189,13 +200,15 @@ export const createVariant = asyncHandler(async (req: Request, res: Response) =>
 export const updateVariant = asyncHandler(async (req: Request, res: Response) => {
   const input = req.body as AltosaUpdateVariantBody;
   const query = req.query as unknown as { productId?: number };
+  const currentUser = actor(req);
   const data = await altosaWriteThrough.updateVariant(
+    currentUser,
     Number(req.params.id),
     input,
     query.productId,
     {
-      userId: req.user?.id,
-      companyId: req.user?.companyId,
+      userId: currentUser.id,
+      companyId: currentUser.companyId,
       ipAddress: req.ip,
       userAgent: req.get('user-agent') ?? undefined,
     }

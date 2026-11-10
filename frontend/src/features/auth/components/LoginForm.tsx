@@ -184,6 +184,13 @@ export function LoginForm() {
             Acceso seguro administrado por UNYX
           </span>
         </div>
+
+        <p className="pt-1 text-center text-[13px] text-slate-500">
+          ¿No tienes cuenta?{' '}
+          <Link href="/register" className="font-medium text-unyx-700 hover:underline">
+            Crea tu empresa
+          </Link>
+        </p>
       </form>
     </div>
   );

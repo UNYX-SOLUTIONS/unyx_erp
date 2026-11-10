@@ -2,13 +2,50 @@
 
 Documento de contexto para continuar el desarrollo, especialmente el frontend del ERP.
 
-> **Estado vigente: 2026-11-06.** Para retomar el proyecto, leer primero
+> **Estado vigente: 2026-11-09.** Para retomar el proyecto, leer primero
 > [`docs/HANDOFF_AI.md`](./HANDOFF_AI.md). Este documento conserva contexto
 > histórico; algunas cifras y afirmaciones de las secciones 4, 11 y 17 son de
 > antes de la importación WooCommerce, del cambio a Contifico v2 y del rediseño
 > de estados (activo/inactivo/anulado). No usar esas cifras sin recalcularlas.
 
-Última actualización de este documento: 2026-11-06.
+Última actualización de este documento: 2026-11-09.
+
+### Actualización 2026-11-09
+
+- **Auth multi-tenant (SaaS)**: el ERP ahora modela `Company` como tenant y
+  `User.companyId` aísla todas las queries. `User.role` es
+  `OWNER | ADMIN | MEMBER`; existe `Invitation` con token UUID de 48 h. El
+  registro público crea empresa + OWNER, y OWNER/ADMIN invitan al equipo desde
+  `Ajustes → Usuarios` o vía `/register?invite=TOKEN`. El access token JWT vive
+  en memoria y el refresh token en cookie httpOnly. Ver
+  [`docs/auth-multi-tenant.md`](./auth-multi-tenant.md).
+- **Taxonomía administrable**: la vista `Base de conocimiento → Categorías`
+  (`/ai/knowledge-base/categories`) permite crear categorías con su primera
+  subcategoría, crear subcategorías, renombrar, activar/desactivar y eliminar
+  solo si no tienen productos. También hay quick-create `+ Nueva categoría` /
+  `+ Nueva subcategoría` en los dropdowns del producto.
+- **Taxonomía visible**: `Sillas`, `Taburetes`, `Bases`, `Mesas` con las
+  subcategorías `Sillas Tapizadas`, `Sillas de Plastico`, `Sillas de Oficina`,
+  `Sillas Bistro y exterior`, `Taburetes`, `Bases`, `Mesas`.
+  `Otros/Otros` es una categoría de sistema (`is_system=true`) oculta de los
+  dropdowns para sync/imports no clasificados.
+- **API de taxonomía**: `GET /api/v1/categories` (visibles),
+  `GET /api/v1/categories?scope=admin` (administración) y CRUD de
+  categorías/subcategorías. El BFF replica las rutas bajo
+  `/api/v1/integrations/altosa`; las mutaciones requieren `products.update`.
+- **Migración**: `taxonomy_admin.sql` agrega `is_active`, `is_system`,
+  `sort_order`, crea/renombra `Otros/Otros`, fija el orden y crea índices
+  únicos. Usa `id_categoria` como PK de `categories`; el deploy se detiene si
+  la migración falla.
+- **Contifico ↔ subcategoría**: al crear/editar desde el ERP, la **subcategoría
+  de Altosa** se envía como categoría de Contifico, con búsqueda por nombre
+  exacto y creación si no existe. Ya no se hace match parcial ni se envía la
+  categoría padre. Al leer/sincronizar, la categoría de Contifico se normaliza
+  a la taxonomía visible de Altosa.
+- **Stock**: el ERP muestra el stock cacheado por el último sync de Contifico
+  (`especificacionesAdicionales.stock`). Mapear una variante no hidrata el
+  stock; el cron cada 15 minutos lo actualiza. Para forzarlo:
+  `bash scripts/contifico-sync.sh --apply --only-sku=SKU`.
 
 ---
 
@@ -161,7 +198,7 @@ No está en estos repos. Usa el catálogo/Altosa y `COALESCE(meta_retailer_id, s
 
 ## 4. Estado actual del catálogo
 
-### Estado vigente (2026-11-06, verificado contra producción)
+### Estado histórico (2026-11-06, verificado contra producción)
 
 ```text
 Productos Altosa:            966
@@ -284,7 +321,7 @@ El ERP descarga todos los productos (`active=all`) y filtra en cliente. Por defe
 
 ## 6. Mapeo Meta: estrategia
 
-### Estado vigente (2026-11-06)
+### Estado histórico (2026-11-06)
 
 - 447 variantes con `meta_retailer_id` en Altosa.
 - 8 productos Woo creados sin meta ID: se publican con su SKU `WC-<id>` y se pueden mapear cuando existan en Meta.
@@ -448,7 +485,7 @@ El stock vive en `especificacionesAdicionales.stock`; el ERP lo parsea para most
 
 ### Archivos `.env`
 
-- ERP producción: `/opt` o `/docker/unyx_erp/.env.production` según VPS; en este VPS actual `/docker/unyx_erp/.env.production`.
+- ERP producción: en este VPS `/docker/unyx_erp/.env.production`. Verifica la ruta/proyecto Compose antes de desplegar.
 - ERP local: `backend/.env`.
 - Altosa producción: `/docker/altosa_infrastructure/.env`.
 - Altosa local: `backend/.env`.
@@ -533,7 +570,7 @@ bash scripts/contifico-sync.sh --dry-run --match-by-name
 ERP:
 
 ```bash
-cd /opt/unyx-erp
+cd /docker/unyx_erp
 git fetch origin
 git checkout main
 git pull --ff-only
@@ -545,7 +582,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml \
   exec -T unyx-backend node dist/scripts/backfill-altosa-mappings.js
 ```
 
-Si el VPS del ERP usa `/docker/unyx_erp` en lugar de `/opt/unyx-erp`, ajusta la ruta. El deploy del ERP no aplica migraciones nuevas: las de catálogo viven en Altosa.
+Usa la misma ruta/proyecto Compose de la instalación actual. El deploy del ERP no aplica migraciones nuevas: las de catálogo viven en Altosa.
 
 Antes de desplegar, revisa `git status` en ambos repos: puede haber cambios locales sin commit (por ejemplo, `catalog-service.ts` en Altosa y estilos de variantes en el ERP). Los scripts de deploy suben el working tree; un deploy basado en git requiere commit/push.
 
@@ -711,7 +748,7 @@ Pendientes frontend:
 
 ## 11. Pendientes y riesgos
 
-### Estado vigente (2026-11-06)
+### Estado histórico (2026-11-06)
 
 - **Contifico**: v2 ve ~1.367 productos; ~583 no están en Altosa. Importar/revisar con `--create-missing` o la bandeja de pendientes. Liliana (`XS-2887T`) ya se puede buscar/mapear.
 - **Cobertura**: 225 variantes activas sin Contifico y 91 activas sin Meta. Decidir cuáles mapear/crear y cuáles dejar locales.
@@ -816,7 +853,7 @@ Contexto:
 - Contifico v2 es la fuente de listado/búsqueda/sync (~1.367 productos); v1 está incompleto (784).
 - Estado Altosa: 966 productos / 1.239 variantes; 447 con Meta; 225 variantes activas sin Contifico; 91 activas sin Meta.
 - Hay 815 productos inactivos; el toggle `Actividad` permite `Activos`/`Inactivos`/`Anulados`, con fondo suave y badge.
-- Categoría/Subcategoría vienen de `/api/v1/categories`; palabras clave se guardan en `products.palabras_clave`.
+- Categoría/Subcategoría vienen de `/api/v1/categories`; la administración usa `/api/v1/categories?scope=admin` y la sección `Base de conocimiento → Categorías`. `Otros/Otros` es fallback de sistema oculto. La subcategoría se envía como categoría de Contifico. Palabras clave se guardan en `products.palabras_clave`.
 
 Objetivo de esta tarea:
 [describir la tarea concreta, por ejemplo: agregar filtro de inactivos, flujo de aprobación, mejorar sección Meta, etc.]
@@ -844,7 +881,7 @@ Entregable:
 ERP frontend:
 
 ```bash
-cd /opt/unyx-erp/frontend
+cd /docker/unyx_erp/frontend
 pnpm type-check
 pnpm lint
 pnpm build
@@ -861,7 +898,7 @@ pnpm build
 ERP backend:
 
 ```bash
-cd /opt/unyx-erp/backend
+cd /docker/unyx_erp/backend
 pnpm type-check
 pnpm build
 ```
@@ -873,7 +910,7 @@ cd /docker/altosa_infrastructure
 sudo bash update.sh --api-only
 bash scripts/healthcheck.sh
 
-cd /opt/unyx-erp
+cd /docker/unyx_erp
 sudo bash deploy/deploy-prod.sh
 ```
 
@@ -890,7 +927,7 @@ bash scripts/backfill-variant-names.sh
 bash scripts/backfill-variant-names.sh --apply
 
 # WooCommerce
-cd /opt/unyx-erp
+cd /docker/unyx_erp
 pnpm woo:reconcile
 pnpm woo:reconcile --apply
 

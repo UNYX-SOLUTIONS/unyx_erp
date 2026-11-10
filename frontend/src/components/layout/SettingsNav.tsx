@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
+import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 
 interface SettingsNavGroup {
   title: string;
@@ -35,6 +36,11 @@ const SETTINGS_NAV: SettingsNavGroup[] = [
 
 export function SettingsNav() {
   const pathname = usePathname();
+  const { user } = useCurrentUser();
+  const canManageUsers = user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.isSuperAdmin;
+  const groups = SETTINGS_NAV.filter(
+    (group) => canManageUsers || group.title !== 'Gestión de usuarios'
+  );
 
   return (
     <aside className="lg:sticky lg:top-20 lg:w-56 lg:shrink-0 lg:self-start">
@@ -42,7 +48,7 @@ export function SettingsNav() {
         Ajustes
       </h2>
       <nav className="mt-3 space-y-4">
-        {SETTINGS_NAV.map((group) => (
+        {groups.map((group) => (
           <div key={group.title}>
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
               {group.title}
