@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ import { useProductDetail } from '../../hooks/useProductDetail';
 import { useUpdateProduct } from '../../hooks/useUpdateProduct';
 import { useUpdateVariant } from '../../hooks/useUpdateVariant';
 import { useProductDetailStore } from '../../stores/product-detail-store';
+import { useProductVariantsUiStore } from '../../stores/product-variants-ui-store';
 import { GeneralTab } from './tabs/GeneralTab';
 import { VariantsTab } from './tabs/VariantsTab';
 import { ProductDetailFooter } from './ProductDetailFooter';
@@ -32,6 +33,38 @@ import { ContificoProductSearch } from './ContificoProductSearch';
 import type { VariantDto } from '../../types/product.types';
 import type { VariantsFormValues } from '../../schemas/product-schema';
 
+const SPEC_FIELDS = [
+  'material',
+  'tapizado',
+  'estructura',
+  'mecanismo',
+  'proteccionUv',
+  'resistenciaIntemperie',
+  'apilable',
+  'brazos',
+  'soporteLumbar',
+  'cabecera',
+  'usoRecomendado',
+] as const;
+
+const MEASURE_FIELDS = [
+  'anchoTotalCm',
+  'profundidadAsientoCm',
+  'alturaTotalCm',
+  'alturaAsientoCm',
+  'anchoAsientoCm',
+  'pesoKg',
+] as const;
+
+function toNumberOrNull(value: string | undefined): number | null {
+  const trimmed = (value ?? '').trim();
+  if (!trimmed) {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function variantHasChanges(
   original: VariantDto | undefined,
   variant: VariantsFormValues['variants'][number]
@@ -39,6 +72,16 @@ function variantHasChanges(
   if (!original) {
     return true;
   }
+  const specChanged = SPEC_FIELDS.some(
+    (field) => (variant[field] ?? '') !== (original[field] ?? '')
+  );
+  const measuresChanged = MEASURE_FIELDS.some(
+    (field) =>
+      (variant.medidas?.[field] ?? '') !==
+      (original.medidas?.[field] === null || original.medidas?.[field] === undefined
+        ? ''
+        : String(original.medidas[field]))
+  );
   return (
     (variant.name ?? '') !== (original.name ?? '') ||
     (variant.sku ?? '') !== (original.sku ?? '') ||
@@ -48,7 +91,9 @@ function variantHasChanges(
     (variant.imageUrl ?? '') !== (original.imageUrl ?? '') ||
     Boolean(variant.isActive) !== Boolean(original.isActive) ||
     (variant.kommoTemplateId ?? null) !== (original.kommoTemplateId ?? null) ||
-    (variant.garantiaId ?? null) !== (original.garantiaId ?? null)
+    (variant.garantiaId ?? null) !== (original.garantiaId ?? null) ||
+    specChanged ||
+    measuresChanged
   );
 }
 
@@ -58,6 +103,12 @@ export function ProductDetailSheet() {
   const productId = useProductDetailStore((state) => state.productId);
   const initialTab = useProductDetailStore((state) => state.initialTab);
   const focusVariantId = useProductDetailStore((state) => state.focusVariantId);
+  const createVariantRequest = useProductDetailStore(
+    (state) => state.createVariantRequest
+  );
+  const showAnnulled = useProductVariantsUiStore((state) =>
+    productId ? Boolean(state.showAnnulledByProduct[productId]) : false
+  );
   const close = useProductDetailStore((state) => state.close);
   const openProduct = useProductDetailStore((state) => state.open);
   const isCreate = mode === 'create';
@@ -68,6 +119,17 @@ export function ProductDetailSheet() {
 
   const { data, isLoading } = useProduct(isOpen && !isCreate ? productId : null);
   const product = isCreate ? null : (data?.data ?? null);
+  const productForForm = useMemo(() => {
+    if (!product) {
+      return null;
+    }
+    return {
+      ...product,
+      variants: showAnnulled
+        ? product.variants
+        : product.variants.filter((variant) => variant.estadoId !== 3),
+    };
+  }, [product, showAnnulled]);
 
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct(productId ?? '');
@@ -75,17 +137,20 @@ export function ProductDetailSheet() {
   const updateVariantMutation = useUpdateVariant(productId ?? '');
   const deleteVariantMutation = useDeleteVariant(productId ?? '');
 
-  const { generalForm, variantsForm, variantsArray, isDirty, resetAll } = useProductDetail(
-    product,
-    isCreate,
-    isOpen
-  );
+  const { generalForm, variantsForm, variantsArray, formProductId, isDirty, resetAll } =
+    useProductDetail(productForForm, isCreate, isOpen);
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
     }
   }, [isOpen, productId, mode, initialTab]);
+
+  useEffect(() => {
+    if (isOpen && createVariantRequest > 0) {
+      setActiveTab('variants');
+    }
+  }, [isOpen, createVariantRequest]);
 
   const activeTabIsDirty =
     activeTab === 'general'
@@ -202,11 +267,30 @@ export function ProductDetailSheet() {
           color: variant.colorLabel || undefined,
           colorHex: variant.color || undefined,
           price: variant.price,
-          description: variant.description || undefined,
+          description: variant.description ?? '',
           imageUrl: variant.imageUrl ?? '',
           isActive: variant.isActive,
           kommoTemplateId: variant.kommoTemplateId ?? null,
           garantiaId: variant.garantiaId ?? null,
+          material: variant.material ?? '',
+          tapizado: variant.tapizado ?? '',
+          estructura: variant.estructura ?? '',
+          mecanismo: variant.mecanismo ?? '',
+          proteccionUv: variant.proteccionUv ?? '',
+          resistenciaIntemperie: variant.resistenciaIntemperie ?? '',
+          apilable: variant.apilable ?? '',
+          brazos: variant.brazos ?? '',
+          soporteLumbar: variant.soporteLumbar ?? '',
+          cabecera: variant.cabecera ?? '',
+          usoRecomendado: variant.usoRecomendado ?? '',
+          anchoTotalCm: toNumberOrNull(variant.medidas?.anchoTotalCm),
+          profundidadAsientoCm: toNumberOrNull(
+            variant.medidas?.profundidadAsientoCm
+          ),
+          alturaTotalCm: variant.medidas?.alturaTotalCm ?? '',
+          alturaAsientoCm: variant.medidas?.alturaAsientoCm ?? '',
+          anchoAsientoCm: toNumberOrNull(variant.medidas?.anchoAsientoCm),
+          pesoKg: toNumberOrNull(variant.medidas?.pesoKg),
         };
 
         if (!variant.id) {
@@ -321,13 +405,16 @@ export function ProductDetailSheet() {
                 )}
                 {activeTab === 'variants' && (
                   <VariantsTab
-                    product={product}
+                    product={productForForm ?? product}
                     form={variantsForm}
                     variantsArray={variantsArray}
                     addVariant={addVariantMutation}
                     updateVariant={updateVariantMutation}
                     deleteVariant={deleteVariantMutation}
                     focusVariantId={focusVariantId}
+                    createVariantRequest={createVariantRequest}
+                    formProductId={formProductId}
+                    showAnnulledVariants={showAnnulled}
                   />
                 )}
               </div>

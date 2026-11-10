@@ -269,6 +269,23 @@ function variantCreateBody(payload: CreateVariantPayload) {
     descripcion: payload.description || undefined,
     precioUsd: payload.price ?? undefined,
     imagenUrl: payload.imageUrl || undefined,
+    material: payload.material?.trim() || undefined,
+    tapizado: payload.tapizado?.trim() || undefined,
+    estructura: payload.estructura?.trim() || undefined,
+    mecanismo: payload.mecanismo?.trim() || undefined,
+    proteccionUv: payload.proteccionUv?.trim() || undefined,
+    resistenciaIntemperie: payload.resistenciaIntemperie?.trim() || undefined,
+    apilable: payload.apilable?.trim() || undefined,
+    brazos: payload.brazos?.trim() || undefined,
+    soporteLumbar: payload.soporteLumbar?.trim() || undefined,
+    cabecera: payload.cabecera?.trim() || undefined,
+    usoRecomendado: payload.usoRecomendado?.trim() || undefined,
+    anchoTotalCm: payload.anchoTotalCm ?? undefined,
+    profundidadAsientoCm: payload.profundidadAsientoCm ?? undefined,
+    alturaTotalCm: payload.alturaTotalCm?.trim() || undefined,
+    alturaAsientoCm: payload.alturaAsientoCm?.trim() || undefined,
+    anchoAsientoCm: payload.anchoAsientoCm ?? undefined,
+    pesoKg: payload.pesoKg ?? undefined,
     kommoTemplateId: payload.kommoTemplateId ?? undefined,
     garantiaId: payload.garantiaId ?? null,
   };
@@ -286,7 +303,7 @@ function variantUpdateBody(payload: UpdateVariantPayload) {
     body.color = payload.color.trim() || undefined;
   }
   if (payload.description !== undefined) {
-    body.descripcion = payload.description || undefined;
+    body.descripcion = payload.description;
   }
   if (payload.price !== undefined) {
     body.precioUsd = payload.price ?? undefined;
@@ -296,6 +313,60 @@ function variantUpdateBody(payload: UpdateVariantPayload) {
   }
   if (payload.isActive !== undefined) {
     body.isActive = payload.isActive;
+  }
+  if (payload.material !== undefined) {
+    body.material = payload.material;
+  }
+  if (payload.tapizado !== undefined) {
+    body.tapizado = payload.tapizado;
+  }
+  if (payload.estructura !== undefined) {
+    body.estructura = payload.estructura;
+  }
+  if (payload.mecanismo !== undefined) {
+    body.mecanismo = payload.mecanismo;
+  }
+  if (payload.proteccionUv !== undefined) {
+    body.proteccionUv = payload.proteccionUv;
+  }
+  if (payload.resistenciaIntemperie !== undefined) {
+    body.resistenciaIntemperie = payload.resistenciaIntemperie;
+  }
+  if (payload.apilable !== undefined) {
+    body.apilable = payload.apilable;
+  }
+  if (payload.brazos !== undefined) {
+    body.brazos = payload.brazos;
+  }
+  if (payload.soporteLumbar !== undefined) {
+    body.soporteLumbar = payload.soporteLumbar;
+  }
+  if (payload.cabecera !== undefined) {
+    body.cabecera = payload.cabecera;
+  }
+  if (payload.usoRecomendado !== undefined) {
+    body.usoRecomendado = payload.usoRecomendado;
+  }
+  if (payload.anchoTotalCm !== undefined && payload.anchoTotalCm !== null) {
+    body.anchoTotalCm = payload.anchoTotalCm;
+  }
+  if (
+    payload.profundidadAsientoCm !== undefined &&
+    payload.profundidadAsientoCm !== null
+  ) {
+    body.profundidadAsientoCm = payload.profundidadAsientoCm;
+  }
+  if (payload.alturaTotalCm !== undefined) {
+    body.alturaTotalCm = payload.alturaTotalCm;
+  }
+  if (payload.alturaAsientoCm !== undefined) {
+    body.alturaAsientoCm = payload.alturaAsientoCm;
+  }
+  if (payload.anchoAsientoCm !== undefined && payload.anchoAsientoCm !== null) {
+    body.anchoAsientoCm = payload.anchoAsientoCm;
+  }
+  if (payload.pesoKg !== undefined && payload.pesoKg !== null) {
+    body.pesoKg = payload.pesoKg;
   }
   if (payload.kommoTemplateId !== undefined) {
     body.kommoTemplateId = payload.kommoTemplateId;

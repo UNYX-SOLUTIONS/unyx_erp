@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { UseFieldArrayReturn, UseFormReturn } from 'react-hook-form';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,9 @@ interface VariantsTabProps {
   updateVariant: ReturnType<typeof useUpdateVariant>;
   deleteVariant: ReturnType<typeof useDeleteVariant>;
   focusVariantId?: string | null;
+  createVariantRequest?: number;
+  formProductId?: string | null;
+  showAnnulledVariants?: boolean;
 }
 
 export function VariantsTab({
@@ -29,15 +32,19 @@ export function VariantsTab({
   updateVariant,
   deleteVariant,
   focusVariantId,
+  createVariantRequest = 0,
+  formProductId = null,
+  showAnnulledVariants = false,
 }: VariantsTabProps) {
   const { fields } = variantsArray;
   const watchedVariants = form.watch('variants');
   const activeCount = watchedVariants.filter((variant) => variant.isActive).length;
   const [autoOpenIndex, setAutoOpenIndex] = useState<number | null>(null);
+  const handledCreateRequest = useRef(0);
   const isBusy = addVariant.isPending || updateVariant.isPending || deleteVariant.isPending;
 
-  const handleAdd = () => {
-    const nextIndex = fields.length;
+  const appendBlankVariant = () => {
+    const nextIndex = variantsArray.fields.length;
     variantsArray.append({
       id: '',
       name: product.name,
@@ -50,8 +57,45 @@ export function VariantsTab({
       isActive: true,
       kommoTemplateId: null,
       garantiaId: null,
+      material: '',
+      tapizado: '',
+      estructura: '',
+      mecanismo: '',
+      proteccionUv: '',
+      resistenciaIntemperie: '',
+      apilable: '',
+      brazos: '',
+      soporteLumbar: '',
+      cabecera: '',
+      usoRecomendado: '',
+      medidas: {
+        anchoTotalCm: '',
+        profundidadAsientoCm: '',
+        alturaTotalCm: '',
+        alturaAsientoCm: '',
+        anchoAsientoCm: '',
+        pesoKg: '',
+      },
     });
     setAutoOpenIndex(nextIndex);
+  };
+
+  useEffect(() => {
+    if (!createVariantRequest || handledCreateRequest.current === createVariantRequest) {
+      return;
+    }
+    // Espera a que useProductDetail haya hidratado el formulario con este
+    // producto para no marcarlo dirty antes de tiempo.
+    if (formProductId !== product.id) {
+      return;
+    }
+    handledCreateRequest.current = createVariantRequest;
+    appendBlankVariant();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createVariantRequest, formProductId, product.id]);
+
+  const handleAdd = () => {
+    appendBlankVariant();
   };
 
   const handleDuplicate = (index: number) => {
@@ -74,6 +118,10 @@ export function VariantsTab({
     }
     deleteVariant.mutate(current.id, {
       onSuccess: (response) => {
+        if (!showAnnulledVariants) {
+          variantsArray.remove(index);
+          return;
+        }
         form.setValue(`variants.${index}.isActive`, response.data.isActive, {
           shouldDirty: false,
         });
@@ -165,7 +213,11 @@ export function VariantsTab({
               initialContificoMappingLocked={
                 product.variants[index]?.contificoMappingLocked ?? false
               }
-              isFocused={focusVariantId != null && product.variants[index]?.id === focusVariantId}
+              isFocused={
+                (focusVariantId != null &&
+                  product.variants[index]?.id === focusVariantId) ||
+                autoOpenIndex === index
+              }
               defaultOpen={autoOpenIndex === index ? true : undefined}
               onDuplicate={handleDuplicate}
               onRemove={handleRemove}

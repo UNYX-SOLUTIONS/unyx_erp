@@ -9,6 +9,9 @@ const VALIDATION_TO_STATUS: Record<ProductDto['validation'], ProductStatus> = {
 };
 
 export function mapProductDtoToUi(dto: ProductDto): Product {
+  const visibleVariantCount = dto.variants
+    ? dto.variants.filter((variant) => variant.estadoId !== 3).length
+    : dto.variantCount;
   return {
     id: dto.id,
     name: dto.name,
@@ -20,7 +23,7 @@ export function mapProductDtoToUi(dto: ProductDto): Product {
     isActive: dto.isActive,
     estadoId: dto.estadoId,
     variants: {
-      count: dto.variantCount,
+      count: visibleVariantCount,
       ...(dto.primaryColor ? { label: dto.primaryColor } : {}),
     },
     variantDetails: dto.variants ?? [],

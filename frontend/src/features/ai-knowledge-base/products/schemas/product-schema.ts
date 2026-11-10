@@ -13,6 +13,9 @@ export const generalSchema = z.object({
   keywords: z.array(z.string()),
 });
 
+const optionalText = (max: number) =>
+  z.string().trim().max(max).optional().or(z.literal(''));
+
 export const variantSchema = z.object({
   id: z.string(),
   name: z.string().trim().min(1, 'El nombre de la variante es requerido'),
@@ -26,6 +29,25 @@ export const variantSchema = z.object({
   estadoId: z.number().int().optional(),
   kommoTemplateId: z.string().nullable().optional(),
   garantiaId: z.number().int().positive().nullable().optional(),
+  material: optionalText(200),
+  tapizado: optionalText(200),
+  estructura: optionalText(200),
+  mecanismo: optionalText(200),
+  proteccionUv: optionalText(200),
+  resistenciaIntemperie: optionalText(200),
+  apilable: optionalText(100),
+  brazos: optionalText(200),
+  soporteLumbar: optionalText(200),
+  cabecera: optionalText(200),
+  usoRecomendado: optionalText(500),
+  medidas: z.object({
+    anchoTotalCm: optionalText(20),
+    profundidadAsientoCm: optionalText(20),
+    alturaTotalCm: optionalText(50),
+    alturaAsientoCm: optionalText(50),
+    anchoAsientoCm: optionalText(20),
+    pesoKg: optionalText(20),
+  }),
 });
 
 export const variantsSchema = z.object({
