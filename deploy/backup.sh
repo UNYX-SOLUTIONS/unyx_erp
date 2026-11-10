@@ -1,33 +1,82 @@
+
 #!/usr/bin/env bash
-# Backup de la base de datos del ERP Unyx.
-# Uso: ./backup.sh [/ruta/de/backups]
-# Requiere .env.production (o ENV_FILE) con POSTGRES_USER / POSTGRES_DB.
 set -Eeuo pipefail
 
 BACKUP_DIR="${1:-/backups}"
-STAMP="$(date +%Y%m%d_%H%M%S)"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
 COMPOSE_FILE="${COMPOSE_FILE:-$REPO_DIR/docker-compose.prod.yml}"
 ENV_FILE="${ENV_FILE:-$REPO_DIR/.env.production}"
 
-[ -f "$ENV_FILE" ] || { echo "ERROR: No existe $ENV_FILE." >&2; exit 1; }
-[ -f "$COMPOSE_FILE" ] || { echo "ERROR: No existe $COMPOSE_FILE." >&2; exit 1; }
+STAMP="$(date -u +%Y%m%d_%H%M%S)"
+BACKUP_FILE="$BACKUP_DIR/unyx_${STAMP}_$$.sql"
+TEMP_FILE="${BACKUP_FILE}.tmp"
+
+log() {
+  printf '\n==> %s\n' "$*"
+}
+
+fail() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+cleanup() {
+  rm -f "$TEMP_FILE"
+}
+
+trap cleanup EXIT
+
+[ -f "$ENV_FILE" ] || fail "No existe $ENV_FILE"
+[ -f "$COMPOSE_FILE" ] || fail "No existe $COMPOSE_FILE"
 
 set -a
-# shellcheck source=/dev/null
 source "$ENV_FILE"
 set +a
 
-: "${POSTGRES_USER:?Falta POSTGRES_USER en $ENV_FILE}"
-: "${POSTGRES_DB:?Falta POSTGRES_DB en $ENV_FILE}"
+: "${POSTGRES_USER:?Falta POSTGRES_USER}"
+: "${POSTGRES_DB:?Falta POSTGRES_DB}"
 
 mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
 
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T unyx-postgres \
-  pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" \
-  > "$BACKUP_DIR/unyx_${STAMP}.sql"
+log "Iniciando backup de PostgreSQL..."
 
-echo "Backup creado: $BACKUP_DIR/unyx_${STAMP}.sql"
+docker compose \
+  --env-file "$ENV_FILE" \
+  -f "$COMPOSE_FILE" \
+  exec -T unyx-postgres \
+  pg_dump \
+  -U "$POSTGRES_USER" \
+  -d "$POSTGRES_DB" \
+  > "$TEMP_FILE" || fail "Falló pg_dump"
 
-find "$BACKUP_DIR" -name 'unyx_*.sql' -mtime +30 -delete
-echo "Backups con más de 30 días eliminados."
+[ -s "$TEMP_FILE" ] ||
+  fail "El respaldo está vacío."
+
+# Verificar encabezado del dump SQL
+head -n 10 "$TEMP_FILE" |
+  grep -q "PostgreSQL database dump" ||
+  fail "El archivo no parece ser un dump válido."
+
+chmod 600 "$TEMP_FILE"
+mv -n "$TEMP_FILE" "$BACKUP_FILE"
+
+[ -s "$BACKUP_FILE" ] ||
+  fail "No se pudo guardar el respaldo."
+
+log "Backup creado correctamente:"
+echo "$BACKUP_FILE"
+
+log "Tamaño:"
+du -h "$BACKUP_FILE"
+
+# Retención de 30 días
+find "$BACKUP_DIR" \
+  -maxdepth 1 \
+  -type f \
+  -name 'unyx_*.sql' \
+  -mtime +30 \
+  -delete
+
+log "Limpieza de backups antiguos finalizada."
