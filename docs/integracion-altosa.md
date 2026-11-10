@@ -49,8 +49,10 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
 - `estado_id`: 1 activo, 2 inactivo, 3 anulado; `is_active` se deriva.
 - El ERP descarga `active=all` e `includeInactiveVariants=true`; el toggle
   **Actividad** muestra Activos/Inactivos/Anulados.
-- **Eliminar = anular**: no se borra en Altosa/Meta/Contifico. No existe borrado
-  definitivo desde el ERP.
+- **Eliminar = anular** por defecto: no se borra en Altosa/Meta/Contifico.
+  Excepción: un producto o variante **anulado** se puede borrar
+  definitivamente desde el ERP (`DELETE ?permanent=true`) solo si no tiene
+  mapeos a Contifico ni Meta (en el producto, ninguna de sus variantes).
 - Inactivar producto inactiva todas sus variantes; inactivar variante solo esa.
 - Crear/editar/anular intenta write-through a Meta/Contifico (best-effort).
 - Quitar un mapeo es persistente: `meta_mapping_locked` / `contifico_mapping_locked`
@@ -61,7 +63,13 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
   subcategorías; `Otros/Otros` es sistema oculto. La administración vive en
   `Base de conocimiento → Categorías` del ERP, con quick-create en los
   dropdowns del producto. Al escribir en Contifico, la **subcategoría** de
-  Altosa se envía como categoría de Contifico.
+  Altosa se envía como categoría de Contifico; si la categoría no existe, se
+  crea como `tipo_producto=PROD` heredando la `cuenta_venta` de una categoría
+  existente para que quede habilitada para facturación.
+- **Precio/IVA de variantes**: `product_variants.precio_usd` usa 4 decimales y
+  `porcentaje_iva` (default 15) se envía a Contifico como `porcentaje_iva`. El
+  formulario del ERP muestra precio/subtotal, IVA y total; el precio editable es
+  el subtotal unitario que Contifico usa como `pvp1`.
 - El feed CSV de Meta se sirve en `/feeds/meta-catalog.csv` (Basic Auth).
 
 ### 2. Backend del ERP — integración (backend/src/integrations/altosa/)

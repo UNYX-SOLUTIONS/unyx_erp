@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, EyeOff, MoreVertical, Plus } from 'lucide-react';
+import { Eye, EyeOff, MoreVertical, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useDeleteProduct } from '../hooks/useDeleteProduct';
+import { usePermanentDeleteProduct } from '../hooks/usePermanentDeleteProduct';
 import { useProductDetailStore } from '../stores/product-detail-store';
 import { useProductVariantsUiStore } from '../stores/product-variants-ui-store';
 import type { Product } from '../types/product.types';
@@ -26,15 +27,23 @@ import type { Product } from '../types/product.types';
 export function ProductActions({ product }: { product: Product }) {
   const openProductDetail = useProductDetailStore((state) => state.open);
   const deleteProduct = useDeleteProduct();
+  const permanentDeleteProduct = usePermanentDeleteProduct();
   const showAnnulled = useProductVariantsUiStore((state) =>
     Boolean(state.showAnnulledByProduct[product.id])
   );
   const toggleAnnulled = useProductVariantsUiStore((state) => state.toggleAnnulled);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmPermanentOpen, setConfirmPermanentOpen] = useState(false);
   const isAnnulled = product.estadoId === 3;
   const annulledCount = product.variantDetails.filter(
     (variant) => variant.estadoId === 3
   ).length;
+  const hasExternalMappings = product.variantDetails.some(
+    (variant) =>
+      Boolean(variant.contificoId) ||
+      Boolean(variant.contificoSku) ||
+      Boolean(variant.metaRetailerId)
+  );
 
   const openVariants = (createVariant = false) => {
     openProductDetail(product.id, {
@@ -106,7 +115,24 @@ export function ProductActions({ product }: { product: Product }) {
                 Anular
               </DropdownMenuItem>
             </>
-          ) : null}
+          ) : (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={hasExternalMappings}
+                title={
+                  hasExternalMappings
+                    ? 'Quita los mapeos de Contifico/Meta de sus variantes antes de eliminar'
+                    : undefined
+                }
+                onClick={() => setConfirmPermanentOpen(true)}
+                className="text-red-600 focus:text-red-600"
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                Eliminar permanentemente
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -138,6 +164,39 @@ export function ProductActions({ product }: { product: Product }) {
               className="bg-red-600 text-white hover:bg-red-700"
             >
               Anular
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmPermanentOpen} onOpenChange={setConfirmPermanentOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Eliminar producto permanentemente</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de eliminar permanentemente este producto? Se
+              borrará de la base de datos de Altosa junto con sus variantes y no
+              se puede deshacer.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmPermanentOpen(false)}
+              className="border-gray-300 text-gray-700 dark:text-slate-300"
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={() =>
+                permanentDeleteProduct.mutate(product.id, {
+                  onSuccess: () => setConfirmPermanentOpen(false),
+                })
+              }
+              disabled={permanentDeleteProduct.isPending}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              Eliminar permanentemente
             </Button>
           </DialogFooter>
         </DialogContent>

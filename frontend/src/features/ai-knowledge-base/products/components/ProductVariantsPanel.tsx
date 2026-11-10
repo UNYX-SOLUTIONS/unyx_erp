@@ -312,7 +312,7 @@ export function ProductVariantsPanel({
               {variant.price === null ? (
                 <span className="text-xs font-normal text-gray-400 dark:text-slate-500">—</span>
               ) : (
-                formatCurrency(variant.price)
+                          formatCurrency(variant.price, 'USD', 4)
               )}
             </TableCell>
 

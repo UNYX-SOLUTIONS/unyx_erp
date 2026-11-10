@@ -45,6 +45,25 @@ export function mergeVariantIntoProductCache(
   );
 }
 
+export function removeVariantFromProductCache(
+  queryClient: QueryClient,
+  productId: string,
+  variantId: string
+): void {
+  queryClient.setQueryData<ApiResponse<ProductDetailDto>>(
+    ['product', productId],
+    (current) => {
+      if (!current) {
+        return current;
+      }
+      const variants = current.data.variants.filter(
+        (item) => item.id !== variantId
+      );
+      return withVariants(current, variants);
+    }
+  );
+}
+
 export function markProductsListStale(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['products'], refetchType: 'none' });
 }

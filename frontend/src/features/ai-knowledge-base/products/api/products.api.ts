@@ -268,6 +268,7 @@ function variantCreateBody(payload: CreateVariantPayload) {
     color: payload.color?.trim() || undefined,
     descripcion: payload.description || undefined,
     precioUsd: payload.price ?? undefined,
+    porcentajeIva: payload.ivaPercent ?? 15,
     imagenUrl: payload.imageUrl || undefined,
     material: payload.material?.trim() || undefined,
     tapizado: payload.tapizado?.trim() || undefined,
@@ -307,6 +308,9 @@ function variantUpdateBody(payload: UpdateVariantPayload) {
   }
   if (payload.price !== undefined) {
     body.precioUsd = payload.price ?? undefined;
+  }
+  if (payload.ivaPercent !== undefined) {
+    body.porcentajeIva = payload.ivaPercent;
   }
   if (payload.imageUrl !== undefined) {
     body.imagenUrl = payload.imageUrl;
@@ -462,6 +466,23 @@ export async function deleteProduct(id: string): Promise<ApiResponse<ProductDto>
   return { success: true, data: mapAltosaProduct(response.data.data) };
 }
 
+export interface PermanentDeleteResult {
+  id: number;
+  skus?: string[];
+  sku?: string | null;
+  deleted: boolean;
+}
+
+export async function permanentlyDeleteProduct(
+  id: string
+): Promise<ApiResponse<PermanentDeleteResult>> {
+  const response = await apiClient.delete<ApiResponse<PermanentDeleteResult>>(
+    `${BASE}/products/${id}`,
+    { params: { permanent: 'true' } }
+  );
+  return response.data;
+}
+
 export async function listVariants(productId: string): Promise<ApiResponse<VariantDto[]>> {
   const detail = await getProductById(productId);
   return { success: true, data: detail.data.variants };
@@ -500,6 +521,17 @@ export async function deleteVariant(
     { params: { productId } }
   );
   return { success: true, data: mapAltosaVariant(response.data.data, productId, 0) };
+}
+
+export async function permanentlyDeleteVariant(
+  productId: string,
+  variantId: string
+): Promise<ApiResponse<PermanentDeleteResult>> {
+  const response = await apiClient.delete<ApiResponse<PermanentDeleteResult>>(
+    `${BASE}/variants/${variantId}`,
+    { params: { productId, permanent: 'true' } }
+  );
+  return response.data;
 }
 
 export async function uploadVariantImage(

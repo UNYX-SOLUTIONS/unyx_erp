@@ -10,8 +10,19 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
 
 Última actualización de este documento: 2026-11-09.
 
-### Actualización 2026-11-09
+### Actualización 2026-11-10
 
+- **Precio e IVA por variante**: `product_variants.precio_usd` usa 4 decimales
+  (`NUMERIC(14,4)`) y se agregó `porcentaje_iva` (default 15). El panel derecho
+  muestra precio/subtotal, IVA % y total, y Altosa envía `porcentaje_iva` a
+  Contifico. Migración Altosa: `variant_price_iva.sql` +
+  `scripts/apply-variant-price-iva-migration.sh`.
+- **Borrado definitivo**: solo para productos/variantes anulados y sin mapeos
+  a Contifico/Meta (`DELETE ?permanent=true`). El ERP lo expone en los menús de
+  3 puntos cuando el ítem está anulado; el backend valida la condición.
+- **Categorías de Contifico**: al crear una categoría nueva se marca como
+  `tipo_producto=PROD` y se hereda `cuenta_venta` de una categoría existente
+  para que quede habilitada para facturación.
 - **Auth multi-tenant (SaaS)**: el ERP ahora modela `Company` como tenant y
   `User.companyId` aísla todas las queries. `User.role` es
   `OWNER | ADMIN | MEMBER`; existe `Invitation` con token UUID de 48 h. El

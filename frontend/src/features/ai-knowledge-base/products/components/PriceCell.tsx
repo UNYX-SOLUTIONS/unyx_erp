@@ -14,7 +14,9 @@ export function PriceCell({ price, priceFrom }: PriceCellProps) {
   return (
     <div className="flex flex-col">
       {priceFrom && <span className="text-xs text-gray-500 dark:text-slate-400">Desde</span>}
-      <span className="text-sm font-medium text-gray-900 dark:text-slate-100">{formatCurrency(price)}</span>
+      <span className="text-sm font-medium text-gray-900 dark:text-slate-100">
+        {formatCurrency(price, 'USD', 4)}
+      </span>
     </div>
   );
 }

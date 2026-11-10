@@ -1,7 +1,13 @@
 'use client';
 
-import { X } from 'lucide-react';
+import { MoreVertical, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { SheetTitle } from '@/components/ui/sheet';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { mapProductDtoToUi } from '../../mappers';
@@ -16,10 +22,23 @@ function buildIdBase(sku: string): string {
 interface ProductDetailHeaderProps {
   product: ProductDto | null;
   onClose: () => void;
+  onRequestPermanentDelete?: () => void;
 }
 
-export function ProductDetailHeader({ product, onClose }: ProductDetailHeaderProps) {
+export function ProductDetailHeader({
+  product,
+  onClose,
+  onRequestPermanentDelete,
+}: ProductDetailHeaderProps) {
   const ui = product ? mapProductDtoToUi(product) : null;
+  const hasExternalMappings = Boolean(
+    product?.variants?.some(
+      (variant) =>
+        Boolean(variant.contificoId) ||
+        Boolean(variant.contificoSku) ||
+        Boolean(variant.metaRetailerId)
+    )
+  );
 
   return (
     <div className="flex items-start justify-between gap-4 border-b border-gray-200 dark:border-slate-800 px-6 py-5">
@@ -58,15 +77,46 @@ export function ProductDetailHeader({ product, onClose }: ProductDetailHeaderPro
           </p>
         )}
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={onClose}
-        aria-label="Cerrar detalle"
-        className="shrink-0 text-gray-500 dark:text-slate-400"
-      >
-        <X className="h-4 w-4" />
-      </Button>
+      <div className="flex shrink-0 items-center gap-1">
+        {ui?.estadoId === 3 && onRequestPermanentDelete ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Acciones del producto"
+                className="text-gray-500 dark:text-slate-400"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={hasExternalMappings}
+                title={
+                  hasExternalMappings
+                    ? 'Quita los mapeos de Contifico/Meta de sus variantes antes de eliminar'
+                    : undefined
+                }
+                onClick={onRequestPermanentDelete}
+                className="text-red-600 focus:text-red-600"
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                Eliminar permanentemente
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onClose}
+          aria-label="Cerrar detalle"
+          className="text-gray-500 dark:text-slate-400"
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
     </div>
   );
 }

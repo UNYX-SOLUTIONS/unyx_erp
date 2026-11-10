@@ -101,6 +101,7 @@ export const altosaVariantBodySchema = z.object({
   color: z.string().trim().max(80).optional(),
   descripcion: z.string().trim().max(2000).optional(),
   precioUsd: z.coerce.number().min(0).max(1_000_000).optional(),
+  porcentajeIva: z.coerce.number().int().min(0).max(100).optional(),
   material: z.string().trim().max(200).optional(),
   tapizado: z.string().trim().max(200).optional(),
   estructura: z.string().trim().max(200).optional(),
@@ -183,8 +184,13 @@ export const altosaUpdateProductBodySchema = z.object({
   kommoTemplateId: z.string().trim().min(1).max(80).nullable().optional(),
 });
 
+export const altosaPermanentDeleteQuerySchema = z.object({
+  permanent: z.enum(['true', 'false']).optional(),
+});
+
 export const altosaVariantProductQuerySchema = z.object({
   productId: z.coerce.number().int().positive().optional(),
+  permanent: z.enum(['true', 'false']).optional(),
 });
 
 export const altosaSyncVariantSchema = z.object({

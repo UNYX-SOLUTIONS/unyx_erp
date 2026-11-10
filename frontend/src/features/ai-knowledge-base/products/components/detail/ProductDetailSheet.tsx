@@ -18,10 +18,12 @@ import { formatLastUpdate } from '@/lib/formatters';
 import { useAddVariant } from '../../hooks/useAddVariant';
 import { useCreateProduct } from '../../hooks/useCreateProduct';
 import { useDeleteVariant } from '../../hooks/useDeleteVariant';
+import { usePermanentDeleteVariant } from '../../hooks/usePermanentDeleteVariant';
 import { useProduct } from '../../hooks/useProduct';
 import { useProductDetail } from '../../hooks/useProductDetail';
 import { useUpdateProduct } from '../../hooks/useUpdateProduct';
 import { useUpdateVariant } from '../../hooks/useUpdateVariant';
+import { usePermanentDeleteProduct } from '../../hooks/usePermanentDeleteProduct';
 import { useProductDetailStore } from '../../stores/product-detail-store';
 import { useProductVariantsUiStore } from '../../stores/product-variants-ui-store';
 import { GeneralTab } from './tabs/GeneralTab';
@@ -87,6 +89,7 @@ function variantHasChanges(
     (variant.sku ?? '') !== (original.sku ?? '') ||
     (variant.colorLabel ?? '') !== (original.color ?? '') ||
     Number(variant.price ?? 0) !== Number(original.price ?? 0) ||
+    Number(variant.ivaPercent ?? 15) !== Number(original.ivaPercent ?? 15) ||
     (variant.description ?? '') !== (original.description ?? '') ||
     (variant.imageUrl ?? '') !== (original.imageUrl ?? '') ||
     Boolean(variant.isActive) !== Boolean(original.isActive) ||
@@ -116,6 +119,8 @@ export function ProductDetailSheet() {
 
   const [activeTab, setActiveTab] = useState<DetailTab>('general');
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [confirmPermanentOpen, setConfirmPermanentOpen] = useState(false);
+  const permanentDeleteProduct = usePermanentDeleteProduct();
 
   const { data, isLoading } = useProduct(isOpen && !isCreate ? productId : null);
   const product = isCreate ? null : (data?.data ?? null);
@@ -136,6 +141,7 @@ export function ProductDetailSheet() {
   const addVariantMutation = useAddVariant(productId ?? '');
   const updateVariantMutation = useUpdateVariant(productId ?? '');
   const deleteVariantMutation = useDeleteVariant(productId ?? '');
+  const permanentDeleteVariantMutation = usePermanentDeleteVariant(productId ?? '');
 
   const { generalForm, variantsForm, variantsArray, formProductId, isDirty, resetAll } =
     useProductDetail(productForForm, isCreate, isOpen);
@@ -267,6 +273,7 @@ export function ProductDetailSheet() {
           color: variant.colorLabel || undefined,
           colorHex: variant.color || undefined,
           price: variant.price,
+          ivaPercent: variant.ivaPercent ?? 15,
           description: variant.description ?? '',
           imageUrl: variant.imageUrl ?? '',
           isActive: variant.isActive,
@@ -393,7 +400,11 @@ export function ProductDetailSheet() {
             </div>
           ) : product ? (
             <>
-              <ProductDetailHeader product={product} onClose={requestClose} />
+              <ProductDetailHeader
+            product={product}
+            onClose={requestClose}
+            onRequestPermanentDelete={() => setConfirmPermanentOpen(true)}
+          />
               <ProductDetailTabs
                 activeTab={activeTab}
                 onTabChange={setActiveTab}
@@ -411,6 +422,7 @@ export function ProductDetailSheet() {
                     addVariant={addVariantMutation}
                     updateVariant={updateVariantMutation}
                     deleteVariant={deleteVariantMutation}
+                    permanentDeleteVariant={permanentDeleteVariantMutation}
                     focusVariantId={focusVariantId}
                     createVariantRequest={createVariantRequest}
                     formProductId={formProductId}
@@ -450,6 +462,45 @@ export function ProductDetailSheet() {
             </Button>
             <Button onClick={handleDiscard} className="bg-red-600 text-white hover:bg-red-700">
               Descartar cambios
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmPermanentOpen} onOpenChange={setConfirmPermanentOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Eliminar producto permanentemente</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de eliminar permanentemente este producto? Se
+              borrará de la base de datos de Altosa junto con sus variantes y no
+              se puede deshacer.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmPermanentOpen(false)}
+              className="border-gray-300 text-gray-700 dark:text-slate-300"
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => {
+                if (!productId) {
+                  return;
+                }
+                permanentDeleteProduct.mutate(productId, {
+                  onSuccess: () => {
+                    setConfirmPermanentOpen(false);
+                    close();
+                  },
+                });
+              }}
+              disabled={permanentDeleteProduct.isPending}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              Eliminar permanentemente
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -6,6 +6,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAddVariant } from '../../../hooks/useAddVariant';
 import { useDeleteVariant } from '../../../hooks/useDeleteVariant';
+import { usePermanentDeleteVariant } from '../../../hooks/usePermanentDeleteVariant';
 import { useUpdateVariant } from '../../../hooks/useUpdateVariant';
 import { VariantCard } from '../sections/VariantCard';
 import type { ProductDetailDto } from '../../../types/product.types';
@@ -18,6 +19,7 @@ interface VariantsTabProps {
   addVariant: ReturnType<typeof useAddVariant>;
   updateVariant: ReturnType<typeof useUpdateVariant>;
   deleteVariant: ReturnType<typeof useDeleteVariant>;
+  permanentDeleteVariant: ReturnType<typeof usePermanentDeleteVariant>;
   focusVariantId?: string | null;
   createVariantRequest?: number;
   formProductId?: string | null;
@@ -31,6 +33,7 @@ export function VariantsTab({
   addVariant,
   updateVariant,
   deleteVariant,
+  permanentDeleteVariant,
   focusVariantId,
   createVariantRequest = 0,
   formProductId = null,
@@ -41,7 +44,11 @@ export function VariantsTab({
   const activeCount = watchedVariants.filter((variant) => variant.isActive).length;
   const [autoOpenIndex, setAutoOpenIndex] = useState<number | null>(null);
   const handledCreateRequest = useRef(0);
-  const isBusy = addVariant.isPending || updateVariant.isPending || deleteVariant.isPending;
+  const isBusy =
+    addVariant.isPending ||
+    updateVariant.isPending ||
+    deleteVariant.isPending ||
+    permanentDeleteVariant.isPending;
 
   const appendBlankVariant = () => {
     const nextIndex = variantsArray.fields.length;
@@ -52,6 +59,7 @@ export function VariantsTab({
       color: '#9CA3AF',
       colorLabel: '',
       price: 0,
+      ivaPercent: 15,
       description: '',
       imageUrl: '',
       isActive: true,
@@ -131,6 +139,17 @@ export function VariantsTab({
           { shouldDirty: false }
         );
       },
+    });
+  };
+
+  const handlePermanentDelete = (index: number) => {
+    const current = form.getValues(`variants.${index}`);
+    if (!current.id) {
+      variantsArray.remove(index);
+      return;
+    }
+    permanentDeleteVariant.mutate(current.id, {
+      onSuccess: () => variantsArray.remove(index),
     });
   };
 
@@ -222,6 +241,8 @@ export function VariantsTab({
               onDuplicate={handleDuplicate}
               onRemove={handleRemove}
               onToggleActive={handleToggleActive}
+              onPermanentDelete={handlePermanentDelete}
+              isPermanentDeleting={permanentDeleteVariant.isPending}
             />
           ))}
         </div>

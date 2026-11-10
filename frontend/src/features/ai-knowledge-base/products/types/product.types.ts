@@ -105,6 +105,7 @@ export interface VariantDto {
   color: string | null;
   colorHex: string | null;
   price: number | null;
+  ivaPercent: number;
   stock: number;
   imageUrl: string | null;
   description: string | null;
@@ -224,6 +225,7 @@ export interface CreateVariantPayload extends VariantSpecsPayload {
   color?: string;
   colorHex?: string;
   price?: number | null;
+  ivaPercent?: number;
   stock?: number;
   imageUrl?: string;
   description?: string;

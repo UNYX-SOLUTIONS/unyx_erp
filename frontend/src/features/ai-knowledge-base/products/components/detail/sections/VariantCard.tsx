@@ -9,6 +9,7 @@ import {
   ImageIcon, 
   Loader2, 
   MoreVertical, 
+  Trash2,
   Upload,
   ShieldCheck
 } from 'lucide-react';
@@ -31,6 +32,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { formatCurrency } from '@/lib/formatters';
 import { useUploadVariantImage } from '../../../hooks/useUploadVariantImage';
 import { useWarranties } from '../../../../warranties/hooks/useWarranties';
 import { warrantyLabel } from '../../../../warranties/lib/warranty-label';
@@ -84,6 +86,8 @@ interface VariantCardProps {
   onDuplicate: (index: number) => void;
   onRemove: (index: number) => void;
   onToggleActive: (index: number) => void;
+  onPermanentDelete?: (index: number) => void;
+  isPermanentDeleting?: boolean;
 }
 
 export function VariantCard({
@@ -102,11 +106,21 @@ export function VariantCard({
   onDuplicate,
   onRemove,
   onToggleActive,
+  onPermanentDelete,
+  isPermanentDeleting = false,
 }: VariantCardProps) {
   const { register, control, watch, setValue, formState } = form;
   const variant = watch(`variants.${index}`);
   const errors = formState.errors.variants?.[index];
   const variantNumber = String(index + 1).padStart(2, '0');
+  const [confirmPermanentOpen, setConfirmPermanentOpen] = useState(false);
+  const hasExternalMappings = Boolean(
+    initialContificoId || initialContificoSku || initialMetaRetailerId
+  );
+  const subtotal = Number(variant?.price ?? 0) || 0;
+  const ivaPercent = Number(variant?.ivaPercent ?? 15) || 0;
+  const ivaAmount = Math.round(subtotal * ivaPercent * 100) / 10000;
+  const total = Math.round((subtotal + ivaAmount) * 10000) / 10000;
   const [confirmInactivateOpen, setConfirmInactivateOpen] = useState(false);
 
   const requestToggleActive = () => {
@@ -192,7 +206,7 @@ export function VariantCard({
 
           {/* Precio */}
           <span className="text-sm font-bold text-gray-900 dark:text-slate-100">
-            ${variant?.price?.toFixed(2) || '0.00'}
+            {formatCurrency(subtotal, 'USD', 4)}
           </span>
 
           {/* Estado */}
@@ -267,6 +281,24 @@ export function VariantCard({
                   </DropdownMenuItem>
                 </>
               ) : null}
+              {isAnnulledVariant && variant?.id && onPermanentDelete ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={hasExternalMappings || isPermanentDeleting}
+                    title={
+                      hasExternalMappings
+                        ? 'Quita los mapeos de Contifico/Meta antes de eliminar'
+                        : undefined
+                    }
+                    onClick={() => setConfirmPermanentOpen(true)}
+                    className="text-red-600 focus:text-red-600"
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Eliminar permanentemente
+                  </DropdownMenuItem>
+                </>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -300,6 +332,41 @@ export function VariantCard({
               className="bg-red-600 text-white hover:bg-red-700"
             >
               Inactivar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={confirmPermanentOpen}
+        onOpenChange={setConfirmPermanentOpen}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Eliminar variante permanentemente</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de eliminar permanentemente esta variante? Se
+              borrará de la base de datos de Altosa y no se puede deshacer.
+              Solo es posible porque no está mapeada a Contifico ni Meta.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmPermanentOpen(false)}
+              className="border-gray-300 text-gray-700 dark:text-slate-300"
+            >
+              Cancelar
+            </Button>
+            <Button
+              disabled={isPermanentDeleting}
+              onClick={() => {
+                setConfirmPermanentOpen(false);
+                onPermanentDelete?.(index);
+              }}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              Eliminar permanentemente
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -347,20 +414,69 @@ export function VariantCard({
               />
             </FormField>
 
-            <FormField label="PRECIO USD *" htmlFor={`variant-${index}-price`} error={errors?.price?.message}>
-              <Controller
-                control={control}
-                name={`variants.${index}.price`}
-                render={({ field }) => (
-                  <CurrencyInput
-                    id={`variant-${index}-price`}
-                    value={field.value}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    hasError={Boolean(errors?.price?.message)}
+            <FormField
+              label="PRECIO / SUBTOTAL USD *"
+              htmlFor={`variant-${index}-price`}
+              error={errors?.price?.message}
+            >
+              <div className="space-y-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-2">
+                  <Controller
+                    control={control}
+                    name={`variants.${index}.price`}
+                    render={({ field }) => (
+                      <CurrencyInput
+                        id={`variant-${index}-price`}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        hasError={Boolean(errors?.price?.message)}
+                      />
+                    )}
                   />
+                  <div className="relative">
+                    <input
+                      id={`variant-${index}-iva`}
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      inputMode="numeric"
+                      aria-label="Porcentaje de IVA"
+                      className={cn(detailInputClassName, 'pr-7')}
+                      {...register(`variants.${index}.ivaPercent`, {
+                        valueAsNumber: true,
+                      })}
+                    />
+                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                      %
+                    </span>
+                  </div>
+                </div>
+                {errors?.ivaPercent?.message && (
+                  <p className="text-[12px] font-medium text-rose-600">
+                    {errors.ivaPercent.message}
+                  </p>
                 )}
-              />
+                <div className="rounded-md border border-gray-200 bg-gray-50/80 px-3 py-2 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
+                  <div className="flex items-center justify-between text-gray-500 dark:text-slate-400">
+                    <span>Subtotal</span>
+                    <span className="font-medium text-gray-700 dark:text-slate-200">
+                      {formatCurrency(subtotal, 'USD', 4)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-500 dark:text-slate-400">
+                    <span>IVA ({ivaPercent}%)</span>
+                    <span className="font-medium text-gray-700 dark:text-slate-200">
+                      {formatCurrency(ivaAmount, 'USD', 4)}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between border-t border-gray-200 pt-1 font-semibold text-gray-800 dark:border-slate-700 dark:text-slate-100">
+                    <span>Total</span>
+                    <span>{formatCurrency(total, 'USD', 4)}</span>
+                  </div>
+                </div>
+              </div>
             </FormField>
 
             {/* Fila 3: Imagen (Se mantiene tu lógica intacta) */}

@@ -57,6 +57,7 @@ function buildVariantDefaults(variant: VariantDto) {
     color: variant.colorHex ?? resolveColorHex(variant.color) ?? '#9CA3AF',
     colorLabel: variant.color ?? '',
     price: variant.price ?? 0,
+    ivaPercent: variant.ivaPercent ?? 15,
     description: variant.description ?? '',
     imageUrl: variant.imageUrl ?? '',
     isActive: variant.isActive,

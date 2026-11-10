@@ -34,6 +34,7 @@ export interface AltosaVariantDto {
   color: string | null;
   descripcion: string | null;
   precioUsd: number | null;
+  porcentajeIva?: number | null;
   imagenUrl: string | null;
   urlProducto: string | null;
   material: string | null;
@@ -174,6 +175,7 @@ export function mapAltosaVariant(
     color: variante.color,
     colorHex: resolveColorHex(variante.color),
     price: variante.precioUsd,
+    ivaPercent: variante.porcentajeIva ?? 15,
     stock,
     imageUrl: variante.imagenUrl,
     description: variante.descripcion,

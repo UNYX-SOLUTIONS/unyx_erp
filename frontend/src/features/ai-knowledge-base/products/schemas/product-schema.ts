@@ -23,6 +23,11 @@ export const variantSchema = z.object({
   color: z.string().optional().or(z.literal('')),
   colorLabel: z.string().trim().optional().or(z.literal('')),
   price: z.coerce.number().min(0, 'El precio debe ser mayor o igual a 0'),
+  ivaPercent: z.coerce
+    .number()
+    .int('El IVA debe ser un número entero')
+    .min(0)
+    .max(100, 'El IVA debe estar entre 0 y 100'),
   description: z.string().trim().optional().or(z.literal('')),
   imageUrl: z.string().trim().optional().or(z.literal('')),
   isActive: z.boolean(),
