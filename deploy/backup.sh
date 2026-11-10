@@ -1,82 +1,75 @@
 
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 
 BACKUP_DIR="${1:-/backups}"
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-
-COMPOSE_FILE="${COMPOSE_FILE:-$REPO_DIR/docker-compose.prod.yml}"
-ENV_FILE="${ENV_FILE:-$REPO_DIR/.env.production}"
+REPO="/docker/unyx_erp"
+ENV_FILE="${ENV_FILE:-$REPO/.env.production}"
+COMPOSE_FILE="${COMPOSE_FILE:-$REPO/docker-compose.prod.yml}"
 
 STAMP="$(date -u +%Y%m%d_%H%M%S)"
-BACKUP_FILE="$BACKUP_DIR/unyx_${STAMP}_$$.sql"
+BACKUP_FILE="$BACKUP_DIR/unyx_${STAMP}_$$.dump"
 TEMP_FILE="${BACKUP_FILE}.tmp"
 
-log() {
-  printf '\n==> %s\n' "$*"
-}
+trap 'rm -f "$TEMP_FILE"' EXIT
 
-fail() {
-  echo "ERROR: $*" >&2
-  exit 1
-}
-
-cleanup() {
-  rm -f "$TEMP_FILE"
-}
-
-trap cleanup EXIT
-
-[ -f "$ENV_FILE" ] || fail "No existe $ENV_FILE"
-[ -f "$COMPOSE_FILE" ] || fail "No existe $COMPOSE_FILE"
+[ -f "$ENV_FILE" ] || exit 1
+[ -f "$COMPOSE_FILE" ] || exit 1
 
 set -a
 source "$ENV_FILE"
 set +a
 
-: "${POSTGRES_USER:?Falta POSTGRES_USER}"
-: "${POSTGRES_DB:?Falta POSTGRES_DB}"
+: "${POSTGRES_USER:?}"
+: "${POSTGRES_DB:?}"
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 
-log "Iniciando backup de PostgreSQL..."
+COMPOSE=(
+  docker compose
+  --env-file "$ENV_FILE"
+  -f "$COMPOSE_FILE"
+)
 
-docker compose \
-  --env-file "$ENV_FILE" \
-  -f "$COMPOSE_FILE" \
-  exec -T unyx-postgres \
+echo "Iniciando respaldo PostgreSQL..."
+
+# Formato personalizado de PostgreSQL
+"${COMPOSE[@]}" exec -T unyx-postgres \
   pg_dump \
+  -Fc \
   -U "$POSTGRES_USER" \
   -d "$POSTGRES_DB" \
-  > "$TEMP_FILE" || fail "Falló pg_dump"
+  > "$TEMP_FILE"
 
-[ -s "$TEMP_FILE" ] ||
-  fail "El respaldo está vacío."
+[ -s "$TEMP_FILE" ] || {
+  echo "Backup vacío."
+  exit 1
+}
 
-# Verificar encabezado del dump SQL
-head -n 10 "$TEMP_FILE" |
-  grep -q "PostgreSQL database dump" ||
-  fail "El archivo no parece ser un dump válido."
+# Validación estructural
+"${COMPOSE[@]}" exec -T unyx-postgres \
+  pg_restore --list < "$TEMP_FILE" > /dev/null
 
-chmod 600 "$TEMP_FILE"
-mv -n "$TEMP_FILE" "$BACKUP_FILE"
+[ ! -e "$BACKUP_FILE" ] || {
+  echo "Backup duplicado."
+  exit 1
+}
 
-[ -s "$BACKUP_FILE" ] ||
-  fail "No se pudo guardar el respaldo."
+mv "$TEMP_FILE" "$BACKUP_FILE"
 
-log "Backup creado correctamente:"
+echo "Backup creado:"
 echo "$BACKUP_FILE"
 
-log "Tamaño:"
 du -h "$BACKUP_FILE"
 
 # Retención de 30 días
 find "$BACKUP_DIR" \
   -maxdepth 1 \
   -type f \
-  -name 'unyx_*.sql' \
+  -name 'unyx_*.dump' \
   -mtime +30 \
   -delete
 
-log "Limpieza de backups antiguos finalizada."
+echo "Respaldo finalizado."
