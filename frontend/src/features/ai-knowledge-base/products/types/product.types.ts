@@ -106,6 +106,8 @@ export interface VariantDto {
   colorHex: string | null;
   price: number | null;
   ivaPercent: number;
+  ivaUsd: number | null;
+  priceWithIva: number | null;
   stock: number;
   imageUrl: string | null;
   description: string | null;

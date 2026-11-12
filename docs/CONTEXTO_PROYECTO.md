@@ -13,10 +13,11 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
 ### Actualización 2026-11-10
 
 - **Precio e IVA por variante**: `product_variants.precio_usd` usa 4 decimales
-  (`NUMERIC(14,4)`) y se agregó `porcentaje_iva` (default 15). El panel derecho
-  muestra precio/subtotal, IVA % y total, y Altosa envía `porcentaje_iva` a
-  Contifico. Migración Altosa: `variant_price_iva.sql` +
-  `scripts/apply-variant-price-iva-migration.sh`.
+  (`NUMERIC(14,4)`) y se agregó `porcentaje_iva` (default 15), más las columnas
+  generadas `iva_usd` y `precio_con_iva` (se recalculan al cambiar precio o
+  IVA). El panel derecho muestra precio sin IVA, IVA calculado y precio con IVA;
+  Altosa envía `porcentaje_iva` a Contifico. Migración Altosa:
+  `variant_price_iva.sql` + `scripts/apply-variant-price-iva-migration.sh`.
 - **Borrado definitivo**: solo para productos/variantes anulados y sin mapeos
   a Contifico/Meta (`DELETE ?permanent=true`). El ERP lo expone en los menús de
   3 puntos cuando el ítem está anulado; el backend valida la condición.

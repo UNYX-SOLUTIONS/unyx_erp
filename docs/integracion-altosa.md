@@ -67,9 +67,12 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
   crea como `tipo_producto=PROD` heredando la `cuenta_venta` de una categoría
   existente para que quede habilitada para facturación.
 - **Precio/IVA de variantes**: `product_variants.precio_usd` usa 4 decimales y
-  `porcentaje_iva` (default 15) se envía a Contifico como `porcentaje_iva`. El
-  formulario del ERP muestra precio/subtotal, IVA y total; el precio editable es
-  el subtotal unitario que Contifico usa como `pvp1`.
+  es el subtotal sin IVA que Contifico recibe como `pvp1`. `porcentaje_iva`
+  (default 15) se envía a Contifico como `porcentaje_iva`. Altosa mantiene las
+  columnas generadas `iva_usd` y `precio_con_iva` (se recalculan solas) para que
+  la IA y otros consumidores lean ambos valores directamente de la BD. El
+  formulario del ERP muestra `Precio sin IVA`, `IVA calculado` y
+  `Precio con IVA`; también muestra ambos precios en la fila de variante.
 - El feed CSV de Meta se sirve en `/feeds/meta-catalog.csv` (Basic Auth).
 
 ### 2. Backend del ERP — integración (backend/src/integrations/altosa/)

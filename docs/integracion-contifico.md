@@ -201,10 +201,12 @@ correcto.
    (best-effort; si falla, el cambio local se conserva y queda en logs).
    **La subcategoría de Altosa se envía como categoría de Contifico.** Si la
    variante está en `Sillas Tapizadas`, Contifico recibe/busca esa categoría
-   por nombre exacto y, si no existe, la crea como `tipo_producto=PROD`
-   heredando la `cuenta_venta` de una categoría existente para que quede
-   habilitada para facturación. Si no hay subcategoría, se conserva la
-   categoría actual de Contifico.
+   por nombre exacto; si existe pero no tiene `cuenta_venta`, no se reutiliza:
+   se crea una nueva como `tipo_producto=PROD` con las cuentas de
+   `CONTIFICO_CUENTA_VENTA`/`CONTIFICO_CUENTA_INVENTARIO` (o heredadas de una
+   categoría operativa). La API v1 de Contifico solo persiste `cuenta_venta`;
+   `cuenta_inventario` debe completarse en la UI. Si no hay subcategoría, se
+   conserva la categoría actual de Contifico.
    El SKU de una variante mapeada está bloqueado; se cambia en Contifico o se
    quita el mapeo.
    Editar una variante **no** vuelve a crear mapeos quitados. Al quitar el
@@ -235,6 +237,12 @@ correcto.
 | `estado` (`A`/`I`) | `is_active` de producto/variante |
 | `codigo_barra`, `minimo`, `marca_nombre`, `tipo` | `especificacionesAdicionales` |
 | `imagen` | `product_variants.imagen_url` (read-only en Contifico) |
+
+`precio_usd` es el subtotal sin IVA. Altosa mantiene las columnas generadas
+`iva_usd` y `precio_con_iva` para que la IA y reportes puedan leer el valor
+final sin recalcular; no se envían a Contifico (el `pvp1` sigue siendo el
+subtotal). En el ERP se muestran como **Precio sin IVA**, **IVA calculado** y
+**Precio con IVA**.
 
 Al leer/sincronizar, Altosa normaliza la categoría de Contifico a su taxonomía
 visible y lo que no puede clasificar cae en `Otros / Otros`, que es una

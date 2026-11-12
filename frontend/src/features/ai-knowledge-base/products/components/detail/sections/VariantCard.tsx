@@ -205,8 +205,16 @@ export function VariantCard({
           </span>
 
           {/* Precio */}
-          <span className="text-sm font-bold text-gray-900 dark:text-slate-100">
-            {formatCurrency(subtotal, 'USD', 4)}
+          <span className="flex flex-col items-end leading-tight">
+            <span className="text-sm font-bold text-gray-900 dark:text-slate-100">
+              {formatCurrency(subtotal, 'USD', 4)}
+              <span className="ml-1 text-[10px] font-medium text-gray-400">
+                sin IVA
+              </span>
+            </span>
+            <span className="text-[11px] font-medium text-gray-500 dark:text-slate-400">
+              c/IVA {formatCurrency(total, 'USD', 4)}
+            </span>
           </span>
 
           {/* Estado */}
@@ -460,19 +468,19 @@ export function VariantCard({
                 )}
                 <div className="rounded-md border border-gray-200 bg-gray-50/80 px-3 py-2 text-[11px] dark:border-slate-800 dark:bg-slate-900/60">
                   <div className="flex items-center justify-between text-gray-500 dark:text-slate-400">
-                    <span>Subtotal</span>
+                    <span>Precio sin IVA</span>
                     <span className="font-medium text-gray-700 dark:text-slate-200">
                       {formatCurrency(subtotal, 'USD', 4)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-gray-500 dark:text-slate-400">
-                    <span>IVA ({ivaPercent}%)</span>
+                    <span>IVA calculado ({ivaPercent}%)</span>
                     <span className="font-medium text-gray-700 dark:text-slate-200">
                       {formatCurrency(ivaAmount, 'USD', 4)}
                     </span>
                   </div>
                   <div className="mt-1 flex items-center justify-between border-t border-gray-200 pt-1 font-semibold text-gray-800 dark:border-slate-700 dark:text-slate-100">
-                    <span>Total</span>
+                    <span>Precio con IVA</span>
                     <span>{formatCurrency(total, 'USD', 4)}</span>
                   </div>
                 </div>
