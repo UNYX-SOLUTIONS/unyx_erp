@@ -308,11 +308,25 @@ export function ProductVariantsPanel({
             </TableCell>
 
             {/* Precio: misma columna que la fila principal */}
-            <TableCell className="px-4 py-3 text-sm font-semibold text-gray-900 dark:text-slate-100">
+            <TableCell className="px-4 py-2 text-sm font-semibold text-gray-900 dark:text-slate-100">
               {variant.price === null ? (
                 <span className="text-xs font-normal text-gray-400 dark:text-slate-500">—</span>
               ) : (
-                          formatCurrency(variant.price, 'USD', 4)
+                <span className="flex flex-col leading-tight">
+                  <span>{formatCurrency(variant.price, 'USD', 4)}</span>
+                  <span className="text-[10px] font-normal text-gray-500 dark:text-slate-400">
+                    sin IVA
+                  </span>
+                  <span className="text-[10px] font-medium text-gray-500 dark:text-slate-400">
+                    c/IVA{' '}
+                    {formatCurrency(
+                      variant.priceWithIva ??
+                        variant.price * (1 + variant.ivaPercent / 100),
+                      'USD',
+                      4
+                    )}
+                  </span>
+                </span>
               )}
             </TableCell>
 

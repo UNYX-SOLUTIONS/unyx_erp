@@ -238,6 +238,12 @@ correcto.
 | `codigo_barra`, `minimo`, `marca_nombre`, `tipo` | `especificacionesAdicionales` |
 | `imagen` | `product_variants.imagen_url` (read-only en Contifico) |
 
+`precio_usd` es el subtotal sin IVA. Altosa mantiene las columnas generadas
+`iva_usd` y `precio_con_iva` para que la IA y reportes puedan leer el valor
+final sin recalcular; no se envían a Contifico (el `pvp1` sigue siendo el
+subtotal). En el ERP se muestran como **Precio sin IVA**, **IVA calculado** y
+**Precio con IVA**.
+
 Al leer/sincronizar, Altosa normaliza la categoría de Contifico a su taxonomía
 visible y lo que no puede clasificar cae en `Otros / Otros`, que es una
 categoría de sistema oculta. Al escribir desde el ERP, la subcategoría de

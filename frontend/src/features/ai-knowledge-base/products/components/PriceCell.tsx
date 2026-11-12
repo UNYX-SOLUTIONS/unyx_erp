@@ -17,6 +17,9 @@ export function PriceCell({ price, priceFrom }: PriceCellProps) {
       <span className="text-sm font-medium text-gray-900 dark:text-slate-100">
         {formatCurrency(price, 'USD', 4)}
       </span>
+      <span className="text-[10px] text-gray-500 dark:text-slate-400">
+        sin IVA
+      </span>
     </div>
   );
 }

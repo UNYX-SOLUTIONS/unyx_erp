@@ -35,6 +35,8 @@ export interface AltosaVariantDto {
   descripcion: string | null;
   precioUsd: number | null;
   porcentajeIva?: number | null;
+  ivaUsd?: number | null;
+  precioConIva?: number | null;
   imagenUrl: string | null;
   urlProducto: string | null;
   material: string | null;
@@ -164,6 +166,17 @@ export function mapAltosaVariant(
     parseAdditionalSpecs(variante.especificacionesAdicionales);
   const rawStock = specs.stock;
   const stock = typeof rawStock === 'number' ? rawStock : Number(rawStock ?? 0) || 0;
+  const ivaPercent = variante.porcentajeIva ?? 15;
+  const ivaUsd =
+    variante.ivaUsd ??
+    (variante.precioUsd === null
+      ? null
+      : Math.round(variante.precioUsd * ivaPercent * 100) / 10000);
+  const priceWithIva =
+    variante.precioConIva ??
+    (variante.precioUsd === null || ivaUsd === null
+      ? null
+      : Math.round((variante.precioUsd + ivaUsd) * 10000) / 10000);
   return {
     id: String(variante.id),
     productId,
@@ -175,7 +188,9 @@ export function mapAltosaVariant(
     color: variante.color,
     colorHex: resolveColorHex(variante.color),
     price: variante.precioUsd,
-    ivaPercent: variante.porcentajeIva ?? 15,
+    ivaPercent,
+    ivaUsd,
+    priceWithIva,
     stock,
     imageUrl: variante.imagenUrl,
     description: variante.descripcion,

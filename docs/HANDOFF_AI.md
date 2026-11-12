@@ -338,9 +338,12 @@ pnpm type-check && pnpm lint && pnpm build
 10. Borrado definitivo: solo para productos/variantes anulados y sin mapeos a
     Contifico/Meta (`DELETE ?permanent=true`). El resto sigue siendo anular.
 11. `product_variants.precio_usd` ya es `NUMERIC(14,4)` y existe
-    `porcentaje_iva` (default 15). El ERP envía el IVA a Contifico como
-    `porcentaje_iva`; aplicar `scripts/apply-variant-price-iva-migration.sh`
-    en Altosa antes de desplegar el ERP.
+    `porcentaje_iva` (default 15), más las columnas generadas `iva_usd` y
+    `precio_con_iva` (se recalculan solas). `precio_usd` es el subtotal sin IVA
+    que va a Contifico; `precio_con_iva` es el valor final para la IA. El ERP
+    muestra ambos. Aplicar `scripts/apply-variant-price-iva-migration.sh` en
+    Altosa antes de desplegar el ERP. Los workflows de IA no se modifican en
+    este repo; deben consultar las nuevas columnas cuando se actualicen.
 12. Verificar `git status` antes de desplegar. El deploy por scripts sube el working tree; el deploy por git exige commit/push. Recordar que `update.sh` no actualiza el código por sí solo. La migración de taxonomía ya fue corregida a `id_categoria` y validada de forma idempotente.
 
 ## 11. Auth multi-tenant (ERP)
