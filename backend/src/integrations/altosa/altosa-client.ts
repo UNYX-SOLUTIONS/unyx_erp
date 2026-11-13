@@ -114,6 +114,15 @@ export async function altosaGetText(
   query?: Record<string, string | number | boolean | undefined>,
   options?: { timeoutMs?: number }
 ): Promise<string> {
+  const response = await altosaGetTextResponse(path, query, options);
+  return response.text;
+}
+
+export async function altosaGetTextResponse(
+  path: string,
+  query?: Record<string, string | number | boolean | undefined>,
+  options?: { timeoutMs?: number }
+): Promise<{ text: string; headers: Headers }> {
   const apiKey = requireApiKey();
   const url = new URL(path, env.ALTOSA_API_URL);
   if (query) {
@@ -148,7 +157,7 @@ export async function altosaGetText(
         'ALTOSA_FEED_ERROR'
       );
     }
-    return text;
+    return { text, headers: response.headers };
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (error instanceof Error && error.name === 'AbortError') {

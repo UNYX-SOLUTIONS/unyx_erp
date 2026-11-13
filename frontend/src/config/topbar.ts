@@ -44,4 +44,13 @@ export const TOPBAR_PAGE_CONFIG: Record<string, TopbarPageConfig> = {
     ],
     subtitle: 'Base de conocimiento · Categorías',
   },
+  '/operations/settings/integrations/meta': {
+    breadcrumb: [
+      { label: 'Inicio', href: '/operations/dashboard' },
+      { label: 'Ajustes', href: '/operations/settings/profile' },
+      { label: 'Integraciones' },
+      { label: 'Meta Commerce' },
+    ],
+    subtitle: 'Integraciones · Meta Commerce',
+  },
 };

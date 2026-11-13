@@ -5,6 +5,7 @@ import { logger } from '../../config/logger';
 import { ApiError } from '../../utils/api-error';
 import { writeAudit } from '../../utils/audit';
 import * as productsService from '../../modules/products/products-service';
+import { markStaleInBackground } from '../../modules/meta-feed/meta-feed-service';
 import { syncLocalProductToAltosa } from './altosa-local-sync';
 import type { CreateVariantInput } from '../../modules/products/products-types';
 import * as altosaService from './altosa-service';
@@ -222,6 +223,7 @@ export async function createProduct(
   }
 
   const { data } = await altosaService.getProductById(productId);
+  markStaleInBackground();
   return data;
 }
 
@@ -251,6 +253,7 @@ export async function updateProduct(
 
   if (!local) {
     const { data } = await altosaService.updateProduct(altosaId, input);
+    markStaleInBackground();
     return data;
   }
 
@@ -304,6 +307,7 @@ export async function updateProduct(
   }
 
   const { data } = await altosaService.getProductById(altosaId);
+  markStaleInBackground();
   return data;
 }
 
@@ -340,6 +344,7 @@ export async function deleteProduct(
       entityId: String(altosaId),
       oldValues: { skus },
     });
+    markStaleInBackground();
     return result;
   }
 
@@ -354,6 +359,7 @@ export async function deleteProduct(
   // Altosa anula (estado 3) y desactiva Meta/Contifico. No se borra
   // definitivamente: los ítems externos se conservan desactivados.
   const { data } = await altosaService.deleteProduct(altosaId);
+  markStaleInBackground();
   return data;
 }
 
@@ -381,10 +387,12 @@ export async function deleteVariant(
       entityId: String(variantId),
       oldValues: { sku: result.sku ?? null },
     });
+    markStaleInBackground();
     return result;
   }
 
   const { data } = await altosaService.deleteVariant(variantId);
+  markStaleInBackground();
   return data;
 }
 
@@ -486,5 +494,6 @@ export async function updateVariant(
     });
   }
 
+  markStaleInBackground();
   return data;
 }

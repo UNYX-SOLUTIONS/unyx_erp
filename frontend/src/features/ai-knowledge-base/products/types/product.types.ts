@@ -57,7 +57,7 @@ export interface UpdateTaxonomySubcategoryPayload {
   sortOrder?: number;
 }
 
-export type ProductDetailTab = 'general' | 'variants';
+export type ProductDetailTab = 'general' | 'variants' | 'specifications';
 
 export interface ProductVariantInfo {
   count: number;
@@ -134,6 +134,7 @@ export interface VariantDto {
   contificoSku?: string | null;
   contificoMappingLocked?: boolean;
   garantiaId?: number | null;
+  catalogoId: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -228,6 +229,7 @@ export interface CreateVariantPayload extends VariantSpecsPayload {
   colorHex?: string;
   price?: number | null;
   ivaPercent?: number;
+  catalogoId?: number | null;
   stock?: number;
   imageUrl?: string;
   description?: string;

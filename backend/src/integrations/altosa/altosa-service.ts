@@ -1,12 +1,13 @@
 import {
   altosaGet,
-  altosaGetText,
+  altosaGetTextResponse,
   altosaRequest,
   altosaUpload,
   type AltosaUploadFile,
 } from './altosa-client';
 import type {
   AltosaActiveQuery,
+  AltosaAllActiveQuery,
   AltosaCategoryCreateBody,
   AltosaCategoryUpdateBody,
   AltosaCreateProductBody,
@@ -90,7 +91,7 @@ export async function deleteSubcategory(id: number) {
   return altosaRequest<unknown>('DELETE', `/api/v1/subcategories/${id}`);
 }
 
-export async function listCatalogs(query: AltosaActiveQuery) {
+export async function listCatalogs(query: AltosaAllActiveQuery) {
   return altosaGet<unknown>('/api/v1/catalogs', { active: query.active });
 }
 
@@ -209,10 +210,39 @@ export async function getMetaCatalogItem(query: AltosaMetaCatalogItemQuery) {
   );
 }
 
-export async function getMetaFeed(query: AltosaMetaFeedQuery): Promise<string> {
-  return altosaGetText(
+export interface MetaFeedResponse {
+  csv: string;
+  rows: number | null;
+  skipped: number | null;
+  generatedAt: string | null;
+}
+
+function parseIntegerHeader(headers: Headers, name: string): number | null {
+  const raw = headers.get(name);
+  if (raw === null || raw.trim() === '') {
+    return null;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export async function getMetaFeedResponse(
+  query: AltosaMetaFeedQuery
+): Promise<MetaFeedResponse> {
+  const { text, headers } = await altosaGetTextResponse(
     '/feeds/meta-catalog.csv',
     { scope: query.scope },
     { timeoutMs: 60_000 }
   );
+  return {
+    csv: text,
+    rows: parseIntegerHeader(headers, 'x-feed-rows'),
+    skipped: parseIntegerHeader(headers, 'x-feed-skipped'),
+    generatedAt: headers.get('x-feed-generated-at'),
+  };
+}
+
+export async function getMetaFeed(query: AltosaMetaFeedQuery): Promise<string> {
+  const response = await getMetaFeedResponse(query);
+  return response.csv;
 }

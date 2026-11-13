@@ -7,8 +7,10 @@ import * as altosaService from './altosa-service';
 import * as altosaExternalService from './altosa-external-service';
 import * as altosaWriteThrough from './altosa-write-through';
 import { altosaCategoriesQuerySchema } from './altosa-schema';
+import { markStaleInBackground } from '../../modules/meta-feed/meta-feed-service';
 import type {
   AltosaActiveQuery,
+  AltosaAllActiveQuery,
   AltosaCategoryCreateBody,
   AltosaCategoryUpdateBody,
   AltosaCreateProductBody,
@@ -66,6 +68,7 @@ export const createCategory = asyncHandler(
   async (req: Request, res: Response) => {
     const input = req.body as AltosaCategoryCreateBody;
     const { data } = await altosaService.createCategory(input);
+    markStaleInBackground();
     sendSuccess(res, data, undefined, StatusCodes.CREATED);
   }
 );
@@ -77,6 +80,7 @@ export const updateCategory = asyncHandler(
       Number(req.params.id),
       input
     );
+    markStaleInBackground();
     sendSuccess(res, data);
   }
 );
@@ -84,6 +88,7 @@ export const updateCategory = asyncHandler(
 export const deleteCategory = asyncHandler(
   async (req: Request, res: Response) => {
     const { data } = await altosaService.deleteCategory(Number(req.params.id));
+    markStaleInBackground();
     sendSuccess(res, data);
   }
 );
@@ -92,6 +97,7 @@ export const createSubcategory = asyncHandler(
   async (req: Request, res: Response) => {
     const input = req.body as AltosaSubcategoryCreateBody;
     const { data } = await altosaService.createSubcategory(input);
+    markStaleInBackground();
     sendSuccess(res, data, undefined, StatusCodes.CREATED);
   }
 );
@@ -103,6 +109,7 @@ export const updateSubcategory = asyncHandler(
       Number(req.params.id),
       input
     );
+    markStaleInBackground();
     sendSuccess(res, data);
   }
 );
@@ -112,12 +119,13 @@ export const deleteSubcategory = asyncHandler(
     const { data } = await altosaService.deleteSubcategory(
       Number(req.params.id)
     );
+    markStaleInBackground();
     sendSuccess(res, data);
   }
 );
 
 export const listCatalogs = asyncHandler(async (req: Request, res: Response) => {
-  const query = req.query as unknown as AltosaActiveQuery;
+  const query = req.query as unknown as AltosaAllActiveQuery;
   const { data } = await altosaService.listCatalogs(query);
   sendSuccess(res, data);
 });
@@ -198,6 +206,7 @@ export const createVariant = asyncHandler(async (req: Request, res: Response) =>
     writeThroughMeta: true,
     writeThroughContifico: true,
   });
+  markStaleInBackground();
   sendSuccess(res, data, undefined, StatusCodes.CREATED);
 });
 
@@ -236,6 +245,7 @@ export const uploadVariantImage = asyncHandler(async (req: Request, res: Respons
     throw new ApiError(StatusCodes.BAD_REQUEST, 'Archivo requerido (campo "file").', 'UPLOAD_MISSING_FILE');
   }
   const { data } = await altosaService.uploadVariantImage(req.file);
+  markStaleInBackground();
   sendSuccess(res, data, undefined, StatusCodes.CREATED);
 });
 
@@ -273,6 +283,7 @@ export const getExternalPending = asyncHandler(async (req: Request, res: Respons
 export const importExternalItems = asyncHandler(async (req: Request, res: Response) => {
   const { items } = req.body as { items: AltosaExternalImportItem[] };
   const data = await altosaExternalService.importExternalItems(items);
+  markStaleInBackground();
   sendSuccess(res, data, undefined, StatusCodes.CREATED);
 });
 

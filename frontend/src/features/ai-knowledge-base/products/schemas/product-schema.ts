@@ -34,6 +34,7 @@ export const variantSchema = z.object({
   estadoId: z.number().int().optional(),
   kommoTemplateId: z.string().nullable().optional(),
   garantiaId: z.number().int().positive().nullable().optional(),
+  catalogoId: z.number().int().positive().nullable().optional(),
   material: optionalText(200),
   tapizado: optionalText(200),
   estructura: optionalText(200),

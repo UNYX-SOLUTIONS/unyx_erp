@@ -224,6 +224,7 @@ export function mapAltosaVariant(
     contificoSku: variante.contificoSku ?? null,
     contificoMappingLocked: variante.contificoMappingLocked ?? false,
     garantiaId: variante.garantia?.id ?? null,
+    catalogoId: variante.catalogo?.id ?? null,
     createdAt: updatedAt,
     updatedAt,
   };

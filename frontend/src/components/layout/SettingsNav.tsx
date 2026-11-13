@@ -32,14 +32,24 @@ const SETTINGS_NAV: SettingsNavGroup[] = [
       { title: 'Roles y permisos', href: '/operations/settings/roles' },
     ],
   },
+  {
+    title: 'Integraciones',
+    items: [
+      {
+        title: 'Meta Commerce',
+        href: '/operations/settings/integrations/meta',
+      },
+    ],
+  },
 ];
 
 export function SettingsNav() {
   const pathname = usePathname();
   const { user } = useCurrentUser();
   const canManageUsers = user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.isSuperAdmin;
+  const restrictedGroups = new Set(['Gestión de usuarios', 'Integraciones']);
   const groups = SETTINGS_NAV.filter(
-    (group) => canManageUsers || group.title !== 'Gestión de usuarios'
+    (group) => canManageUsers || !restrictedGroups.has(group.title)
   );
 
   return (

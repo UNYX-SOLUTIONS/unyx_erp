@@ -854,6 +854,32 @@ model Payroll {
   @@map("payrolls")
 }
 
+enum MetaFeedStatus {
+  READY
+  GENERATING
+  ERROR
+}
+
+model MetaCatalogFeed {
+  id                String         @id
+  username          String
+  passwordEncrypted String         @map("password_encrypted")
+  csv               String?
+  scope             String         @default("published")
+  status            MetaFeedStatus @default(READY)
+  stale             Boolean        @default(true)
+  rows              Int            @default(0)
+  skipped           Int            @default(0)
+  lastError         String?        @map("last_error")
+  etag              String?
+  generatedAt       DateTime?      @map("generated_at")
+  lastDownloadedAt  DateTime?      @map("last_downloaded_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  @@map("meta_catalog_feed")
+}
+
 enum KbValidationStatus {
   APROBADO
   PENDIENTE

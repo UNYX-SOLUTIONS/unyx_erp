@@ -8,7 +8,21 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
 > antes de la importación WooCommerce, del cambio a Contifico v2 y del rediseño
 > de estados (activo/inactivo/anulado). No usar esas cifras sin recalcularlas.
 
-Última actualización de este documento: 2026-11-09.
+Última actualización de este documento: 2026-11-13.
+
+### Actualización 2026-11-13
+
+- **Variantes — catálogo**: el formulario de variante incluye un selector
+  `Catálogo` (`catalogoId` → tabla `catalogs`), igual que Garantía. El campo ya
+  existía en `product_variants.id_catalogo`; solo se expuso en el ERP y se
+  permite limpiarlo con `null`.
+- **Pestaña Especificaciones**: el detalle del producto ahora tiene General /
+  Variantes y precios / Especificaciones. Las medidas y características
+  técnicas (material, tapizado, estructura, medidas, etc.) se editan en la
+  nueva pestaña, pero se guardan con la variante desde el mismo formulario.
+- **Feed CSV Meta**: el ERP cachea el CSV generado por Altosa y publica
+  `/api/integrations/meta/catalog.csv` con Basic Auth; administración en
+  Ajustes → Integraciones → Meta Commerce. Ver `docs/meta-feed.md`.
 
 ### Actualización 2026-11-10
 
@@ -340,7 +354,12 @@ El ERP descarga todos los productos (`active=all`) y filtra en cliente. Por defe
 - 2 duplicados Woo (Romeo Beige/Gris) ya tenían variante con otro meta ID; no se duplicaron.
 - El mapeo manual queda con `meta_mapping_locked=true`.
 - La salud externa busca por `contifico_id`/`meta_retailer_id`, código y nombre normalizado; `missing` se muestra como **no encontrado**, no como eliminado.
-- El feed CSV de Meta es el origen masivo: `https://api.altosamobiliario.com/feeds/meta-catalog.csv` (Basic Auth), con botón **Descargar CSV Meta** en el ERP.
+- El generador CSV de Meta vive en Altosa
+  (`https://api.altosamobiliario.com/feeds/meta-catalog.csv`). El ERP lo cachea
+  y publica `GET /api/integrations/meta/catalog.csv` con Basic Auth para Meta;
+  administración en **Ajustes → Integraciones → Meta Commerce**. Ver
+  `docs/meta-feed.md`. El botón **Descargar CSV Meta** sigue disponible en
+  Productos.
 
 ### Estrategia histórica (reconciliador inicial)
 
