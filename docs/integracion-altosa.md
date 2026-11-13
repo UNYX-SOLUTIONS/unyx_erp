@@ -73,7 +73,11 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
   la IA y otros consumidores lean ambos valores directamente de la BD. El
   formulario del ERP muestra `Precio sin IVA`, `IVA calculado` y
   `Precio con IVA`; también muestra ambos precios en la fila de variante.
-- El feed CSV de Meta se sirve en `/feeds/meta-catalog.csv` (Basic Auth).
+- El generador CSV de Meta vive en Altosa (`/feeds/meta-catalog.csv`, Basic Auth
+  o `x-api-key`). El ERP lo consume con `ALTOSA_API_KEY`, lo cachea en
+  PostgreSQL y publica una URL propia con Basic Auth para Meta:
+  `GET /api/integrations/meta/catalog.csv`. Administración y pruebas:
+  [`docs/meta-feed.md`](./meta-feed.md).
 
 ### 2. Backend del ERP — integración (backend/src/integrations/altosa/)
 

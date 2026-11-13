@@ -8,6 +8,7 @@ import { validate } from '../../middlewares/validate-middleware';
 import * as altosaController from './altosa-controller';
 import {
   altosaActiveQuerySchema,
+  altosaAllActiveQuerySchema,
   altosaCategoryCreateBodySchema,
   altosaCategoryUpdateBodySchema,
   altosaCreateProductBodySchema,
@@ -198,7 +199,7 @@ altosaRoutes.delete(
 );
 altosaRoutes.get(
   '/catalogs',
-  validate(altosaActiveQuerySchema, 'query'),
+  validate(altosaAllActiveQuerySchema, 'query'),
   altosaController.listCatalogs
 );
 altosaRoutes.get(

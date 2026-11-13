@@ -38,6 +38,17 @@ const envSchema = z.object({
     z.string().url().default('http://localhost:4100')
   ),
   ALTOSA_API_KEY: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
+  // Clave dedicada para cifrar la contraseña del feed Meta en la BD.
+  // Si se omite, se deriva de JWT_REFRESH_SECRET (cambiarlo invalida el secreto
+  // cifrado y el feed genera una contraseña nueva automáticamente).
+  META_FEED_ENCRYPTION_KEY: z.preprocess(
+    emptyToUndefined,
+    z.string().min(32).optional()
+  ),
+  META_FEED_CACHE_TTL_SECONDS: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().int().min(60).max(86_400).default(900)
+  ),
 });
 
 const parsed = envSchema.safeParse(process.env);

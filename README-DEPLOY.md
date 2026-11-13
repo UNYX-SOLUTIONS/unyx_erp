@@ -266,36 +266,40 @@ docker compose --env-file .env.production -f docker-compose.prod.yml exec unyx-b
 
 ### 3.5 Feed CSV para Meta (Commerce Manager)
 
-Altosa expone un feed de solo lectura para reemplazar a WooCommerce como origen
-de datos del catálogo de Meta:
+El ERP publica el feed que debe consumir Meta. El CSV lo sigue generando Altosa
+con la plantilla oficial; el ERP lo cachea en PostgreSQL y lo sirve protegido:
 
 ```text
-https://api.altosamobiliario.com/feeds/meta-catalog.csv
+https://<UNYX_DOMAIN>/api/integrations/meta/catalog.csv
 ```
 
-- Auth: **Basic Auth** con `META_FEED_USER` / `META_FEED_PASSWORD` del `.env` de
-  Altosa. El BFF del ERP puede leerlo con `x-api-key`.
-- `scope=published` (default): variantes con `meta_retailer_id` o activas.
-  También existen `meta`, `active` y `all`.
-- Columnas: las de `meta_plantilla_catalogo.csv`; precio con punto decimal.
-- El ERP tiene el botón **Descargar CSV Meta** (BFF
-  `/api/v1/integrations/altosa/meta-feed.csv?scope=published`).
-- El feed omite filas sin precio/imagen/link; revisar `X-Feed-Rows` y
-  `X-Feed-Skipped` o los logs de `altosa-api`.
+- Auth: **HTTP Basic** con las credenciales que muestra
+  **Ajustes → Integraciones → Meta Commerce**.
+- La contraseña se genera y cifra en la BD; se puede rotar desde la UI.
+- `scope=published` es el scope interno que usa el ERP.
+- El ERP mantiene la última versión válida y la sirve si Altosa falla
+  temporalmente (`X-Feed-Stale: true`).
+- El feed omite filas sin precio/imagen/link; `X-Feed-Rows` y `X-Feed-Skipped`
+  quedan disponibles en la respuesta y en la UI.
 
-Configuración en el VPS de Altosa:
+Variables opcionales en el `.env.production` del ERP:
 
-```bash
-cd /docker/altosa_infrastructure
-grep -q '^META_FEED_USER=' .env || echo 'META_FEED_USER=altosa-meta' >> .env
-grep -q '^META_FEED_PASSWORD=' .env || echo "META_FEED_PASSWORD=$(openssl rand -base64 36)" >> .env
-sudo bash update.sh --api-only
-grep -E '^META_FEED_(USER|PASSWORD)=' .env
+```env
+META_FEED_ENCRYPTION_KEY=   # 32+ caracteres; si falta se deriva de JWT_REFRESH_SECRET
+META_FEED_CACHE_TTL_SECONDS=900
 ```
+
+Despliegue: `sudo bash deploy/deploy-prod.sh`. La migración
+`20261113190000_meta_catalog_feed` se aplica al arrancar el backend. La
+configuración se crea al abrir la UI o al recibir la primera petición.
 
 En Commerce Manager: **Utiliza una URL**, pegar la URL, usuario/clave. Primero
 **Actualiza tu lista de datos** para validar; después **Reemplaza tu lista de
 datos** si quieres eliminar lo que no esté en el feed.
+
+El feed interno de Altosa (`/feeds/meta-catalog.csv`) sigue existiendo para
+diagnóstico y usa `META_FEED_USER`/`META_FEED_PASSWORD` o `x-api-key`; Meta debe
+usar la URL del ERP.
 
 ### 3.6 Sincronización Contifico v2
 

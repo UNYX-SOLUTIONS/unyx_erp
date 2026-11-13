@@ -27,6 +27,7 @@ import { usePermanentDeleteProduct } from '../../hooks/usePermanentDeleteProduct
 import { useProductDetailStore } from '../../stores/product-detail-store';
 import { useProductVariantsUiStore } from '../../stores/product-variants-ui-store';
 import { GeneralTab } from './tabs/GeneralTab';
+import { SpecificationsTab } from './tabs/SpecificationsTab';
 import { VariantsTab } from './tabs/VariantsTab';
 import { ProductDetailFooter } from './ProductDetailFooter';
 import { ProductDetailHeader } from './ProductDetailHeader';
@@ -95,6 +96,7 @@ function variantHasChanges(
     Boolean(variant.isActive) !== Boolean(original.isActive) ||
     (variant.kommoTemplateId ?? null) !== (original.kommoTemplateId ?? null) ||
     (variant.garantiaId ?? null) !== (original.garantiaId ?? null) ||
+    (variant.catalogoId ?? null) !== (original.catalogoId ?? null) ||
     specChanged ||
     measuresChanged
   );
@@ -161,13 +163,13 @@ export function ProductDetailSheet() {
   const activeTabIsDirty =
     activeTab === 'general'
       ? generalForm.formState.isDirty
-      : activeTab === 'variants'
+      : activeTab === 'variants' || activeTab === 'specifications'
         ? variantsForm.formState.isDirty
         : false;
 
   const isSaving = isCreate
     ? createProduct.isPending
-    : activeTab === 'variants'
+    : activeTab === 'variants' || activeTab === 'specifications'
       ? updateVariantMutation.isPending || addVariantMutation.isPending
       : updateProduct.isPending;
 
@@ -279,6 +281,7 @@ export function ProductDetailSheet() {
           isActive: variant.isActive,
           kommoTemplateId: variant.kommoTemplateId ?? null,
           garantiaId: variant.garantiaId ?? null,
+          catalogoId: variant.catalogoId ?? null,
           material: variant.material ?? '',
           tapizado: variant.tapizado ?? '',
           estructura: variant.estructura ?? '',
@@ -345,7 +348,7 @@ export function ProductDetailSheet() {
       void handleCreate();
       return;
     }
-    if (activeTab === 'variants') {
+    if (activeTab === 'variants' || activeTab === 'specifications') {
       void handleSaveVariants();
       return;
     }
@@ -427,6 +430,13 @@ export function ProductDetailSheet() {
                     createVariantRequest={createVariantRequest}
                     formProductId={formProductId}
                     showAnnulledVariants={showAnnulled}
+                  />
+                )}
+                {activeTab === 'specifications' && (
+                  <SpecificationsTab
+                    product={productForForm ?? product}
+                    form={variantsForm}
+                    variantsArray={variantsArray}
                   />
                 )}
               </div>

@@ -43,6 +43,11 @@ export const altosaActiveQuerySchema = z.object({
     .transform((value) => value === 'true'),
 });
 
+export const altosaAllActiveQuerySchema = z.object({
+  active: z.enum(['all', 'true', 'false']).default('all'),
+});
+export type AltosaAllActiveQuery = z.infer<typeof altosaAllActiveQuerySchema>;
+
 export const altosaWarrantiesQuerySchema = z.object({
   active: z
     .enum(['all', 'true', 'false'])
@@ -123,7 +128,7 @@ export const altosaVariantBodySchema = z.object({
   anchoAsientoCm: z.coerce.number().min(0).max(100000).optional(),
   pesoKg: z.coerce.number().min(0).max(100000).optional(),
   garantiaId: z.coerce.number().int().positive().nullable().optional(),
-  catalogoId: z.coerce.number().int().positive().optional(),
+  catalogoId: z.coerce.number().int().positive().nullable().optional(),
   estadoId: z.coerce.number().int().positive().max(32767).optional(),
   kommoTemplateId: z.string().trim().min(1).max(80).nullable().optional(),
   metaRetailerId: z.string().trim().max(100).nullable().optional(),

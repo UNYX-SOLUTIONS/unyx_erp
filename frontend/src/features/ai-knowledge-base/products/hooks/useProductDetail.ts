@@ -64,6 +64,7 @@ function buildVariantDefaults(variant: VariantDto) {
     estadoId: variant.estadoId,
     kommoTemplateId: variant.kommoTemplateId ?? null,
     garantiaId: variant.garantiaId ?? null,
+    catalogoId: variant.catalogoId ?? null,
     material: variant.material ?? '',
     tapizado: variant.tapizado ?? '',
     estructura: variant.estructura ?? '',

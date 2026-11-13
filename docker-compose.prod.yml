@@ -47,6 +47,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-Unyx ERP <no-reply@unyxsolutions.com>}
+      META_FEED_ENCRYPTION_KEY: ${META_FEED_ENCRYPTION_KEY:-}
+      META_FEED_CACHE_TTL_SECONDS: ${META_FEED_CACHE_TTL_SECONDS:-900}
       TZ: America/Guayaquil
       ALTOSA_API_URL: ${ALTOSA_API_URL:?ALTOSA_API_URL requerido}
       ALTOSA_API_KEY: ${ALTOSA_API_KEY:?ALTOSA_API_KEY requerido}

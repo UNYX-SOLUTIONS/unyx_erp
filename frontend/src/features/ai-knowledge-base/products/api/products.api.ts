@@ -289,6 +289,7 @@ function variantCreateBody(payload: CreateVariantPayload) {
     pesoKg: payload.pesoKg ?? undefined,
     kommoTemplateId: payload.kommoTemplateId ?? undefined,
     garantiaId: payload.garantiaId ?? null,
+    catalogoId: payload.catalogoId ?? undefined,
   };
 }
 
@@ -392,6 +393,9 @@ function variantUpdateBody(payload: UpdateVariantPayload) {
   }
   if (payload.garantiaId !== undefined) {
     body.garantiaId = payload.garantiaId;
+  }
+  if (payload.catalogoId !== undefined) {
+    body.catalogoId = payload.catalogoId;
   }
   return body;
 }

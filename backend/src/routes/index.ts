@@ -7,6 +7,7 @@ import { productsRoutes } from '../modules/products/products-routes';
 import { altosaRoutes } from '../integrations/altosa/altosa-routes';
 import { contificoProxyRoutes } from '../integrations/altosa/altosa-contifico-proxy';
 import { kommoRoutes } from '../integrations/kommo/kommo-routes';
+import { metaFeedAdminRoutes } from '../modules/meta-feed/meta-feed-routes';
 
 export const router = Router();
 
@@ -21,3 +22,4 @@ router.use('/products', productsRoutes);
 router.use('/integrations/altosa', altosaRoutes);
 router.use('/integrations/contifico', contificoProxyRoutes);
 router.use('/integrations/kommo', kommoRoutes);
+router.use('/integrations/meta', metaFeedAdminRoutes);

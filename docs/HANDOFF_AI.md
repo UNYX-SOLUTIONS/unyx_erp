@@ -364,7 +364,14 @@ El auth vive solo en `unyx-postgres` y se implementó el 2026-11-09:
 Regla: **no leer `companyId` de parámetros/body del cliente**; siempre del JWT
 inyectado por `authenticate`.
 
-## 12. Reglas para la próxima IA
+## 12. Feed CSV de Meta
+
+El generador sigue en Altosa. El ERP lo consume, cachea en `meta_catalog_feed`
+y publica `GET /api/integrations/meta/catalog.csv` con Basic Auth para Meta.
+Administración: **Ajustes → Integraciones → Meta Commerce**.
+Detalle, variables y pruebas: `docs/meta-feed.md`.
+
+## 13. Reglas para la próxima IA
 
 - No inventar conteos: consultar la API/SQL.
 - No tocar mapeos Meta/Contifico de producción sin respaldo y confirmación.

@@ -54,6 +54,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-Unyx ERP <no-reply@unyxsolutions.com>}
+      META_FEED_ENCRYPTION_KEY: ${META_FEED_ENCRYPTION_KEY:-}
+      META_FEED_CACHE_TTL_SECONDS: ${META_FEED_CACHE_TTL_SECONDS:-900}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin123!}
       ALTOSA_API_URL: ${ALTOSA_API_URL:-https://api.altosamobiliario.com}
       ALTOSA_API_KEY: ${ALTOSA_API_KEY:-}

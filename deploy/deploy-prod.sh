@@ -3,8 +3,12 @@
 # Uso: sudo bash deploy/deploy-prod.sh [--seed] [--demo] [--no-backup] [--skip-build]
 set -Eeuo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPOSE_FILE="${COMPOSE_FILE:-$REPO_DIR/docker-compose.prod.yml}"
-ENV_FILE="${ENV_FILE:-$REPO_DIR/.env.production}"
+# Guardar overrides explícitos antes de cargar .env.production: ese archivo no
+# debe poder cambiar el compose ni el env file del despliegue por accidente.
+REQUESTED_COMPOSE_FILE="${COMPOSE_FILE:-}"
+REQUESTED_ENV_FILE="${ENV_FILE:-}"
+COMPOSE_FILE="${REQUESTED_COMPOSE_FILE:-$REPO_DIR/docker-compose.prod.yml}"
+ENV_FILE="${REQUESTED_ENV_FILE:-$REPO_DIR/.env.production}"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 TRAEFIK_CONTAINER="${TRAEFIK_CONTAINER:-traefik-traefik-1}"
 RUN_SEED=0; RUN_DEMO=0; SKIP_BACKUP=0; SKIP_BUILD=0
@@ -33,6 +37,10 @@ set -a
 # shellcheck source=/dev/null
 source "$ENV_FILE"
 set +a
+# Restaurar las rutas elegidas antes del source; .env.production solo aporta
+# variables de aplicación, no debe redirigir el compose.
+COMPOSE_FILE="${REQUESTED_COMPOSE_FILE:-$REPO_DIR/docker-compose.prod.yml}"
+ENV_FILE="${REQUESTED_ENV_FILE:-$REPO_DIR/.env.production}"
 # Valores derivados para el auth multi-tenant si no están en .env.production.
 export APP_PUBLIC_URL="${APP_PUBLIC_URL:-https://$UNYX_DOMAIN}"
 export COOKIE_SECURE="${COOKIE_SECURE:-true}"
@@ -78,8 +86,10 @@ fi
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 log "Validando Docker Compose y reglas de Traefik..."
 "${COMPOSE[@]}" config --quiet
+AVAILABLE_SERVICES="$("${COMPOSE[@]}" config --services)"
 for service in unyx-postgres unyx-backend unyx-frontend; do
-  "${COMPOSE[@]}" config --services | grep -Fxq "$service" || fail "Falta servicio $service."
+  printf '%s\n' "$AVAILABLE_SERVICES" | grep -Fxq "$service" \
+    || fail "Falta servicio $service en $COMPOSE_FILE. Servicios disponibles: $(printf '%s ' $AVAILABLE_SERVICES)"
 done
 "${COMPOSE[@]}" config --format json | python3 -c '
 import json,sys

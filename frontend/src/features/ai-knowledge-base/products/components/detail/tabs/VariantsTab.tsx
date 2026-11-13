@@ -65,6 +65,7 @@ export function VariantsTab({
       isActive: true,
       kommoTemplateId: null,
       garantiaId: null,
+      catalogoId: null,
       material: '',
       tapizado: '',
       estructura: '',
