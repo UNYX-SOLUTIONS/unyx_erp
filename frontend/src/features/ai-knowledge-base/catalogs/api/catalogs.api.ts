@@ -1,6 +1,9 @@
 import { apiClient } from '@/lib/api-client';
 import type { ApiResponse } from '@/types/api-types';
-import type { CatalogDto } from '../types/catalog.types';
+import type {
+  CatalogDto,
+  CatalogUpdatePayload,
+} from '../types/catalog.types';
 
 const BASE = '/api/v1/integrations/altosa';
 
@@ -15,6 +18,17 @@ export async function listCatalogs(params?: {
         active: active === 'all' ? 'all' : active ? 'true' : 'false',
       },
     }
+  );
+  return response.data;
+}
+
+export async function updateCatalog(
+  id: number,
+  payload: CatalogUpdatePayload
+): Promise<ApiResponse<CatalogDto>> {
+  const response = await apiClient.patch<ApiResponse<CatalogDto>>(
+    `${BASE}/catalogs/${id}`,
+    payload
   );
   return response.data;
 }

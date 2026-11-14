@@ -11,6 +11,7 @@ import { markStaleInBackground } from '../../modules/meta-feed/meta-feed-service
 import type {
   AltosaActiveQuery,
   AltosaAllActiveQuery,
+  AltosaCatalogUpdateBody,
   AltosaCategoryCreateBody,
   AltosaCategoryUpdateBody,
   AltosaCreateProductBody,
@@ -127,6 +128,14 @@ export const deleteSubcategory = asyncHandler(
 export const listCatalogs = asyncHandler(async (req: Request, res: Response) => {
   const query = req.query as unknown as AltosaAllActiveQuery;
   const { data } = await altosaService.listCatalogs(query);
+  sendSuccess(res, data);
+});
+
+export const updateCatalog = asyncHandler(async (req: Request, res: Response) => {
+  const { data } = await altosaService.updateCatalog(
+    Number(req.params.id),
+    req.body as AltosaCatalogUpdateBody
+  );
   sendSuccess(res, data);
 });
 
