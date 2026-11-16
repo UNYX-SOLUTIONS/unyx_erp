@@ -38,7 +38,9 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
   - `GET /api/v1/documents` — metadatos (sin `embedding`); `includeContent=true` para el texto
   - `GET /api/v1/external/links` — variantes y sus IDs Meta/Contifico
   - `GET /api/v1/external/health?refresh=true` — salud de mapeos (por ID/código/nombre)
-  - `GET /feeds/meta-catalog.csv` — feed CSV para Meta, Basic Auth o `x-api-key`
+  - `GET /feeds/meta-catalog.csv` — feed CSV para Meta, Basic Auth o `x-api-key`.
+  Scopes: `published` (mapeadas o activas), `meta` (solo mapeadas), `active`
+  (variante y producto activos; el que usa el ERP) y `all`.
   - `POST /api/v1/sync/products` — upsert masivo idempotente por SKU (legado). El sync de Contifico vive en Altosa (`/api/v1/contifico/*`). Ver `docs/integracion-contifico.md`.
 - Seguridad: sin puertos públicos (solo red `altosa_backend`), API key con comparación en tiempo constante, rate limit 600/15min, helmet, sin CORS, logs con redacción de `x-api-key`.
 - Prisma: `binaryTargets = [native, linux-musl-openssl-3.0.x]`; **no ejecutar `prisma migrate`** (las tablas las administra el pipeline n8n del cliente). La columna `embedding vector(1536)` no está en el modelo (usar SQL raw si se implementa búsqueda semántica).
