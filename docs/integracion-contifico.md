@@ -275,7 +275,10 @@ Altosa se envía como categoría de Contifico. La taxonomía se administra desde
 - El stock se lee de Contifico; no se edita desde el ERP.
 - El stock que muestra el ERP es el **cacheado** en
   `especificacionesAdicionales.stock` por el último sync. Mapear una variante no
-  trae stock inmediato: el cron corre cada 15 minutos. Para forzarlo:
+  trae stock inmediato: el cron corre cada 15 minutos.
+- En el detalle de la variante, **Actualizar stock** ejecuta el sync nativo con
+  `onlySku` y refresca precio, stock y specs de esa variante desde Contifico.
+  Requiere `products.update`. También se puede forzar por consola:
   `bash scripts/contifico-sync.sh --apply --only-sku=SKU`.
 - La categoría de Contifico se resuelve por **nombre exacto** (case-insensitive);
   ya no se usa match parcial. Si no existe, se crea con el nombre de la
