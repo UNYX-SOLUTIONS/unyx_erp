@@ -8,6 +8,7 @@ import {
 import type {
   AltosaActiveQuery,
   AltosaAllActiveQuery,
+  AltosaCatalogCreateBody,
   AltosaCatalogUpdateBody,
   AltosaCategoryCreateBody,
   AltosaCategoryUpdateBody,
@@ -94,6 +95,10 @@ export async function deleteSubcategory(id: number) {
 
 export async function listCatalogs(query: AltosaAllActiveQuery) {
   return altosaGet<unknown>('/api/v1/catalogs', { active: query.active });
+}
+
+export async function createCatalog(input: AltosaCatalogCreateBody) {
+  return altosaRequest<unknown>('POST', '/api/v1/catalogs', { body: input });
 }
 
 export async function updateCatalog(
