@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProductDetailStore } from '../stores/product-detail-store';
 import { ProductDetailSheet } from './detail/ProductDetailSheet';
+import { ContificoSyncButton } from './ContificoSyncButton';
 import { ExternalHealthButton } from './ExternalHealthButton';
 import { ExternalSyncButton } from './ExternalSyncButton';
 import { MetaFeedDownloadButton } from './MetaFeedDownloadButton';
@@ -29,6 +30,7 @@ export function ProductsPageContent() {
           <ProductsSummaryIndicators />
           <ExternalHealthButton />
           <ExternalSyncButton />
+          <ContificoSyncButton />
           <MetaFeedDownloadButton />
           <Button
             onClick={openCreate}

@@ -280,9 +280,10 @@ Altosa se envía como categoría de Contifico. La taxonomía se administra desde
   `onlySku` y refresca precio, stock y specs de esa variante desde Contifico.
   Requiere `products.update`. También se puede forzar por consola:
   `bash scripts/contifico-sync.sh --apply --only-sku=SKU`.
-- En el encabezado del producto, **Actualizar Contífico** envía todas las SKUs
-  mapeadas del producto con `onlySkus` en una sola corrida, para no hacerlo
-  variante por variante.
+- En la página principal de **Productos**, el botón **Actualizar Contífico**
+  ejecuta el sync completo (precio, stock y specs de todos los productos
+  mapeados) sin tener que entrar variante por variante. Pide confirmación
+  porque puede tardar varios minutos.
 - La categoría de Contifico se resuelve por **nombre exacto** (case-insensitive);
   ya no se usa match parcial. Si no existe, se crea con el nombre de la
   subcategoría de Altosa.
