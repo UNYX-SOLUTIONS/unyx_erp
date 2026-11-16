@@ -24,3 +24,12 @@ export async function syncContificoVariant(sku: string) {
   );
   return response.data;
 }
+
+export async function syncContificoVariants(skus: string[]) {
+  const response = await apiClient.post<ApiResponse<ContificoSyncResult>>(
+    '/api/v1/integrations/contifico/sync',
+    { onlySkus: skus, dryRun: false },
+    { timeout: 300_000 }
+  );
+  return response.data;
+}

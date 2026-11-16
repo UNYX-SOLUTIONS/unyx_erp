@@ -31,6 +31,7 @@ const importBodySchema = z
 const syncBodySchema = z.object({
   dryRun: z.boolean().optional(),
   onlySku: z.string().trim().max(120).optional(),
+  onlySkus: z.array(z.string().trim().min(1).max(120)).max(100).optional(),
   matchByName: z.boolean().optional(),
   prune: z.boolean().optional(),
   createMissing: z.boolean().optional(),
