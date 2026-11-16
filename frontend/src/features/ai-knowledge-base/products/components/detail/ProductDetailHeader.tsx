@@ -13,7 +13,6 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { mapProductDtoToUi } from '../../mappers';
 import { SyncCell } from '../SyncCell';
 import { ValidationCell } from '../ValidationCell';
-import { ProductContificoSyncButton } from './ProductContificoSyncButton';
 import type { ProductDto } from '../../types/product.types';
 
 function buildIdBase(sku: string): string {
@@ -79,7 +78,6 @@ export function ProductDetailHeader({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {product ? <ProductContificoSyncButton product={product} /> : null}
         {ui?.estadoId === 3 && onRequestPermanentDelete ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
