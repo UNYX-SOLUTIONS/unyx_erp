@@ -16,11 +16,17 @@ ERP: /api/integrations/meta/catalog.csv
 ERP: meta_catalog_feed (CSV + estado + credenciales cifradas)
         │  x-api-key ALTOSA_API_KEY
         ▼
-Altosa: /feeds/meta-catalog.csv  → buildMetaFeed(scope=published)
+Altosa: /feeds/meta-catalog.csv  → buildMetaFeed(scope=active)
 ```
 
 - El ERP **no** reimplementa el CSV: llama a la función existente de Altosa a
   través de su feed interno y guarda el resultado.
+- El scope es `active`: solo variantes activas cuyo producto padre también está
+  activo. Las variantes inactivas o anuladas no se publican; la API de Meta se
+  encarga de marcarlas fuera de stock o eliminarlas si corresponde.
+- Modelo híbrido: **el feed crea los ítems nuevos**; la Graph API solo
+  actualiza ítems existentes. `META_API_CREATE_ENABLED=false` desactiva la
+  creación automática por API al crear productos/variantes.
 - La tabla `meta_catalog_feed` es global por despliegue (el catálogo Altosa es
   global, no por empresa).
 - El CSV se guarda en PostgreSQL, por lo que persiste ante reinicios de
@@ -94,6 +100,9 @@ UI: **Ajustes → Integraciones → Meta Commerce**.
 ## 4. Caché y regeneración
 
 - TTL por defecto: 900 segundos (`META_FEED_CACHE_TTL_SECONDS`).
+- Si el feed estaba usando `published`, tras desplegar este cambio hay que
+  forzar **Actualizar CSV** o esperar al TTL para que el archivo pase a
+  `active`.
 - El CSV se marca como desactualizado (`stale=true`) cuando desde el ERP:
   - se crea/actualiza/elimina un producto;
   - se crea/actualiza/elimina una variante;

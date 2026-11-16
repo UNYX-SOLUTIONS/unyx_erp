@@ -276,7 +276,10 @@ https://<UNYX_DOMAIN>/api/integrations/meta/catalog.csv
 - Auth: **HTTP Basic** con las credenciales que muestra
   **Ajustes → Integraciones → Meta Commerce**.
 - La contraseña se genera y cifra en la BD; se puede rotar desde la UI.
-- `scope=published` es el scope interno que usa el ERP.
+- `scope=active` es el scope interno que usa el ERP: solo variantes activas de
+  productos activos. La Graph API se usa para actualizaciones inmediatas de
+  ítems existentes; la creación automática por API está desactivada con
+  `META_API_CREATE_ENABLED=false`.
 - El ERP mantiene la última versión válida y la sirve si Altosa falla
   temporalmente (`X-Feed-Stale: true`).
 - El feed omite filas sin precio/imagen/link; `X-Feed-Rows` y `X-Feed-Skipped`

@@ -15,7 +15,7 @@ import {
 
 const FEED_ID = 'default';
 const FEED_USERNAME = 'altosa_meta_feed';
-const FEED_SCOPE = 'published' as const;
+const FEED_SCOPE = 'active' as const;
 const GENERATION_STALE_MS = 2 * 60 * 1000;
 const MAX_ERROR_LENGTH = 1000;
 const EXPECTED_HEADER = [
