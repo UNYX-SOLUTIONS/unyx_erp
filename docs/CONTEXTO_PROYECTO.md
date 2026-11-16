@@ -20,9 +20,10 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
   Variantes y precios / Especificaciones. Las medidas y características
   técnicas (material, tapizado, estructura, medidas, etc.) se editan en la
   nueva pestaña, pero se guardan con la variante desde el mismo formulario.
-- **Catálogos editables**: la página **Base de conocimiento → Catálogos**
-  permite buscar y editar el nombre (`keyword`), link de Drive (`driveUrl`),
-  páginas y estado. La subida de PDF está deshabilitada hasta integrar Drive/n8n.
+- **Catálogos administrables**: la página **Base de conocimiento → Catálogos**
+  permite crear, buscar y editar el nombre (`keyword`), link de Drive
+  (`driveUrl`), páginas y estado. La subida de PDF está deshabilitada hasta
+  integrar Drive/n8n.
 - **Feed CSV Meta**: el ERP cachea el CSV generado por Altosa y publica
   `/api/integrations/meta/catalog.csv` con Basic Auth; administración en
   Ajustes → Integraciones → Meta Commerce. Ver `docs/meta-feed.md`.

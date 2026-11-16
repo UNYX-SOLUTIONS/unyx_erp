@@ -11,6 +11,10 @@ export interface CatalogDto {
   isActive: boolean;
 }
 
+export interface CatalogCreatePayload extends CatalogUpdatePayload {
+  keyword: string;
+}
+
 export interface CatalogUpdatePayload {
   keyword?: string | null;
   driveUrl?: string | null;

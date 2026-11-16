@@ -9,6 +9,7 @@ import * as altosaController from './altosa-controller';
 import {
   altosaActiveQuerySchema,
   altosaAllActiveQuerySchema,
+  altosaCatalogCreateBodySchema,
   altosaCatalogUpdateBodySchema,
   altosaCategoryCreateBodySchema,
   altosaCategoryUpdateBodySchema,
@@ -202,6 +203,12 @@ altosaRoutes.get(
   '/catalogs',
   validate(altosaAllActiveQuerySchema, 'query'),
   altosaController.listCatalogs
+);
+altosaRoutes.post(
+  '/catalogs',
+  requirePermission('products.update'),
+  validate(altosaCatalogCreateBodySchema),
+  altosaController.createCatalog
 );
 altosaRoutes.patch(
   '/catalogs/:id',

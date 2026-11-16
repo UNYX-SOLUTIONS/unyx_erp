@@ -97,6 +97,11 @@ export const altosaCatalogUpdateBodySchema = z.object({
   isActive: z.boolean().optional(),
 });
 
+export const altosaCatalogCreateBodySchema =
+  altosaCatalogUpdateBodySchema.extend({
+    keyword: z.string().trim().min(1).max(200),
+  });
+
 export const altosaWarrantyCreateBodySchema = z.object({
   meses: z.number().int().min(0).max(1200).nullable().optional(),
   especial: z.string().trim().max(2000).nullable().optional(),
@@ -304,6 +309,9 @@ export type AltosaExternalRepairBody = z.infer<typeof altosaExternalRepairBodySc
 export type AltosaVariantBody = z.infer<typeof altosaVariantBodySchema>;
 export type AltosaCatalogUpdateBody = z.infer<
   typeof altosaCatalogUpdateBodySchema
+>;
+export type AltosaCatalogCreateBody = z.infer<
+  typeof altosaCatalogCreateBodySchema
 >;
 export type AltosaUpdateVariantBody = z.infer<typeof altosaUpdateVariantBodySchema>;
 export type AltosaCreateProductBody = z.infer<typeof altosaCreateProductBodySchema>;

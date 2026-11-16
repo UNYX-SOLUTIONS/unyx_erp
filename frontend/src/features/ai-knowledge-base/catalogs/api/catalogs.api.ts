@@ -1,6 +1,7 @@
 import { apiClient } from '@/lib/api-client';
 import type { ApiResponse } from '@/types/api-types';
 import type {
+  CatalogCreatePayload,
   CatalogDto,
   CatalogUpdatePayload,
 } from '../types/catalog.types';
@@ -18,6 +19,16 @@ export async function listCatalogs(params?: {
         active: active === 'all' ? 'all' : active ? 'true' : 'false',
       },
     }
+  );
+  return response.data;
+}
+
+export async function createCatalog(
+  payload: CatalogCreatePayload
+): Promise<ApiResponse<CatalogDto>> {
+  const response = await apiClient.post<ApiResponse<CatalogDto>>(
+    `${BASE}/catalogs`,
+    payload
   );
   return response.data;
 }

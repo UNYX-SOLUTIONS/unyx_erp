@@ -7,6 +7,7 @@ import {
   Library,
   Loader2,
   Pencil,
+  Plus,
   Search,
   Upload,
 } from 'lucide-react';
@@ -40,20 +41,27 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { usePermission } from '@/hooks/usePermission';
-import { useCatalogs, useUpdateCatalog } from '../hooks/useCatalogs';
+import {
+  useCatalogs,
+  useCreateCatalog,
+  useUpdateCatalog,
+} from '../hooks/useCatalogs';
 import { catalogLabel, type CatalogDto } from '../types/catalog.types';
 
 export function CatalogsPage() {
   const catalogsQuery = useCatalogs('all');
+  const createCatalog = useCreateCatalog();
   const updateCatalog = useUpdateCatalog();
   const { can } = usePermission();
   const canEdit = can('products.update');
   const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState<CatalogDto | null>(null);
+  const [dialogMode, setDialogMode] = useState<'create' | 'edit' | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [keyword, setKeyword] = useState('');
   const [driveUrl, setDriveUrl] = useState('');
   const [paginas, setPaginas] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const isSaving = createCatalog.isPending || updateCatalog.isPending;
 
   const catalogs = useMemo(() => {
     const items = catalogsQuery.data?.data ?? [];
@@ -68,8 +76,23 @@ export function CatalogsPage() {
     );
   }, [catalogsQuery.data, search]);
 
+  const closeDialog = () => {
+    setDialogMode(null);
+    setEditingId(null);
+  };
+
+  const openCreate = () => {
+    setDialogMode('create');
+    setEditingId(null);
+    setKeyword('');
+    setDriveUrl('');
+    setPaginas('');
+    setIsActive(true);
+  };
+
   const openEdit = (catalog: CatalogDto) => {
-    setEditing(catalog);
+    setDialogMode('edit');
+    setEditingId(catalog.id);
     setKeyword(catalog.keyword ?? '');
     setDriveUrl(catalog.driveUrl ?? '');
     setPaginas(catalog.paginas?.toString() ?? '');
@@ -78,7 +101,11 @@ export function CatalogsPage() {
 
   const handleSave = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editing) {
+    if (!dialogMode) {
+      return;
+    }
+    if (dialogMode === 'create' && !keyword.trim()) {
+      toast.error('Ingresa un nombre para el catálogo');
       return;
     }
     let parsedPaginas: number | null = null;
@@ -91,17 +118,26 @@ export function CatalogsPage() {
       parsedPaginas = Math.trunc(value);
     }
 
+    const payload = {
+      keyword: keyword.trim() || null,
+      driveUrl: driveUrl.trim() || null,
+      paginas: parsedPaginas,
+      isActive,
+    };
+
+    if (dialogMode === 'create') {
+      createCatalog.mutate(
+        { ...payload, keyword: keyword.trim() },
+        { onSuccess: closeDialog }
+      );
+      return;
+    }
+    if (editingId === null) {
+      return;
+    }
     updateCatalog.mutate(
-      {
-        id: editing.id,
-        payload: {
-          keyword: keyword.trim() || null,
-          driveUrl: driveUrl.trim() || null,
-          paginas: parsedPaginas,
-          isActive,
-        },
-      },
-      { onSuccess: () => setEditing(null) }
+      { id: editingId, payload },
+      { onSuccess: closeDialog }
     );
   };
 
@@ -118,15 +154,30 @@ export function CatalogsPage() {
             asignan a las variantes.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          disabled
-          title="Próximamente: requiere integración con Google Drive y n8n"
-        >
-          <Upload className="mr-2 h-4 w-4" />
-          Subir PDF (próximamente)
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            onClick={openCreate}
+            disabled={!canEdit}
+            title={
+              canEdit
+                ? 'Agregar catálogo'
+                : 'No tienes permiso para crear catálogos'
+            }
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Nuevo catálogo
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled
+            title="Próximamente: requiere integración con Google Drive y n8n"
+          >
+            <Upload className="mr-2 h-4 w-4" />
+            Subir PDF (próximamente)
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -248,19 +299,23 @@ export function CatalogsPage() {
       </Card>
 
       <Dialog
-        open={Boolean(editing)}
+        open={dialogMode !== null}
         onOpenChange={(open) => {
           if (!open) {
-            setEditing(null);
+            closeDialog();
           }
         }}
       >
         <DialogContent className="max-w-lg">
           <form onSubmit={handleSave} className="space-y-4">
             <DialogHeader>
-              <DialogTitle>Editar catálogo</DialogTitle>
+              <DialogTitle>
+                {dialogMode === 'create' ? 'Nuevo catálogo' : 'Editar catálogo'}
+              </DialogTitle>
               <DialogDescription>
-                Actualiza el nombre y el link de Google Drive del catálogo.
+                {dialogMode === 'create'
+                  ? 'Agrega un catálogo con su nombre y link de Google Drive.'
+                  : 'Actualiza el nombre y el link de Google Drive del catálogo.'}
               </DialogDescription>
             </DialogHeader>
 
@@ -271,6 +326,7 @@ export function CatalogsPage() {
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
                 placeholder="Ej: Catálogo General 2026"
+                required={dialogMode === 'create'}
               />
             </div>
 
@@ -324,18 +380,14 @@ export function CatalogsPage() {
             </div>
 
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditing(null)}
-              >
+              <Button type="button" variant="outline" onClick={closeDialog}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={updateCatalog.isPending}>
-                {updateCatalog.isPending ? (
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : null}
-                Guardar cambios
+                {dialogMode === 'create' ? 'Crear catálogo' : 'Guardar cambios'}
               </Button>
             </DialogFooter>
           </form>
