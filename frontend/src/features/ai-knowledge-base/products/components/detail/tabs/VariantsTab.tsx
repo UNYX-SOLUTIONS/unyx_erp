@@ -61,6 +61,7 @@ export function VariantsTab({
       price: 0,
       ivaPercent: 15,
       description: '',
+      descripcionContifico: '',
       imageUrl: '',
       isActive: true,
       kommoTemplateId: null,

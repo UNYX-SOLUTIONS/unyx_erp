@@ -59,6 +59,7 @@ function buildVariantDefaults(variant: VariantDto) {
     price: variant.price ?? 0,
     ivaPercent: variant.ivaPercent ?? 15,
     description: variant.description ?? '',
+    descripcionContifico: variant.descripcionContifico ?? '',
     imageUrl: variant.imageUrl ?? '',
     isActive: variant.isActive,
     estadoId: variant.estadoId,

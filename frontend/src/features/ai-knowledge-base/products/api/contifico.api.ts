@@ -33,3 +33,28 @@ export async function syncAllContifico() {
   );
   return response.data;
 }
+
+export interface ContificoPushResult {
+  dryRun: boolean;
+  total: number;
+  processed: number;
+  updated: number;
+  failed: number;
+  skipped: number;
+  nextCursor: number | null;
+  done: boolean;
+  durationMs: number;
+  warnings: string[];
+}
+
+export async function pushContificoBatch(input: {
+  cursor?: number;
+  limit?: number;
+}) {
+  const response = await apiClient.post<ApiResponse<ContificoPushResult>>(
+    '/api/v1/integrations/contifico/push',
+    { ...input, dryRun: false },
+    { timeout: 180_000 }
+  );
+  return response.data;
+}

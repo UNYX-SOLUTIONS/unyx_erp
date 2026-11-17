@@ -33,6 +33,7 @@ export interface AltosaVariantDto {
   nombre?: string | null;
   color: string | null;
   descripcion: string | null;
+  descripcionContifico?: string | null;
   precioUsd: number | null;
   porcentajeIva?: number | null;
   ivaUsd?: number | null;
@@ -194,6 +195,7 @@ export function mapAltosaVariant(
     stock,
     imageUrl: variante.imagenUrl,
     description: variante.descripcion,
+    descripcionContifico: variante.descripcionContifico ?? null,
     material: variante.material,
     tapizado: variante.tapizado,
     estructura: variante.estructura,

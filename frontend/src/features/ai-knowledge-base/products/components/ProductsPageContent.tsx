@@ -6,6 +6,7 @@ import { useProductDetailStore } from '../stores/product-detail-store';
 import { ProductDetailSheet } from './detail/ProductDetailSheet';
 import { ContificoSyncButton } from './ContificoSyncButton';
 import { ExternalHealthButton } from './ExternalHealthButton';
+import { SaveContificoButton } from './SaveContificoButton';
 import { ExternalSyncButton } from './ExternalSyncButton';
 import { MetaFeedDownloadButton } from './MetaFeedDownloadButton';
 import { ProductsSummaryIndicators } from './ProductsSummaryIndicators';
@@ -31,6 +32,7 @@ export function ProductsPageContent() {
           <ExternalHealthButton />
           <ExternalSyncButton />
           <ContificoSyncButton />
+          <SaveContificoButton />
           <MetaFeedDownloadButton />
           <Button
             onClick={openCreate}

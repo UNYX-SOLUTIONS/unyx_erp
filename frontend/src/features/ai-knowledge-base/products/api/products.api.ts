@@ -267,6 +267,7 @@ function variantCreateBody(payload: CreateVariantPayload) {
     isActive: payload.isActive,
     color: payload.color?.trim() || undefined,
     descripcion: payload.description || undefined,
+    descripcionContifico: payload.descripcionContifico || undefined,
     precioUsd: payload.price ?? undefined,
     porcentajeIva: payload.ivaPercent ?? 15,
     imagenUrl: payload.imageUrl || undefined,
@@ -306,6 +307,9 @@ function variantUpdateBody(payload: UpdateVariantPayload) {
   }
   if (payload.description !== undefined) {
     body.descripcion = payload.description;
+  }
+  if (payload.descripcionContifico !== undefined) {
+    body.descripcionContifico = payload.descripcionContifico;
   }
   if (payload.price !== undefined) {
     body.precioUsd = payload.price ?? undefined;

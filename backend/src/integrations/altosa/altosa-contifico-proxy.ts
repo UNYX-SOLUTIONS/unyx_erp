@@ -37,6 +37,12 @@ const syncBodySchema = z.object({
   createMissing: z.boolean().optional(),
 });
 
+const pushBodySchema = z.object({
+  dryRun: z.boolean().optional(),
+  cursor: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
 /**
  * Compatibilidad del contrato del ERP: estas rutas ya no hablan con Contifico
  * ni leen CONTIFICO_API_KEY. Son un proxy fino hacia Altosa, que es la única
@@ -125,6 +131,19 @@ contificoProxyRoutes.post(
     const { data } = await altosaRequest<unknown>('POST', '/api/v1/contifico/sync', {
       body: req.body,
       timeoutMs: 300_000,
+    });
+    sendSuccess(res, data);
+  })
+);
+
+contificoProxyRoutes.post(
+  '/push',
+  requirePermission('products.update'),
+  validate(pushBodySchema),
+  asyncHandler(async (req, res) => {
+    const { data } = await altosaRequest<unknown>('POST', '/api/v1/contifico/push', {
+      body: req.body,
+      timeoutMs: 180_000,
     });
     sendSuccess(res, data);
   })

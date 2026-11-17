@@ -24,6 +24,15 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
   permite crear, buscar y editar el nombre (`keyword`), link de Drive
   (`driveUrl`), páginas y estado. La subida de PDF está deshabilitada hasta
   integrar Drive/n8n.
+- **Descripción para Contifico**: `product_variants.descripcion` queda para
+  IA/catálogo y `descripcion_contifico` (vacía por defecto) es la única que se
+  envía a Contifico. Migración Altosa:
+  `variant_descripcion_contifico.sql` +
+  `scripts/apply-variant-descripcion-contifico-migration.sh`.
+- **Guardar en Contifico**: en la página principal de Productos, el botón
+  **Guardar en Contífico** envía por lotes (cursor) nombre, descripción de
+  Contifico, precio, IVA, estado y categoría de todas las variantes mapeadas.
+  No envía stock; **Actualizar Contífico** sigue siendo el pull desde Contifico.
 - **Feed CSV Meta**: el ERP cachea el CSV generado por Altosa y publica
   `/api/integrations/meta/catalog.csv` con Basic Auth; administración en
   Ajustes → Integraciones → Meta Commerce. Ver `docs/meta-feed.md`.

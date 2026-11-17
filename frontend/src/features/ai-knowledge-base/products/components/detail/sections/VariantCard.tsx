@@ -493,7 +493,12 @@ export function VariantCard({
             </FormField>
 
             {/* Fila 4: Descripción (a todo lo ancho) */}
-            <FormField label="DESCRIPCIÓN / DETALLE" htmlFor={`variant-${index}-description`} className="sm:col-span-2" error={errors?.description?.message}>
+            <FormField
+              label="DESCRIPCIÓN (IA / CATÁLOGO)"
+              htmlFor={`variant-${index}-description`}
+              className="sm:col-span-2"
+              error={errors?.description?.message}
+            >
               <Textarea
                 id={`variant-${index}-description`}
                 rows={3}
@@ -501,6 +506,27 @@ export function VariantCard({
                 {...register(`variants.${index}.description`)}
                 className="resize-none"
               />
+              <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
+                Se usa para la IA y el catálogo. No se envía a Contífico.
+              </p>
+            </FormField>
+
+            <FormField
+              label="DESCRIPCIÓN PARA CONTÍFICO (opcional)"
+              htmlFor={`variant-${index}-descripcion-contifico`}
+              className="sm:col-span-2"
+              error={errors?.descripcionContifico?.message}
+            >
+              <Textarea
+                id={`variant-${index}-descripcion-contifico`}
+                rows={2}
+                placeholder="Déjala vacía para que Contífico no reciba descripción."
+                {...register(`variants.${index}.descripcionContifico`)}
+                className="resize-none"
+              />
+              <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
+                Solo esta descripción se envía al producto plano de Contífico.
+              </p>
             </FormField>
 
 
