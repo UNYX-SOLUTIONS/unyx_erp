@@ -92,6 +92,8 @@ function variantHasChanges(
     Number(variant.price ?? 0) !== Number(original.price ?? 0) ||
     Number(variant.ivaPercent ?? 15) !== Number(original.ivaPercent ?? 15) ||
     (variant.description ?? '') !== (original.description ?? '') ||
+    (variant.descripcionContifico ?? '') !==
+      (original.descripcionContifico ?? '') ||
     (variant.imageUrl ?? '') !== (original.imageUrl ?? '') ||
     Boolean(variant.isActive) !== Boolean(original.isActive) ||
     (variant.kommoTemplateId ?? null) !== (original.kommoTemplateId ?? null) ||
@@ -277,6 +279,7 @@ export function ProductDetailSheet() {
           price: variant.price,
           ivaPercent: variant.ivaPercent ?? 15,
           description: variant.description ?? '',
+          descripcionContifico: variant.descripcionContifico ?? '',
           imageUrl: variant.imageUrl ?? '',
           isActive: variant.isActive,
           kommoTemplateId: variant.kommoTemplateId ?? null,

@@ -111,6 +111,7 @@ export interface VariantDto {
   stock: number;
   imageUrl: string | null;
   description: string | null;
+  descripcionContifico: string | null;
   material: string | null;
   tapizado: string | null;
   estructura: string | null;
@@ -233,6 +234,7 @@ export interface CreateVariantPayload extends VariantSpecsPayload {
   stock?: number;
   imageUrl?: string;
   description?: string;
+  descripcionContifico?: string;
   isActive?: boolean;
   sortOrder?: number;
   kommoTemplateId?: string | null;

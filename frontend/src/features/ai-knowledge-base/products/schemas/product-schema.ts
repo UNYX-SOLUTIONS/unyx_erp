@@ -29,6 +29,7 @@ export const variantSchema = z.object({
     .min(0)
     .max(100, 'El IVA debe estar entre 0 y 100'),
   description: z.string().trim().optional().or(z.literal('')),
+  descripcionContifico: z.string().trim().max(2000).optional().or(z.literal('')),
   imageUrl: z.string().trim().optional().or(z.literal('')),
   isActive: z.boolean(),
   estadoId: z.number().int().optional(),

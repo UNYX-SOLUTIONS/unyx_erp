@@ -175,6 +175,7 @@ correcto.
 | `GET` | `/api/v1/contifico/categories` | Categorías de Contifico |
 | `POST` | `/api/v1/contifico/import` | Importa un producto (`contificoId` o `sku`) a Altosa, inactivo |
 | `POST` | `/api/v1/contifico/sync` | Sync nativo (ver opciones arriba) |
+| `POST` | `/api/v1/contifico/push` | Push por lotes de datos locales a Contifico (`cursor`, `limit`) |
 
 ### ERP (proxies, requieren JWT)
 
@@ -187,6 +188,7 @@ correcto.
 | `GET` | `/api/v1/integrations/contifico/categories` | Altosa |
 | `POST` | `/api/v1/integrations/contifico/import` | Altosa |
 | `POST` | `/api/v1/integrations/contifico/sync` | Altosa |
+| `POST` | `/api/v1/integrations/contifico/push` | Altosa |
 
 ## CRUD desde el ERP (write-through en Altosa)
 
@@ -194,10 +196,10 @@ correcto.
    Altosa crea el producto/variante y, con `writeThroughContifico=true`, crea el
    producto plano en Contifico y guarda `contifico_id`/`contifico_sku`.
 2. **Editar producto** → Altosa actualiza sus filas y, si la variante tiene
-   `contifico_id`, actualiza nombre/descripción/precio/estado en Contifico y
-   envía la subcategoría de Altosa como categoría de Contifico.
+   `contifico_id`, actualiza nombre/`descripcion_contifico`/precio/estado en
+   Contifico y envía la subcategoría de Altosa como categoría de Contifico.
 3. **Editar variante** → Altosa guarda el cambio local y luego intenta
-   actualizar `nombre`, `descripcion`, `pvp1` y `estado` en Contifico
+   actualizar `nombre`, `descripcion_contifico`, `pvp1` y `estado` en Contifico
    (best-effort; si falla, el cambio local se conserva y queda en logs).
    **La subcategoría de Altosa se envía como categoría de Contifico.** Si la
    variante está en `Sillas Tapizadas`, Contifico recibe/busca esa categoría
@@ -229,7 +231,7 @@ correcto.
 | `id` | `product_variants.contifico_id` |
 | `codigo` | `product_variants.contifico_sku` y `sku` de la variante |
 | `nombre` | `products.producto` + color (nombre plano al crear en Contifico) |
-| `descripcion` | `products.descripcion` / `product_variants.descripcion` |
+| `descripcion` | `product_variants.descripcion_contifico` (vacía = sin descripción) |
 | `categoria_id` | subcategoría de Altosa (`Sillas Tapizadas`, `Taburetes`, etc.); se busca por nombre exacto o se crea en Contifico |
 | `pvp1` | `product_variants.precio_usd` (subtotal unitario, 4 decimales) |
 | `porcentaje_iva` | `product_variants.porcentaje_iva` (default 15) |
@@ -237,6 +239,12 @@ correcto.
 | `estado` (`A`/`I`) | `is_active` de producto/variante |
 | `codigo_barra`, `minimo`, `marca_nombre`, `tipo` | `especificacionesAdicionales` |
 | `imagen` | `product_variants.imagen_url` (read-only en Contifico) |
+
+`descripcion_contifico` es independiente de `descripcion`: la segunda alimenta
+la IA/catálogo y **no** se envía a Contifico. La columna de Contifico nace
+vacía; si se deja vacía, el producto se crea/actualiza sin descripción. Los
+productos que ya existían en Contifico conservan su descripción hasta que se
+actualice la variante.
 
 `precio_usd` es el subtotal sin IVA. Altosa mantiene las columnas generadas
 `iva_usd` y `precio_con_iva` para que la IA y reportes puedan leer el valor
@@ -284,6 +292,10 @@ Altosa se envía como categoría de Contifico. La taxonomía se administra desde
   ejecuta el sync completo (precio, stock y specs de todos los productos
   mapeados) sin tener que entrar variante por variante. Pide confirmación
   porque puede tardar varios minutos.
+- El botón **Guardar en Contífico** hace el flujo inverso: envía por lotes
+  nombre, `descripcion_contifico`, precio, IVA, estado y categoría de todas las
+  variantes mapeadas. **No envía stock**; el stock se sigue leyendo desde
+  Contifico. Corre en lotes de 50 con cursor y muestra progreso.
 - La categoría de Contifico se resuelve por **nombre exacto** (case-insensitive);
   ya no se usa match parcial. Si no existe, se crea con el nombre de la
   subcategoría de Altosa.
