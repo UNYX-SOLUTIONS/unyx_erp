@@ -46,6 +46,7 @@ export function SaveContificoButton() {
     let updated = 0;
     let failed = 0;
     let total = 0;
+    let firstWarning: string | null = null;
 
     try {
       do {
@@ -58,16 +59,20 @@ export function SaveContificoButton() {
         processed += result.processed;
         updated += result.updated;
         failed += result.failed;
+        firstWarning ??= result.warnings[0] ?? null;
         cursor = result.nextCursor ?? undefined;
         setProgress({ processed, total });
       } while (cursor);
 
       invalidate();
+      const warningDetail = firstWarning
+        ? ` Primer error: ${firstWarning.slice(0, 220)}`
+        : '';
       if (total === 0) {
         toast.warning('No hay variantes mapeadas a Contífico para guardar.');
-      } else if (failed > 0) {
+      } else if (failed > 0 || updated === 0) {
         toast.warning(
-          `Guardado en Contífico: ${updated} actualizadas, ${failed} con error.`
+          `Guardado en Contífico: ${updated} actualizadas, ${failed} con error.${warningDetail}`
         );
       } else {
         toast.success(
@@ -96,7 +101,7 @@ export function SaveContificoButton() {
         variant="outline"
         onClick={() => setOpen(true)}
         disabled={running}
-        title="Envía nombre, descripción de Contífico, precio, IVA, estado y categoría de todas las variantes mapeadas. No envía stock."
+        title="Envía nombre, descripción de Contífico, precio, IVA y categoría de todas las variantes mapeadas. No envía stock ni cambia el estado activo/inactivo."
         className="gap-1.5 border-emerald-200 bg-white text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900 dark:bg-slate-900 dark:text-emerald-300"
       >
         {running ? (
@@ -114,9 +119,10 @@ export function SaveContificoButton() {
           <DialogHeader>
             <DialogTitle>Guardar cambios en Contífico</DialogTitle>
             <DialogDescription>
-              Se enviarán nombre, descripción de Contífico, precio, IVA, estado y
-              categoría de todas las variantes mapeadas. No se envía stock: ese
-              se recibe desde Contífico. Puede tardar varios minutos.
+              Se enviarán nombre, descripción de Contífico, precio, IVA y
+              categoría de todas las variantes mapeadas. No se envía stock y no
+              se cambia el estado activo/inactivo en Contífico. Puede tardar
+              varios minutos.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

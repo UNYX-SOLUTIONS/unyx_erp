@@ -293,9 +293,11 @@ Altosa se envía como categoría de Contifico. La taxonomía se administra desde
   mapeados) sin tener que entrar variante por variante. Pide confirmación
   porque puede tardar varios minutos.
 - El botón **Guardar en Contífico** hace el flujo inverso: envía por lotes
-  nombre, `descripcion_contifico`, precio, IVA, estado y categoría de todas las
-  variantes mapeadas. **No envía stock**; el stock se sigue leyendo desde
-  Contifico. Corre en lotes de 50 con cursor y muestra progreso.
+  nombre, `descripcion_contifico`, precio, IVA y categoría de todas las
+  variantes mapeadas. **No envía stock** y **no cambia el estado activo/inactivo**
+  en Contifico; ese estado se conserva. Incluye variantes mapeadas por
+  `contificoId` o `contificoSku` (si solo hay SKU, resuelve el ID). Corre en
+  lotes de 50 con cursor y muestra progreso.
 - La categoría de Contifico se resuelve por **nombre exacto** (case-insensitive);
   ya no se usa match parcial. Si no existe, se crea con el nombre de la
   subcategoría de Altosa.
