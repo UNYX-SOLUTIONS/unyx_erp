@@ -520,7 +520,7 @@ export function VariantCard({
               <Textarea
                 id={`variant-${index}-descripcion-contifico`}
                 rows={2}
-                placeholder="Déjala vacía para que Contífico no reciba descripción."
+                placeholder="Déjala vacía para limpiar la descripción en Contífico."
                 {...register(`variants.${index}.descripcionContifico`)}
                 className="resize-none"
               />

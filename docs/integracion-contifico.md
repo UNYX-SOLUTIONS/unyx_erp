@@ -242,9 +242,10 @@ correcto.
 
 `descripcion_contifico` es independiente de `descripcion`: la segunda alimenta
 la IA/catálogo y **no** se envía a Contifico. La columna de Contifico nace
-vacía; si se deja vacía, el producto se crea/actualiza sin descripción. Los
-productos que ya existían en Contifico conservan su descripción hasta que se
-actualice la variante.
+vacía; si se deja vacía, se envía un espacio para limpiar visualmente la
+descripción. Contifico ignora `""` y `null` en la actualización, por eso se usa
+un espacio. Los productos que ya existían en Contifico conservan su descripción
+hasta que se actualice la variante o se use **Guardar en Contífico**.
 
 `precio_usd` es el subtotal sin IVA. Altosa mantiene las columnas generadas
 `iva_usd` y `precio_con_iva` para que la IA y reportes puedan leer el valor
