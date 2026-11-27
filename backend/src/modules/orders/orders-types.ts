@@ -1,10 +1,15 @@
 import type { OrderDeliveryModality, OrderStatus, Prisma } from '@prisma/client';
 import type { z } from 'zod';
 import type { PaginationMeta } from '../../utils/pagination';
-import type { createOrderSchema, listOrdersQuerySchema } from './orders-schema';
+import type {
+  createOrderSchema,
+  listOrdersQuerySchema,
+  updateOrderStatusSchema,
+} from './orders-schema';
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 
 export interface OrderCustomerDto {
   id: string | null;

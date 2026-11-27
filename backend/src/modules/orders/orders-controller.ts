@@ -4,7 +4,11 @@ import { asyncHandler } from '../../utils/async-handler';
 import { ApiError } from '../../utils/api-error';
 import { sendSuccess } from '../../utils/api-response';
 import * as ordersService from './orders-service';
-import type { CreateOrderInput, ListOrdersQuery } from './orders-types';
+import type {
+  CreateOrderInput,
+  ListOrdersQuery,
+  UpdateOrderStatusInput,
+} from './orders-types';
 
 function actor(req: Request): AuthUser {
   if (!req.user) {
@@ -26,5 +30,14 @@ export const list = asyncHandler(async (req: Request, res: Response) => {
 
 export const getById = asyncHandler(async (req: Request, res: Response) => {
   const order = await ordersService.getOrderById(actor(req), req.params.id as string);
+  sendSuccess(res, order);
+});
+
+export const updateStatus = asyncHandler(async (req: Request, res: Response) => {
+  const order = await ordersService.updateOrderStatus(
+    actor(req),
+    req.params.id as string,
+    req.body as UpdateOrderStatusInput
+  );
   sendSuccess(res, order);
 });

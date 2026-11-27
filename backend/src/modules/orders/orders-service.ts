@@ -6,10 +6,24 @@ import {
   type OrderItem,
   type OrderStatusHistory,
 } from '@prisma/client';
+import type { AltosaOrderValidationItem } from '../../integrations/altosa/altosa-order-types';
 import { prisma } from '../../config/database';
 import { ApiError } from '../../utils/api-error';
 import { writeAudit } from '../../utils/audit';
 import { buildPaginationMeta, getPagination } from '../../utils/pagination';
+import {
+  validateOrderForCreation,
+  validateOrderForReservation,
+  type ReservationPriceChange,
+  type ValidatedOrderItemSnapshot,
+} from './orders-altosa.service';
+import {
+  computeLineTotals,
+  sumOrderTotals,
+  type OrderTotalsSnapshot,
+} from './orders-calculations';
+import { syncOrderStatusToKommo } from './orders-kommo.service';
+import { canTransitionOrderStatus, ORDER_STATUS_TRANSITIONS } from './orders-state-machine';
 import type {
   CreateOrderInput,
   ListOrdersQuery,
@@ -18,6 +32,7 @@ import type {
   OrderListResult,
   OrderStatusHistoryDto,
   OrderSummaryDto,
+  UpdateOrderStatusInput,
 } from './orders-types';
 
 interface CustomerSnapshot {
@@ -74,10 +89,6 @@ function parseDateOnly(value: string): Date {
 
 function toDateOnly(value: Date | null): string | null {
   return value ? value.toISOString().slice(0, 10) : null;
-}
-
-function sumDecimals(values: Prisma.Decimal[]): Prisma.Decimal {
-  return values.reduce((sum, value) => sum.plus(value), new Prisma.Decimal(0));
 }
 
 async function resolveActorName(actor: AuthUser): Promise<string | null> {
@@ -157,42 +168,42 @@ async function resolveCustomer(
 }
 
 function computeOrderItem(
-  item: CreateOrderInput['items'][number],
+  item: ValidatedOrderItemSnapshot,
   sortOrder: number
 ): ComputedOrderItem {
   const quantity = new Prisma.Decimal(item.quantity);
   const unitPrice = new Prisma.Decimal(item.unitPrice);
   const discountPercent = new Prisma.Decimal(item.discountPercent);
   const taxRate = new Prisma.Decimal(item.taxRate);
-
-  const gross = unitPrice.mul(quantity);
-  const discountAmount = gross.mul(discountPercent).div(100).toDecimalPlaces(2);
-  const subtotal = gross.minus(discountAmount).toDecimalPlaces(2);
-  const taxAmount = subtotal.mul(taxRate).div(100).toDecimalPlaces(2);
-  const total = subtotal.plus(taxAmount).toDecimalPlaces(2);
+  const totals = computeLineTotals({
+    quantity,
+    unitPrice,
+    discountPercent,
+    taxRate,
+  });
 
   return {
     data: {
-      altosaProductId: item.altosaProductId || null,
-      altosaVariantId: item.altosaVariantId || null,
+      altosaProductId: item.altosaProductId,
+      altosaVariantId: item.altosaVariantId,
       productSku: item.productSku,
       variantSku: item.variantSku,
       productName: item.productName,
-      variantName: item.variantName || null,
-      productLine: item.productLine || null,
-      imageUrl: item.imageUrl || null,
+      variantName: item.variantName,
+      productLine: item.productLine,
+      imageUrl: item.imageUrl,
       quantity,
       unitPrice,
       discountPercent,
-      discountAmount,
+      discountAmount: totals.discountAmount,
       taxRate,
-      taxAmount,
-      subtotal,
-      total,
-      notes: item.notes || null,
+      taxAmount: totals.taxAmount,
+      subtotal: totals.subtotal,
+      total: totals.total,
+      notes: item.notes,
       sortOrder,
     },
-    gross,
+    gross: totals.gross,
   };
 }
 
@@ -304,9 +315,10 @@ export async function createOrder(
   actor: AuthUser,
   input: CreateOrderInput
 ): Promise<OrderDetailDto> {
-  const [customer, actorName] = await Promise.all([
+  const [customer, actorName, validation] = await Promise.all([
     resolveCustomer(actor, input.customer),
     resolveActorName(actor),
+    validateOrderForCreation(input),
   ]);
   const responsible = await resolveResponsible(
     actor,
@@ -314,13 +326,14 @@ export async function createOrder(
     actorName
   );
 
-  const computedItems = input.items.map((item, index) => computeOrderItem(item, index));
-  const subtotal = sumDecimals(computedItems.map((item) => item.gross)).toDecimalPlaces(2);
-  const discountTotal = sumDecimals(
-    computedItems.map((item) => item.data.discountAmount)
-  ).toDecimalPlaces(2);
-  const taxTotal = sumDecimals(computedItems.map((item) => item.data.taxAmount)).toDecimalPlaces(2);
-  const total = subtotal.minus(discountTotal).plus(taxTotal).toDecimalPlaces(2);
+  const computedItems = validation.items.map((item, index) => computeOrderItem(item, index));
+  const totals = sumOrderTotals(
+    computedItems.map((item) => ({
+      gross: item.gross,
+      discountAmount: item.data.discountAmount,
+      taxAmount: item.data.taxAmount,
+    }))
+  );
 
   const created = await prisma.$transaction(async (tx) => {
     const company = await tx.company.update({
@@ -337,10 +350,10 @@ export async function createOrder(
         status: 'DRAFT',
         channel: input.channel || 'Kommo CRM',
         currency: company.currency,
-        leadId: input.lead.id,
-        leadCode: input.lead.code,
-        leadName: input.lead.name,
-        leadStage: input.lead.stage || null,
+        leadId: validation.lead.id,
+        leadCode: validation.lead.code,
+        leadName: validation.lead.name,
+        leadStage: validation.lead.stage,
         customerName: customer.name,
         customerTaxId: customer.taxId,
         customerEmail: customer.email,
@@ -349,10 +362,10 @@ export async function createOrder(
         contactPhone: customer.contactPhone,
         responsibleId: responsible.id,
         responsibleName: responsible.name,
-        subtotal,
-        discountTotal,
-        taxTotal,
-        total,
+        subtotal: totals.subtotal,
+        discountTotal: totals.discountTotal,
+        taxTotal: totals.taxTotal,
+        total: totals.total,
         notes: input.notes || null,
         deliveryModality: input.delivery?.modality ?? OrderDeliveryModality.TO_BE_ARRANGED,
         deliveryAddress: input.delivery?.address || null,
@@ -388,6 +401,11 @@ export async function createOrder(
         changedById: actor.id,
         changedByName: actorName,
         note: 'Pedido creado',
+        metadata: {
+          source: 'altosa',
+          priceAdjusted: validation.priceAdjusted,
+          stockValidated: true,
+        },
       },
     });
 
@@ -403,12 +421,177 @@ export async function createOrder(
     newValues: {
       number: created.number,
       status: 'DRAFT',
-      leadId: input.lead.id,
-      total: total.toFixed(2),
+      leadId: validation.lead.id,
+      total: totals.total.toFixed(2),
     },
   });
 
   return getOrderById(actor, created.id);
+}
+
+export async function updateOrderStatus(
+  actor: AuthUser,
+  idOrNumber: string,
+  input: UpdateOrderStatusInput
+): Promise<OrderDetailDto> {
+  const identifier = idOrNumber.replace(/^#/, '').trim();
+  const order = await prisma.order.findFirst({
+    where: {
+      companyId: actor.companyId,
+      deletedAt: null,
+      OR: [{ id: identifier }, { number: identifier.toUpperCase() }],
+    },
+    include: { items: { orderBy: { sortOrder: 'asc' } } },
+  });
+
+  if (!order) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Pedido no encontrado', 'ORDER_NOT_FOUND');
+  }
+
+  const fromStatus = order.status;
+  const toStatus = input.status;
+
+  if (!canTransitionOrderStatus(fromStatus, toStatus)) {
+    throw new ApiError(
+      StatusCodes.UNPROCESSABLE_ENTITY,
+      `No se puede cambiar el pedido de ${fromStatus} a ${toStatus}.`,
+      'ORDER_INVALID_TRANSITION',
+      {
+        fromStatus,
+        toStatus,
+        allowedTransitions: ORDER_STATUS_TRANSITIONS[fromStatus],
+      }
+    );
+  }
+
+  let currentBySku: Map<string, AltosaOrderValidationItem> | null = null;
+  let priceChanges: ReservationPriceChange[] = [];
+  let proposedTotals: OrderTotalsSnapshot | null = null;
+
+  if (toStatus === 'RESERVED') {
+    const reservation = await validateOrderForReservation(order.items);
+    currentBySku = reservation.currentBySku;
+    priceChanges = reservation.priceChanges;
+    proposedTotals = reservation.proposedTotals;
+
+    if (priceChanges.length > 0 && !input.acceptPriceChanges) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        'El precio de catálogo cambió. Revisa los cambios antes de reservar el pedido.',
+        'ORDER_PRICE_CHANGED',
+        {
+          items: priceChanges,
+          currentTotal: Number(order.total),
+          proposedTotal: Number(reservation.proposedTotals.total),
+        }
+      );
+    }
+  }
+
+  const actorName = await resolveActorName(actor);
+  const note = input.comment
+    ? `Cambio de ${fromStatus} a ${toStatus}. ${input.comment}`
+    : `Cambio de ${fromStatus} a ${toStatus}`;
+  const metadata: Prisma.InputJsonValue | undefined =
+    priceChanges.length > 0
+      ? ({ priceChanges } as unknown as Prisma.InputJsonValue)
+      : undefined;
+
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.order.updateMany({
+      where: {
+        id: order.id,
+        companyId: actor.companyId,
+        status: fromStatus,
+        deletedAt: null,
+      },
+      data: { status: toStatus },
+    });
+
+    if (updated.count === 0) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        'El pedido cambió de estado mientras se procesaba la solicitud.',
+        'ORDER_STATUS_CONFLICT'
+      );
+    }
+
+    if (currentBySku && proposedTotals) {
+      for (const item of order.items) {
+        const current = currentBySku.get(item.variantSku);
+        if (!current || current.unitPrice === null) {
+          continue;
+        }
+
+        const totals = computeLineTotals({
+          quantity: item.quantity,
+          unitPrice: current.unitPrice,
+          discountPercent: item.discountPercent,
+          taxRate: current.taxRate,
+        });
+
+        await tx.orderItem.update({
+          where: { id: item.id },
+          data: {
+            unitPrice: new Prisma.Decimal(current.unitPrice),
+            taxRate: new Prisma.Decimal(current.taxRate),
+            discountAmount: totals.discountAmount,
+            taxAmount: totals.taxAmount,
+            subtotal: totals.subtotal,
+            total: totals.total,
+          },
+        });
+      }
+
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          subtotal: proposedTotals.subtotal,
+          discountTotal: proposedTotals.discountTotal,
+          taxTotal: proposedTotals.taxTotal,
+          total: proposedTotals.total,
+        },
+      });
+    }
+
+    await tx.orderStatusHistory.create({
+      data: {
+        orderId: order.id,
+        companyId: actor.companyId,
+        fromStatus,
+        toStatus,
+        changedById: actor.id,
+        changedByName: actorName,
+        note,
+        metadata,
+      },
+    });
+  });
+
+  const kommoSync = await syncOrderStatusToKommo({
+    orderId: order.id,
+    companyId: actor.companyId,
+    leadId: order.leadId,
+    orderNumber: order.number,
+    status: toStatus,
+    comment: input.comment || undefined,
+  });
+
+  await writeAudit({
+    companyId: actor.companyId,
+    userId: actor.id,
+    action: 'order.status.update',
+    entity: 'Order',
+    entityId: order.id,
+    newValues: {
+      fromStatus,
+      toStatus,
+      priceChanges,
+      kommoSynced: kommoSync.synced,
+    },
+  });
+
+  return getOrderById(actor, order.id);
 }
 
 export async function listOrders(

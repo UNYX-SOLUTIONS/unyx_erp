@@ -126,6 +126,12 @@ export const createOrderSchema = z
     });
   });
 
+export const updateOrderStatusSchema = z.object({
+  status: z.nativeEnum(OrderStatus),
+  comment: z.string().trim().max(1000).optional().or(z.literal('')),
+  acceptPriceChanges: z.boolean().optional().default(false),
+});
+
 export const listOrdersQuerySchema = z.object({
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),

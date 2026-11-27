@@ -6,6 +6,13 @@ import {
   type AltosaUploadFile,
 } from './altosa-client';
 import type {
+  AltosaKommoLead,
+  AltosaKommoLeadNotification,
+  AltosaKommoLeadStatusInput,
+  AltosaOrderValidationItemInput,
+  AltosaOrderValidationResult,
+} from './altosa-order-types';
+import type {
   AltosaActiveQuery,
   AltosaAllActiveQuery,
   AltosaCatalogCreateBody,
@@ -47,6 +54,31 @@ export async function getProductById(id: number) {
 
 export async function getProductByVariantSku(sku: string) {
   return altosaGet<unknown>(`/api/v1/products/sku/${encodeURIComponent(sku)}`);
+}
+
+export async function validateOrderItems(items: AltosaOrderValidationItemInput[]) {
+  return altosaRequest<AltosaOrderValidationResult>('POST', '/api/v1/products/validate-order', {
+    body: { items },
+    timeoutMs: 20_000,
+  });
+}
+
+export async function getKommoLead(id: string) {
+  return altosaGet<AltosaKommoLead>(`/api/v1/kommo/leads/${encodeURIComponent(id)}`);
+}
+
+export async function notifyKommoLeadStatus(
+  id: string,
+  input: AltosaKommoLeadStatusInput
+) {
+  return altosaRequest<AltosaKommoLeadNotification>(
+    'POST',
+    `/api/v1/kommo/leads/${encodeURIComponent(id)}/status`,
+    {
+      body: input,
+      timeoutMs: 15_000,
+    }
+  );
 }
 
 export async function listCategories(scope: 'visible' | 'admin' = 'visible') {
