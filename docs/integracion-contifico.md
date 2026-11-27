@@ -1,6 +1,6 @@
 # Integración Contifico ↔ Altosa ↔ ERP Unyx
 
-> Actualizado 2026-11-06. El catálogo de Contifico se lista/busca/sincroniza
+> Actualizado 2026-11-18. El catálogo de Contifico se lista/busca/sincroniza
 > con **API v2** porque v1 devolvía solo 784 productos (incompleto); v2 devuelve
 > ~1.371 (1.367 únicos). v1 queda para categorías y para leer/actualizar por ID.
 
@@ -231,7 +231,7 @@ correcto.
 | `id` | `product_variants.contifico_id` |
 | `codigo` | `product_variants.contifico_sku` y `sku` de la variante |
 | `nombre` | `products.producto` + color (nombre plano al crear en Contifico) |
-| `descripcion` | `product_variants.descripcion_contifico` (vacía = sin descripción) |
+| `descripcion` | `product_variants.descripcion_contifico` (vacío = se envía un espacio para limpiar) |
 | `categoria_id` | subcategoría de Altosa (`Sillas Tapizadas`, `Taburetes`, etc.); se busca por nombre exacto o se crea en Contifico |
 | `pvp1` | `product_variants.precio_usd` (subtotal unitario, 4 decimales) |
 | `porcentaje_iva` | `product_variants.porcentaje_iva` (default 15) |

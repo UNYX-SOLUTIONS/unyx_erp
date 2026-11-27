@@ -1,6 +1,6 @@
 # Feed CSV de Meta Commerce (ERP)
 
-> Estado: 2026-11-13. El generador CSV sigue viviendo en Altosa; el ERP solo
+> Estado: 2026-11-18. El generador CSV sigue viviendo en Altosa; el ERP solo
 > lo consume, cachea y publica con credenciales propias. No hay un segundo
 > generador ni cambios a la plantilla de Meta.
 
