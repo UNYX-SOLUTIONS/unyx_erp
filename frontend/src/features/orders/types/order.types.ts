@@ -127,3 +127,88 @@ export interface OrderTotals {
   iva: number;
   total: number;
 }
+
+export type OrderProgressState = 'done' | 'active' | 'pending';
+
+export interface OrderProgressStep {
+  id: string;
+  label: string;
+  caption: string;
+  state: OrderProgressState;
+}
+
+export type OrderActivityTone = 'blue' | 'green' | 'gray' | 'amber' | 'red';
+
+export interface OrderActivityEvent {
+  id: string;
+  time: string;
+  description: string;
+  actor?: string;
+  tone: OrderActivityTone;
+}
+
+export type OrderStockTone = 'blue' | 'neutral' | 'amber';
+
+export interface OrderDetailItem extends OrderItem {
+  gyeTone: OrderStockTone;
+  uioTone: OrderStockTone;
+}
+
+export interface OrderPaymentReceipt {
+  fileName: string;
+  bank: string;
+  amount: number;
+}
+
+export interface OrderPaymentInfo {
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  statusLabel: string;
+  description: string;
+  receipt: OrderPaymentReceipt;
+}
+
+export interface OrderWarehouseReservation {
+  id: 'GYE' | 'UIO';
+  city: string;
+  label: string;
+  badgeLabel: string;
+  badgeTone: 'neutral' | 'amber';
+  detail: string;
+}
+
+export interface OrderTransferInfo {
+  from: string;
+  to: string;
+  itemLabel: string;
+  reference: string;
+  status: string;
+}
+
+export interface OrderLogisticsInfo {
+  statusLabel: string;
+  warehouses: OrderWarehouseReservation[];
+  transfer: OrderTransferInfo;
+  note: string;
+}
+
+export interface OrderIncident {
+  id: string;
+  title: string;
+  description?: string;
+  date?: string;
+}
+
+export interface OrderDetail extends Order {
+  createdLabel: string;
+  responsibleName: string;
+  channel: string;
+  lead: OrderLead;
+  progress: OrderProgressStep[];
+  activity: OrderActivityEvent[];
+  items: OrderDetailItem[];
+  delivery: DeliveryInfo;
+  totals: OrderTotals;
+  payment: OrderPaymentInfo;
+  logistics: OrderLogisticsInfo;
+  incidents: OrderIncident[];
+}

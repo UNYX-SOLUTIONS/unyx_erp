@@ -7,6 +7,7 @@ interface Props {
   status: OrderStatus;
   detail?: string;
   className?: string;
+  dot?: boolean;
 }
 
 const COLOR_CLASSES: Record<string, string> = {
@@ -19,7 +20,7 @@ const COLOR_CLASSES: Record<string, string> = {
   purple: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30',
 };
 
-export function OrderStatusBadge({ status, detail, className }: Props) {
+export function OrderStatusBadge({ status, detail, className, dot }: Props) {
   const meta = ORDER_STATUS_META[status];
   const colorClass = COLOR_CLASSES[meta.color];
 
@@ -35,6 +36,9 @@ export function OrderStatusBadge({ status, detail, className }: Props) {
     >
       {status === 'WITH_ISSUE' && (
         <span className="text-red-600 font-bold dark:text-red-400">!</span>
+      )}
+      {dot && status !== 'WITH_ISSUE' && (
+        <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
       )}
       {text}
     </span>

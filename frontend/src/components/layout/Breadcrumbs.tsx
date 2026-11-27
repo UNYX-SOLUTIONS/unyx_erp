@@ -23,6 +23,14 @@ function getCrumbs(pathname: string): Crumb[] {
   if (pathname === '/operations/dashboard') {
     return [{ title: 'Dashboard operativo' }];
   }
+  const orderDetailMatch = pathname.match(/^\/operations\/orders\/([^/]+)$/);
+  if (orderDetailMatch && orderDetailMatch[1] !== 'new') {
+    const rawId = decodeURIComponent(orderDetailMatch[1]);
+    return [
+      { title: 'Pedidos', href: '/operations/orders' },
+      { title: rawId.startsWith('#') ? rawId : `#${rawId}` },
+    ];
+  }
   const settingsLabel = SETTINGS_LABELS[pathname];
   if (settingsLabel) {
     return [{ title: 'Configuración', href: '/operations/settings/profile' }, { title: settingsLabel }];
