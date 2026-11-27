@@ -3,6 +3,7 @@
 'use client';
 
 import { Loader2, Search, UserRound, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLeadSearch } from '../../hooks/useOrders';
 import { getOrderErrorMessage } from '../../utils/errors';
@@ -86,9 +87,14 @@ export function LeadSearchStep({ query, onQueryChange, selectedLead, onSelect, o
       )}
 
       {query.trim().length >= 2 && leadsQuery.isError && (
-        <p className="rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
-          {getOrderErrorMessage(leadsQuery.error, 'No se pudieron buscar los leads.')}
-        </p>
+        <div className="space-y-2 rounded-md border border-red-100 bg-red-50 px-3 py-2 dark:border-red-500/30 dark:bg-red-500/10">
+          <p className="text-xs text-red-700 dark:text-red-300">
+            {getOrderErrorMessage(leadsQuery.error, 'No se pudieron buscar los leads.')}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void leadsQuery.refetch()}>
+            Reintentar
+          </Button>
+        </div>
       )}
 
       {query.trim().length >= 2 && leadsQuery.isSuccess && leadsQuery.data.length === 0 && (

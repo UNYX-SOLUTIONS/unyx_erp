@@ -116,9 +116,14 @@ export function ProductsStep({
         )}
 
         {catalogQuery.isError && !catalogQuery.isLoading && (
-          <p className="m-4 rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
-            {getOrderErrorMessage(catalogQuery.error, 'No se pudieron cargar los productos.')}
-          </p>
+          <div className="m-4 space-y-2 rounded-md border border-red-100 bg-red-50 px-3 py-2 dark:border-red-500/30 dark:bg-red-500/10">
+            <p className="text-xs text-red-700 dark:text-red-300">
+              {getOrderErrorMessage(catalogQuery.error, 'No se pudieron cargar los productos.')}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void catalogQuery.refetch()}>
+              Reintentar
+            </Button>
+          </div>
         )}
 
         {!catalogQuery.isLoading && !catalogQuery.isError && products.length === 0 && (

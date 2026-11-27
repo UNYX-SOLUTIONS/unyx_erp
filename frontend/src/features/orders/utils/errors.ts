@@ -5,6 +5,8 @@ import type { ApiErrorBody } from '@/types/api-types';
 
 const FRIENDLY_INTEGRATION_MESSAGES: Record<string, string> = {
   ALTOSA_NOT_CONFIGURED: 'La integración con Altosa no está configurada.',
+  ALTOSA_API_UNAUTHORIZED:
+    'La clave entre el ERP y Altosa no coincide. Revisa ALTOSA_API_KEY.',
   ALTOSA_UNREACHABLE: 'No se pudo conectar con Altosa.',
   ALTOSA_TIMEOUT: 'Altosa tardó demasiado en responder.',
   ALTOSA_API_NOT_FOUND:
