@@ -1,0 +1,153 @@
+import { OrderDeliveryModality, OrderStatus } from '@prisma/client';
+import { z } from 'zod';
+
+const dateOnlySchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe tener formato YYYY-MM-DD')
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, 'Fecha inválida');
+
+const timeSchema = z
+  .string()
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'La hora debe tener formato HH:mm');
+
+const leadSchema = z.object({
+  id: z.string().trim().min(1, 'El Lead es obligatorio').max(100),
+  code: z.string().trim().min(1, 'El código del Lead es obligatorio').max(40),
+  name: z.string().trim().min(1, 'El nombre del Lead es obligatorio').max(200),
+  stage: z.string().trim().max(80).optional().or(z.literal('')),
+});
+
+const customerSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional().or(z.literal('')),
+  name: z.string().trim().min(1, 'El cliente es obligatorio').max(200),
+  taxId: z.string().trim().max(20).optional().or(z.literal('')),
+  email: z.string().trim().toLowerCase().email('Email inválido').optional().or(z.literal('')),
+  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  contactName: z.string().trim().max(120).optional().or(z.literal('')),
+  contactPhone: z.string().trim().max(30).optional().or(z.literal('')),
+});
+
+const deliverySchema = z
+  .object({
+    modality: z.nativeEnum(OrderDeliveryModality).default(OrderDeliveryModality.TO_BE_ARRANGED),
+    address: z.string().trim().max(300).optional().or(z.literal('')),
+    city: z.string().trim().max(100).optional().or(z.literal('')),
+    sector: z.string().trim().max(160).optional().or(z.literal('')),
+    contactName: z.string().trim().max(120).optional().or(z.literal('')),
+    contactPhone: z.string().trim().max(30).optional().or(z.literal('')),
+    preferredDate: dateOnlySchema.optional().or(z.literal('')),
+    preferredTimeFrom: timeSchema.optional().or(z.literal('')),
+    preferredTimeTo: timeSchema.optional().or(z.literal('')),
+    notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  })
+  .superRefine((value, ctx) => {
+    if (value.modality === OrderDeliveryModality.HOME_DELIVERY) {
+      if (!value.address) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['address'],
+          message: 'La dirección es requerida para entrega a domicilio',
+        });
+      }
+      if (!value.city) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['city'],
+          message: 'La ciudad es requerida para entrega a domicilio',
+        });
+      }
+    }
+
+    if (
+      value.preferredTimeFrom &&
+      value.preferredTimeTo &&
+      value.preferredTimeTo <= value.preferredTimeFrom
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['preferredTimeTo'],
+        message: 'La hora final debe ser mayor a la hora inicial',
+      });
+    }
+  });
+
+const orderItemSchema = z.object({
+  altosaProductId: z.string().trim().max(100).optional().or(z.literal('')),
+  altosaVariantId: z.string().trim().max(100).optional().or(z.literal('')),
+  productSku: z.string().trim().min(1, 'El SKU del producto es obligatorio').max(80),
+  variantSku: z.string().trim().min(1, 'El SKU de la variante es obligatorio').max(80),
+  productName: z.string().trim().min(1, 'El nombre del producto es obligatorio').max(200),
+  variantName: z.string().trim().max(120).optional().or(z.literal('')),
+  productLine: z.string().trim().max(120).optional().or(z.literal('')),
+  imageUrl: z.string().trim().url('URL de imagen inválida').optional().or(z.literal('')),
+  quantity: z.coerce
+    .number()
+    .positive('La cantidad debe ser mayor a 0')
+    .max(1_000_000, 'Cantidad fuera de rango'),
+  unitPrice: z.coerce
+    .number()
+    .min(0, 'El precio no puede ser negativo')
+    .max(10_000_000, 'Precio fuera de rango'),
+  discountPercent: z.coerce.number().min(0).max(100).default(0),
+  taxRate: z.coerce.number().min(0).max(100).default(15),
+  notes: z.string().trim().max(500).optional().or(z.literal('')),
+});
+
+export const createOrderSchema = z
+  .object({
+    lead: leadSchema,
+    customer: customerSchema,
+    channel: z.string().trim().max(80).optional().or(z.literal('')),
+    responsibleId: z.string().trim().min(1).max(100).optional().or(z.literal('')),
+    notes: z.string().trim().max(2000).optional().or(z.literal('')),
+    delivery: deliverySchema.optional(),
+    items: z
+      .array(orderItemSchema)
+      .min(1, 'El pedido debe tener al menos un producto')
+      .max(200, 'El pedido no puede tener más de 200 productos'),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+    value.items.forEach((item, index) => {
+      const key = (item.altosaVariantId || item.variantSku).toLowerCase();
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['items', index, 'variantSku'],
+          message: 'La variante está duplicada en el pedido',
+        });
+      }
+      seen.add(key);
+    });
+  });
+
+export const listOrdersQuerySchema = z.object({
+  page: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  search: z.string().trim().min(1).max(120).optional(),
+  leadId: z.string().trim().min(1).max(100).optional(),
+  customerId: z.string().trim().min(1).max(100).optional(),
+  status: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => {
+      if (!value) {
+        return undefined;
+      }
+      return value
+        .split(',')
+        .map((status) => status.trim())
+        .filter(Boolean);
+    })
+    .pipe(z.array(z.nativeEnum(OrderStatus)).min(1).optional()),
+});
+
+export const orderIdParamSchema = z.object({
+  id: z.string().trim().min(1).max(100),
+});

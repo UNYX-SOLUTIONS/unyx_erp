@@ -20,6 +20,7 @@ const PERMISSION_MODULES = [
   'inventory',
   'customers',
   'suppliers',
+  'orders',
   'purchases',
   'sales',
   'accounting',
