@@ -724,6 +724,7 @@ model Order {
   customerPhone     String?
   contactName       String?
   contactPhone      String?
+  contacts          Json?
   responsibleId     String?
   responsibleName   String?
   subtotal          Decimal               @default(0) @db.Decimal(14, 2)

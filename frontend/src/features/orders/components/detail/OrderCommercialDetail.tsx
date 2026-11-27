@@ -21,48 +21,41 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
-import { formatOrderMoney } from '../../utils/format';
 import type {
-  DeliveryInfo,
-  OrderDetail,
-  OrderDetailItem,
-  OrderStockTone,
-  OrderTotals,
-} from '../../types/order.types';
+  OrderDeliveryDto,
+  OrderDetailDto,
+  OrderItemDto,
+  OrderTotalsDto,
+} from '../../types/order-api.types';
+import { formatOrderMoney } from '../../utils/format';
 
 interface Props {
-  order: OrderDetail;
+  order: OrderDetailDto;
 }
-
-const STOCK_TONE_CLASSES: Record<OrderStockTone, string> = {
-  blue: 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300',
-  neutral:
-    'border-gray-200 bg-gray-50 text-gray-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400',
-  amber:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
-};
 
 const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
-const MODALITY_LABELS: Record<DeliveryInfo['modality'], string> = {
+const MODALITY_LABELS: Record<OrderDeliveryDto['modality'], string> = {
   HOME_DELIVERY: 'Entrega a domicilio',
   STORE_PICKUP: 'Retiro en tienda',
   TO_BE_ARRANGED: 'Por coordinar',
 };
 
-function formatPreferredDate(value: string): string {
+function formatPreferredDate(value: string | null): string {
   if (!value) {
     return 'Por definir';
   }
-  const date = new Date(`${value}T12:00:00`);
+  const date = new Date(`${value.slice(0, 10)}T12:00:00`);
   if (Number.isNaN(date.getTime())) {
     return value;
   }
   return `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-function getJornadaLabel(timeFrom: string): string {
+function getJornadaLabel(timeFrom: string | null): string {
+  if (!timeFrom) {
+    return 'Por definir';
+  }
   const hour = Number.parseInt(timeFrom.split(':')[0] ?? '', 10);
   if (Number.isNaN(hour)) {
     return 'Por definir';
@@ -72,34 +65,15 @@ function getJornadaLabel(timeFrom: string): string {
   return 'Noche';
 }
 
-function StockPill({ value, tone }: { value: number; tone: OrderStockTone }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1.5 text-[11px] font-semibold',
-        STOCK_TONE_CLASSES[tone]
-      )}
-    >
-      {value}
-    </span>
-  );
-}
-
-function ProductsTable({ items }: { items: OrderDetailItem[] }) {
+function ProductsTable({ items }: { items: OrderItemDto[] }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[700px] text-xs">
+      <table className="w-full min-w-[620px] text-xs">
         <thead>
           <tr className="border-y border-gray-100 bg-gray-50/80 text-[10px] uppercase tracking-wide text-gray-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
             <th className="px-4 py-2.5 text-left font-medium">Producto</th>
             <th className="px-4 py-2.5 text-left font-medium">Variante</th>
             <th className="px-3 py-2.5 text-center font-medium">Cant.</th>
-            <th className="px-3 py-2.5 text-center font-medium" title="Bodega Guayaquil">
-              GYE
-            </th>
-            <th className="px-3 py-2.5 text-center font-medium" title="Bodega Quito">
-              UIO
-            </th>
             <th className="px-4 py-2.5 text-right font-medium">Precio</th>
             <th className="px-4 py-2.5 text-right font-medium">Subtotal</th>
           </tr>
@@ -121,45 +95,53 @@ function ProductsTable({ items }: { items: OrderDetailItem[] }) {
               <td className="px-4 py-3">
                 <div className="text-[11px] text-gray-700 dark:text-slate-300">
                   {item.variantSku}
-                  <span className="mx-1 text-gray-300 dark:text-slate-600">·</span>
-                  {item.variantName}
+                  {item.variantName && (
+                    <>
+                      <span className="mx-1 text-gray-300 dark:text-slate-600">·</span>
+                      {item.variantName}
+                    </>
+                  )}
                 </div>
               </td>
               <td className="px-3 py-3 text-center text-xs font-medium text-gray-700 dark:text-slate-300">
                 {item.quantity}
               </td>
-              <td className="px-3 py-3 text-center">
-                <StockPill value={item.gye} tone={item.gyeTone} />
-              </td>
-              <td className="px-3 py-3 text-center">
-                <StockPill value={item.uio} tone={item.uioTone} />
-              </td>
               <td className="px-4 py-3 text-right text-xs text-gray-700 dark:text-slate-300">
-                {formatOrderMoney(item.price)}
+                {formatOrderMoney(item.unitPrice)}
               </td>
               <td className="px-4 py-3 text-right text-xs font-semibold text-gray-900 dark:text-slate-100">
                 {formatOrderMoney(item.subtotal)}
               </td>
             </tr>
           ))}
+          {items.length === 0 && (
+            <tr>
+              <td colSpan={5} className="px-4 py-8 text-center text-xs text-gray-500 dark:text-slate-400">
+                El pedido no tiene productos.
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
   );
 }
 
-function DeliveryConditions({ delivery }: { delivery: DeliveryInfo }) {
+function DeliveryConditions({ delivery }: { delivery: OrderDeliveryDto }) {
   const address = [delivery.address, delivery.city].filter(Boolean).join(', ');
   const contact = [delivery.contactName, delivery.contactPhone].filter(Boolean).join(' · ');
+  const hasTime = Boolean(delivery.preferredTimeFrom || delivery.preferredTimeTo);
 
   return (
     <div className="border-t border-gray-100 pt-4 dark:border-slate-800">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-600 dark:text-slate-300">
           <Truck className="h-3.5 w-3.5" />
-          Condiciones de entrega acordadas
+          Condiciones de entrega
         </span>
-        <span className="text-[10px] text-gray-400 dark:text-slate-500">Registrado en el orden</span>
+        <span className="text-[10px] text-gray-400 dark:text-slate-500">
+          {MODALITY_LABELS[delivery.modality]}
+        </span>
       </div>
 
       <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -208,8 +190,8 @@ function DeliveryConditions({ delivery }: { delivery: DeliveryInfo }) {
               </p>
               <span className="mt-1 inline-flex items-center gap-1 rounded-md border border-blue-100 bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
                 <Sun className="h-3 w-3" />
-                {getJornadaLabel(delivery.preferredTimeFrom)} (
-                {delivery.preferredTimeFrom || '--:--'} - {delivery.preferredTimeTo || '--:--'})
+                {getJornadaLabel(delivery.preferredTimeFrom)}
+                {hasTime ? ` (${delivery.preferredTimeFrom || '--:--'} - ${delivery.preferredTimeTo || '--:--'})` : ''}
               </span>
             </div>
           </div>
@@ -226,15 +208,16 @@ function DeliveryConditions({ delivery }: { delivery: DeliveryInfo }) {
   );
 }
 
-function TotalsBlock({ totals }: { totals: OrderTotals }) {
-  const ivaRate = totals.base > 0 ? Math.round((totals.iva / totals.base) * 100) : 15;
+function TotalsBlock({ totals }: { totals: OrderTotalsDto }) {
+  const ivaRate =
+    totals.base > 0 ? Math.round((totals.tax / totals.base) * 100) : 15;
 
   return (
     <div className="w-full max-w-xs space-y-2 md:ml-auto">
       <TotalRow label="Subtotal" value={formatOrderMoney(totals.subtotal)} />
       <TotalRow label="Descuento aplicado" value={formatOrderMoney(-totals.discount)} />
       <TotalRow label="Base imponible" value={formatOrderMoney(totals.base)} />
-      <TotalRow label={`IVA (${ivaRate}%)`} value={formatOrderMoney(totals.iva)} />
+      <TotalRow label={`IVA (${ivaRate}%)`} value={formatOrderMoney(totals.tax)} />
       <div className="flex items-center justify-between border-t border-gray-200 pt-2 dark:border-slate-700">
         <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-900 dark:text-slate-100">
           Total pedido
@@ -257,9 +240,14 @@ function TotalRow({ label, value }: { label: string; value: string }) {
 }
 
 export function OrderCommercialDetail({ order }: Props) {
+  const primaryContact =
+    order.contacts.find((contact) => contact.isMain) ?? order.contacts[0] ?? null;
+  const contactName = primaryContact?.name ?? order.customer.contactName;
+  const contactPhone = primaryContact?.phone ?? order.customer.contactPhone;
+
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(order.id);
+      await navigator.clipboard.writeText(order.number);
       toast.success('Número de pedido copiado');
     } catch {
       toast.error('No se pudo copiar el número de pedido');
@@ -275,7 +263,7 @@ export function OrderCommercialDetail({ order }: Props) {
           </span>
           <div>
             <h2 className="text-[11px] font-semibold uppercase tracking-wider text-gray-700 dark:text-slate-200">
-              Detalle del pedido · Orden comercial {order.id}
+              Detalle del pedido · Orden comercial {order.number}
             </h2>
             <p className="mt-0.5 text-[11px] text-gray-500 dark:text-slate-400">
               Registro comercial unificado de productos, entrega y condiciones económicas.
@@ -334,7 +322,7 @@ export function OrderCommercialDetail({ order }: Props) {
               {order.customer.name}
             </p>
             <p className="text-[11px] text-gray-500 dark:text-slate-400">
-              RUC: {order.customer.ruc}
+              RUC: {order.customer.taxId || '—'}
             </p>
           </div>
 
@@ -342,12 +330,31 @@ export function OrderCommercialDetail({ order }: Props) {
             <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-slate-500">
               Contacto comercial
             </p>
-            <p className="mt-1 text-sm font-medium text-gray-900 dark:text-slate-100">
-              {order.customer.contactName ?? 'Por definir'}
-            </p>
-            <p className="text-[11px] text-gray-500 dark:text-slate-400">
-              {order.customer.phone ?? 'Sin teléfono'}
-            </p>
+            {order.contacts.length > 0 ? (
+              <ul className="mt-1 space-y-0.5">
+                {order.contacts.map((contact) => (
+                  <li
+                    key={contact.id}
+                    className="text-[11px] text-gray-600 dark:text-slate-400"
+                  >
+                    <span className="font-medium text-gray-900 dark:text-slate-100">
+                      {contact.name}
+                    </span>
+                    {contact.phone ? ` · ${contact.phone}` : ''}
+                    {contact.isMain ? ' · Principal' : ''}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <>
+                <p className="mt-1 text-sm font-medium text-gray-900 dark:text-slate-100">
+                  {contactName || 'Por definir'}
+                </p>
+                <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                  {contactPhone || 'Sin teléfono'}
+                </p>
+              </>
+            )}
           </div>
 
           <div>
@@ -355,11 +362,16 @@ export function OrderCommercialDetail({ order }: Props) {
               Origen comercial
             </p>
             <p className="mt-1 text-sm font-medium text-gray-900 dark:text-slate-100">
-              Lead <span className="text-blue-600 dark:text-blue-400">{order.lead.code}</span>
+              Lead{' '}
+              <span className="text-blue-600 dark:text-blue-400">
+                {order.lead.code ?? `#${order.lead.id}`}
+              </span>
             </p>
-            <p className="text-[11px] text-gray-500 dark:text-slate-400">{order.lead.name}</p>
             <p className="text-[11px] text-gray-500 dark:text-slate-400">
-              Asesor: {order.lead.responsibleName}
+              {order.lead.name || 'Sin nombre'}
+            </p>
+            <p className="text-[11px] text-gray-500 dark:text-slate-400">
+              Asesor: {order.responsibleName ?? '—'}
             </p>
           </div>
         </div>

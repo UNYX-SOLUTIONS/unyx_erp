@@ -9,9 +9,14 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useNewOrderPanelStore } from '../../stores/new-order-panel.store';
+import type { OrderDetailDto } from '../../types/order-api.types';
 import { NewOrderWizard } from './NewOrderWizard';
 
-export function NewOrderPanel() {
+interface Props {
+  onCreated?: (order: OrderDetailDto) => void;
+}
+
+export function NewOrderPanel({ onCreated }: Props) {
   const isOpen = useNewOrderPanelStore((state) => state.isOpen);
   const close = useNewOrderPanelStore((state) => state.close);
 
@@ -27,10 +32,10 @@ export function NewOrderPanel() {
       <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-3xl">
         <SheetTitle className="sr-only">Nuevo pedido</SheetTitle>
         <SheetDescription className="sr-only">
-          Completa los pasos para crear y reservar un pedido.
+          Busca un Lead de Kommo, selecciona contactos y agrega productos.
         </SheetDescription>
         <div className="flex-1 overflow-y-auto">
-          <NewOrderWizard />
+          <NewOrderWizard onClose={close} onCreated={onCreated} />
         </div>
       </SheetContent>
     </Sheet>

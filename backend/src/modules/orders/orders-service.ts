@@ -27,6 +27,7 @@ import { canTransitionOrderStatus, ORDER_STATUS_TRANSITIONS } from './orders-sta
 import type {
   CreateOrderInput,
   ListOrdersQuery,
+  OrderContactDto,
   OrderDetailDto,
   OrderItemDto,
   OrderListResult,
@@ -81,6 +82,31 @@ type OrderDetailRecord = Order & { items: OrderItem[]; statusHistory: OrderStatu
 
 function formatOrderNumber(sequence: number): string {
   return `PED-${String(sequence).padStart(4, '0')}`;
+}
+
+function parseOrderContacts(value: Prisma.JsonValue | null): OrderContactDto[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return [];
+    }
+    const record = entry as Record<string, unknown>;
+    if (typeof record.id !== 'string' || typeof record.name !== 'string') {
+      return [];
+    }
+    return [
+      {
+        id: record.id,
+        name: record.name,
+        phone: typeof record.phone === 'string' ? record.phone : null,
+        email: typeof record.email === 'string' ? record.email : null,
+        isMain: record.isMain === true,
+      },
+    ];
+  });
 }
 
 function parseDateOnly(value: string): Date {
@@ -278,6 +304,7 @@ function toOrderDetailDto(order: OrderDetailRecord): OrderDetailDto {
       contactName: order.contactName,
       contactPhone: order.contactPhone,
     },
+    contacts: parseOrderContacts(order.contacts),
     lead: {
       id: order.leadId,
       code: order.leadCode,
@@ -360,6 +387,10 @@ export async function createOrder(
         customerPhone: customer.phone,
         contactName: customer.contactName,
         contactPhone: customer.contactPhone,
+        contacts:
+          input.contacts && input.contacts.length > 0
+            ? (input.contacts as unknown as Prisma.InputJsonValue)
+            : undefined,
         responsibleId: responsible.id,
         responsibleName: responsible.name,
         subtotal: totals.subtotal,
@@ -609,6 +640,14 @@ export async function listOrders(
     ...(filters.status?.length ? { status: { in: filters.status } } : {}),
     ...(filters.leadId ? { leadId: filters.leadId } : {}),
     ...(filters.customerId ? { customerId: filters.customerId } : {}),
+    ...(filters.from || filters.to
+      ? {
+          createdAt: {
+            ...(filters.from ? { gte: filters.from } : {}),
+            ...(filters.to ? { lte: filters.to } : {}),
+          },
+        }
+      : {}),
     ...(filters.search
       ? {
           OR: [

@@ -6,8 +6,10 @@ import {
   type AltosaUploadFile,
 } from './altosa-client';
 import type {
+  AltosaKommoContactResult,
   AltosaKommoLead,
   AltosaKommoLeadNotification,
+  AltosaKommoLeadSearchResult,
   AltosaKommoLeadStatusInput,
   AltosaOrderValidationItemInput,
   AltosaOrderValidationResult,
@@ -65,6 +67,19 @@ export async function validateOrderItems(items: AltosaOrderValidationItemInput[]
 
 export async function getKommoLead(id: string) {
   return altosaGet<AltosaKommoLead>(`/api/v1/kommo/leads/${encodeURIComponent(id)}`);
+}
+
+export async function searchKommoLeads(query: string, limit?: number) {
+  return altosaGet<AltosaKommoLeadSearchResult>('/api/v1/kommo/leads/search', {
+    query,
+    ...(limit !== undefined ? { limit } : {}),
+  });
+}
+
+export async function getKommoLeadContacts(id: string) {
+  return altosaGet<AltosaKommoContactResult>(
+    `/api/v1/kommo/leads/${encodeURIComponent(id)}/contacts`
+  );
 }
 
 export async function notifyKommoLeadStatus(

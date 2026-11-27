@@ -76,6 +76,14 @@ const deliverySchema = z
     }
   });
 
+const orderContactSchema = z.object({
+  id: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(200),
+  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  email: z.string().trim().toLowerCase().email('Email inválido').optional().or(z.literal('')),
+  isMain: z.boolean().optional().default(false),
+});
+
 const orderItemSchema = z.object({
   altosaProductId: z.string().trim().max(100).optional().or(z.literal('')),
   altosaVariantId: z.string().trim().max(100).optional().or(z.literal('')),
@@ -102,6 +110,7 @@ export const createOrderSchema = z
   .object({
     lead: leadSchema,
     customer: customerSchema,
+    contacts: z.array(orderContactSchema).max(20).optional(),
     channel: z.string().trim().max(80).optional().or(z.literal('')),
     responsibleId: z.string().trim().min(1).max(100).optional().or(z.literal('')),
     notes: z.string().trim().max(2000).optional().or(z.literal('')),
@@ -138,6 +147,8 @@ export const listOrdersQuerySchema = z.object({
   search: z.string().trim().min(1).max(120).optional(),
   leadId: z.string().trim().min(1).max(100).optional(),
   customerId: z.string().trim().min(1).max(100).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
   status: z
     .string()
     .trim()

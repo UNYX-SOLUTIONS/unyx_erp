@@ -21,6 +21,14 @@ export interface OrderCustomerDto {
   contactPhone: string | null;
 }
 
+export interface OrderContactDto {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  isMain: boolean;
+}
+
 export interface OrderLeadDto {
   id: string;
   code: string | null;
@@ -104,6 +112,7 @@ export interface OrderSummaryDto {
 
 export interface OrderDetailDto extends OrderSummaryDto {
   customer: OrderCustomerDto;
+  contacts: OrderContactDto[];
   lead: OrderLeadDto;
   delivery: OrderDeliveryDto;
   items: OrderItemDto[];

@@ -2,9 +2,16 @@
 
 'use client';
 
+import { useState } from 'react';
 import { ArrowRight, Check, Clock3 } from 'lucide-react';
-import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import type {
   OrderActivityEvent,
   OrderActivityTone,
@@ -25,6 +32,8 @@ const ACTIVITY_DOT_CLASSES: Record<OrderActivityTone, string> = {
 };
 
 export function OrderProgressPanel({ steps, activity }: Props) {
+  const [showHistory, setShowHistory] = useState(false);
+
   return (
     <div className="space-y-3">
       <div className="rounded-lg border border-gray-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
@@ -104,7 +113,10 @@ export function OrderProgressPanel({ steps, activity }: Props) {
         </span>
 
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-600 dark:text-slate-400">
-          {activity.map((event) => (
+          {activity.length === 0 && (
+            <span className="text-gray-400 dark:text-slate-500">Sin actividad registrada.</span>
+          )}
+          {activity.slice(0, 4).map((event) => (
             <span key={event.id} className="inline-flex min-w-0 items-center gap-1.5">
               <span
                 className={cn(
@@ -125,19 +137,50 @@ export function OrderProgressPanel({ steps, activity }: Props) {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            toast('Historial de actividad', {
-              description: 'El historial completo del pedido se conectará al backend próximamente.',
-            })
-          }
-          className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 transition-colors hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-        >
-          Ver actividad completa
-          <ArrowRight className="h-3 w-3" />
-        </button>
+        {activity.length > 4 && (
+          <button
+            type="button"
+            onClick={() => setShowHistory(true)}
+            className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 transition-colors hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+          >
+            Ver actividad completa
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        )}
       </div>
+
+      <Dialog open={showHistory} onOpenChange={setShowHistory}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Actividad del pedido</DialogTitle>
+            <DialogDescription>
+              Cambios de estado y comentarios registrados.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-80 space-y-3 overflow-auto">
+            {activity.map((event) => (
+              <li key={event.id} className="flex gap-2.5">
+                <span
+                  className={cn(
+                    'mt-1 h-1.5 w-1.5 shrink-0 rounded-full',
+                    ACTIVITY_DOT_CLASSES[event.tone]
+                  )}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs text-gray-700 dark:text-slate-300">
+                    <span className="font-medium">{event.time}</span> · {event.description}
+                  </p>
+                  {event.actor && (
+                    <p className="text-[11px] text-gray-400 dark:text-slate-500">
+                      {event.actor}
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

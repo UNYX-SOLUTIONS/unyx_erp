@@ -1,0 +1,185 @@
+// frontend/src/features/orders/api/orders-api.ts
+
+import { apiClient } from '@/lib/api-client';
+import type { ApiResponse, PaginationMeta } from '@/types/api-types';
+import type {
+  CreateOrderPayload,
+  KommoLeadContact,
+  KommoLeadSearchItem,
+  OrderCatalogProduct,
+  OrderCatalogVariant,
+  OrderContactsResponse,
+  OrderDetailDto,
+  OrderListParams,
+  OrderStatusSearchResponse,
+  OrderSummaryDto,
+} from '../types/order-api.types';
+
+const ORDERS_BASE = '/api/v1/orders';
+const KOMMO_BASE = '/api/v1/integrations/kommo';
+const CATALOG_BASE = '/api/v1/integrations/altosa';
+
+interface AltosaVariantRaw {
+  id: number;
+  sku: string | null;
+  nombre?: string | null;
+  color?: string | null;
+  precioUsd: number | null;
+  porcentajeIva?: number | null;
+  especificacionesAdicionales?: string | null;
+  especificaciones?: { stock?: number | string } | null;
+  estado?: { id: number } | null;
+  isActive: boolean;
+  imagenUrl?: string | null;
+}
+
+interface AltosaProductRaw {
+  id: number;
+  nombre: string;
+  categoria?: { nombre: string } | null;
+  subcategoria?: { nombre: string } | null;
+  estado?: { id: number } | null;
+  isActive: boolean;
+  variantes?: AltosaVariantRaw[];
+}
+
+function readStockValue(value: unknown): number | null {
+  const numeric =
+    typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+  return Math.max(0, Math.trunc(numeric));
+}
+
+function parseVariantStock(variant: AltosaVariantRaw): number | null {
+  if (variant.especificaciones && typeof variant.especificaciones === 'object') {
+    const stock = readStockValue(variant.especificaciones.stock);
+    if (stock !== null) {
+      return stock;
+    }
+  }
+
+  if (variant.especificacionesAdicionales) {
+    try {
+      const parsed = JSON.parse(variant.especificacionesAdicionales) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const stock = readStockValue((parsed as Record<string, unknown>).stock);
+        if (stock !== null) {
+          return stock;
+        }
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+function mapCatalogVariant(variant: AltosaVariantRaw): OrderCatalogVariant | null {
+  const sku = variant.sku?.trim();
+  const isActive = variant.isActive && (variant.estado?.id ?? 1) === 1;
+  const price = variant.precioUsd;
+  const stock = parseVariantStock(variant);
+
+  if (!sku || !isActive || price === null || stock === null || stock <= 0) {
+    return null;
+  }
+
+  return {
+    id: variant.id,
+    sku,
+    name: variant.nombre?.trim() || variant.color?.trim() || sku,
+    price,
+    taxRate: variant.porcentajeIva ?? 15,
+    stock,
+    imageUrl: variant.imagenUrl ?? null,
+  };
+}
+
+function mapCatalogProduct(product: AltosaProductRaw): OrderCatalogProduct | null {
+  const isActive = product.isActive && (product.estado?.id ?? 1) === 1;
+  if (!isActive) {
+    return null;
+  }
+
+  const variants = (product.variantes ?? [])
+    .map(mapCatalogVariant)
+    .filter((variant): variant is OrderCatalogVariant => variant !== null);
+
+  if (variants.length === 0) {
+    return null;
+  }
+
+  return {
+    id: product.id,
+    name: product.nombre,
+    productLine: product.subcategoria?.nombre ?? product.categoria?.nombre ?? null,
+    variants,
+  };
+}
+
+export async function listOrders(
+  params: OrderListParams
+): Promise<{ items: OrderSummaryDto[]; meta?: PaginationMeta }> {
+  const { data } = await apiClient.get<ApiResponse<OrderSummaryDto[]>>(ORDERS_BASE, { params });
+  return { items: data.data, meta: data.meta };
+}
+
+export async function getOrder(idOrNumber: string): Promise<OrderDetailDto> {
+  const { data } = await apiClient.get<ApiResponse<OrderDetailDto>>(
+    `${ORDERS_BASE}/${encodeURIComponent(idOrNumber)}`
+  );
+  return data.data;
+}
+
+export async function createOrder(payload: CreateOrderPayload): Promise<OrderDetailDto> {
+  const { data } = await apiClient.post<ApiResponse<OrderDetailDto>>(ORDERS_BASE, payload);
+  return data.data;
+}
+
+export async function searchLeads(
+  query: string,
+  limit = 20
+): Promise<KommoLeadSearchItem[]> {
+  const { data } = await apiClient.get<ApiResponse<OrderStatusSearchResponse>>(
+    `${KOMMO_BASE}/leads/search`,
+    { params: { query, limit } }
+  );
+  return data.data.items;
+}
+
+export async function getLeadContacts(leadId: number): Promise<KommoLeadContact[]> {
+  const { data } = await apiClient.get<ApiResponse<OrderContactsResponse>>(
+    `${KOMMO_BASE}/leads/${leadId}/contacts`
+  );
+  return data.data.items;
+}
+
+export async function searchCatalogProducts(params: {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<{ items: OrderCatalogProduct[]; meta?: PaginationMeta }> {
+  const { data } = await apiClient.get<ApiResponse<AltosaProductRaw[]>>(
+    `${CATALOG_BASE}/products`,
+    {
+      params: {
+        page: params.page ?? 1,
+        pageSize: params.pageSize ?? 24,
+        ...(params.search ? { search: params.search } : {}),
+        withVariants: 'true',
+        active: 'true',
+        includeInactiveVariants: 'false',
+      },
+    }
+  );
+
+  return {
+    items: data.data
+      .map(mapCatalogProduct)
+      .filter((product): product is OrderCatalogProduct => product !== null),
+    meta: data.meta,
+  };
+}

@@ -12,26 +12,26 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { OrderStatusBadge } from '../OrderStatusBadge';
-import { formatOrderMoney } from '../../utils/format';
-import type { OrderDetail } from '../../types/order.types';
+import type { OrderDetailDto } from '../../types/order-api.types';
+import { formatOrderDateTime, formatOrderMoney } from '../../utils/format';
 
 interface Props {
-  order: OrderDetail;
+  order: OrderDetailDto;
 }
 
 export function OrderDetailHeader({ order }: Props) {
   const summary = [
     { label: 'Cliente', value: order.customer.name },
-    { label: 'Lead', value: order.lead.code },
-    { label: 'Creado', value: order.createdLabel },
-    { label: 'Responsable', value: order.responsibleName },
+    { label: 'Lead', value: order.lead.code ?? `#${order.lead.id}` },
+    { label: 'Creado', value: formatOrderDateTime(order.createdAt) },
+    { label: 'Responsable', value: order.responsibleName ?? '—' },
     { label: 'Canal', value: order.channel },
     { label: 'Total', value: formatOrderMoney(order.total) },
   ];
 
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(order.id);
+      await navigator.clipboard.writeText(order.number);
       toast.success('Número de pedido copiado');
     } catch {
       toast.error('No se pudo copiar el número de pedido');
@@ -43,7 +43,7 @@ export function OrderDetailHeader({ order }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
-            Pedido {order.id}
+            Pedido #{order.number}
           </h1>
           <OrderStatusBadge status={order.status} dot />
         </div>

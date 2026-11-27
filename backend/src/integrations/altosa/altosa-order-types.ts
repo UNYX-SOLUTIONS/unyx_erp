@@ -41,6 +41,35 @@ export interface AltosaKommoLead {
   updatedAt: string | null;
 }
 
+export interface AltosaKommoLeadSearchItem {
+  id: number;
+  code: string;
+  name: string | null;
+  price: number | null;
+  statusId: number | null;
+  pipelineId: number | null;
+  responsibleUserId: number | null;
+  updatedAt: string | null;
+}
+
+export interface AltosaKommoLeadSearchResult {
+  items: AltosaKommoLeadSearchItem[];
+}
+
+export interface AltosaKommoContact {
+  id: number;
+  name: string;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  email: string | null;
+  isMain: boolean;
+}
+
+export interface AltosaKommoContactResult {
+  items: AltosaKommoContact[];
+}
+
 export interface AltosaKommoLeadStatusInput {
   status: string;
   orderNumber: string;
