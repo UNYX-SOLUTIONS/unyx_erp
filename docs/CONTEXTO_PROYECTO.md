@@ -2,13 +2,31 @@
 
 Documento de contexto para continuar el desarrollo, especialmente el frontend del ERP.
 
-> **Estado vigente: 2026-11-09.** Para retomar el proyecto, leer primero
+> **Estado vigente: 2026-11-18.** Para retomar el proyecto, leer primero
 > [`docs/HANDOFF_AI.md`](./HANDOFF_AI.md). Este documento conserva contexto
 > histórico; algunas cifras y afirmaciones de las secciones 4, 11 y 17 son de
 > antes de la importación WooCommerce, del cambio a Contifico v2 y del rediseño
 > de estados (activo/inactivo/anulado). No usar esas cifras sin recalcularlas.
 
-Última actualización de este documento: 2026-11-13.
+Última actualización de este documento: 2026-11-18.
+
+### Actualización 2026-11-18
+
+- **Meta híbrido**: el feed CSV usa `scope=active` (variantes y productos
+  activos) y es la vía de creación de ítems nuevos. La creación automática por
+  Graph API queda desactivada con `META_API_CREATE_ENABLED=false`; la API solo
+  actualiza ítems existentes (por `meta_retailer_id` o SKU). El push de
+  productos ya no compite con el feed.
+- **Contifico — descripción separada**: `product_variants.descripcion` es para
+  IA/catálogo y no se envía; `descripcion_contifico` es la que se envía como
+  descripción. Contifico ignora `""`/`null`, por eso el campo vacío se traduce
+  a un espacio (`" "`) para limpiar visualmente la descripción.
+- **Contifico — botones masivos**: en Productos, **Actualizar Contífico** hace
+  pull (precio/stock/specs) y **Guardar en Contífico** hace push por lotes
+  (nombre, `descripcion_contifico`, precio, IVA, categoría), sin stock y
+  conservando el estado activo/inactivo de Contifico. Solo procesa mapeados.
+- **Catálogos**: página para crear/editar nombre, link de Drive, páginas y
+  estado; la subida de PDF sigue pendiente de la integración con Drive/n8n.
 
 ### Actualización 2026-11-13
 
@@ -338,7 +356,7 @@ La columna de estado es `estado_id`:
 - `2 = inactivo` → `is_active = false`.
 - `3 = anulado` → `is_active = false`; lista negra de anulados.
 
-`is_active` se deriva del estado. Inactivar un producto (2) inactiva todas sus variantes; inactivar una variante solo afecta a esa variante. Anular (3) manda a **Anulados** y desactiva en Meta/Contifico sin borrar. No existe borrado definitivo desde el ERP. Ver `HANDOFF_AI.md` §4.
+`is_active` se deriva del estado. Inactivar un producto (2) inactiva todas sus variantes; inactivar una variante solo afecta a esa variante. Anular (3) manda a **Anulados** y desactiva en Meta/Contifico sin borrar. El borrado definitivo solo se permite para ítems anulados sin mapeos a Contifico/Meta. Ver `HANDOFF_AI.md` §4.
 
 ### Legado
 
@@ -650,7 +668,7 @@ Altosa es la fuente de verdad. El CRUD del ERP se apoya en la API de Altosa y en
 - **Palabras clave / sinónimos**: se guardan editables en `products.palabras_clave` (arreglo JSON). Si el producto nunca tuvo palabras propias (`NULL`), el ERP muestra sugerencias derivadas de nombre/categoría/variantes; al guardar quedan persistidas y se pueden borrar (`[]`).
 - **Crear/actualizar producto o variante**: Altosa guarda primero; los cambios de nombre, descripción, precio, imagen, stock/disponibilidad y estado se propagan a Meta/Contifico de forma best-effort. Si el catálogo externo falla, el cambio local no se pierde y la salud de mapeos reporta la diferencia.
 - **Eliminar en el ERP**: no borra físicamente ni en Altosa ni en Meta/Contifico. El producto y sus variantes pasan a estado 3 (anulados) y se desactivan en Meta/Contifico (availability `out of stock` / estado `I`). Aparecen en el filtro **Actividad → Anulados**.
-- **No existe borrado definitivo desde el ERP**: los ítems se conservan en Altosa y en los catálogos externos desactivados. Esto evita eliminar productos que puedan tener historial o relaciones en Contifico/Meta.
+- **Borrado definitivo**: solo para ítems anulados sin mapeos a Contifico/Meta. El resto se conserva desactivado en Altosa y en los catálogos externos para no perder historial ni relaciones.
 - **Inactivar un producto** (estado 2) inactiva automáticamente todas sus variantes. Inactivar una variante solo afecta a esa variante. El toggle tiene confirmación antes de inactivar.
 - Editar un producto/variante anulado sin cambiar explícitamente de estado **no lo restaura**; para volver a activarlo se usa el toggle correspondiente.
 - **Edición con mapeo externo**:
@@ -802,7 +820,7 @@ Pendientes frontend:
 - **Feed Meta**: omite variantes sin precio/imagen/link; revisar `X-Feed-Skipped`. Basic Auth con `META_FEED_USER/PASSWORD`.
 - **Búsqueda Contifico por SKU**: ~20 s la primera vez (catálogo completo); por nombre es rápida; cache 30 s.
 - **Frescura del sync**: `updated_at` no se actualiza en el sync; no usarlo como indicador. Considerar `last_synced_at`.
-- **Borrado definitivo**: deshabilitado por diseño. Todo se conserva desactivado en Altosa/Meta/Contifico.
+- **Borrado definitivo**: solo para ítems anulados sin mapeos a Contifico/Meta. El resto se conserva desactivado en Altosa/Meta/Contifico.
 
 ### Histórico (pre-Woo/pre-v2)
 
@@ -870,7 +888,7 @@ Pendientes frontend:
 - Mantener textos en español y el estilo de componentes existente.
 - Respetar permisos `products.read` y `products.update`.
 - Crear/editar sí intenta propagar a Meta/Contifico (best-effort); no asumir que un fallo externo bloqueó el cambio local: revisar logs/health.
-- No eliminar productos; anular. El borrado definitivo está deshabilitado.
+- No eliminar productos; anular. El borrado definitivo solo se permite para ítems anulados sin mapeos a Contifico/Meta.
 - No usar `--prune` ni scripts destructivos sin confirmación.
 - Para Contifico usar v2 en listado/búsqueda/sync; no volver a v1 para listar.
 - No tocar cambios pendientes de Kommo.
@@ -894,7 +912,7 @@ Contexto:
 - Altosa es la base del catálogo. El ERP backend es un BFF.
 - `estado_id`: 1 activo, 2 inactivo, 3 anulado; `is_active` se deriva (solo estado 1).
 - Meta se mapea en `product_variants.meta_retailer_id`; el token vive solo en Altosa.
-- Crear/editar sí intenta write-through a Meta/Contifico (best-effort). El borrado definitivo está deshabilitado: solo se anula.
+- Crear/editar sí intenta write-through a Meta/Contifico (best-effort). El borrado definitivo solo se permite para ítems anulados sin mapeos a Contifico/Meta.
 - Contifico v2 es la fuente de listado/búsqueda/sync (~1.367 productos); v1 está incompleto (784).
 - Estado Altosa: 966 productos / 1.239 variantes; 447 con Meta; 225 variantes activas sin Contifico; 91 activas sin Meta.
 - Hay 815 productos inactivos; el toggle `Actividad` permite `Activos`/`Inactivos`/`Anulados`, con fondo suave y badge.
@@ -1063,7 +1081,7 @@ frontend/src/features/ai-knowledge-base/products/hooks/
 - Estado verificado 2026-11-06: **966 productos / 1.239 variantes**; 151 productos activos; 284 variantes activas; 447 con Meta; 780 con Contifico; 225 activas sin Contifico; 91 activas sin Meta.
 - Contifico v2 es la fuente de listado/búsqueda/sync (~1.367 productos); v1 está incompleto (784).
 - WooCommerce: 458 productos representados; 39 creados; 2 duplicados; 8 sin meta ID.
-- El CRUD de productos/variantes está implementado: crear, editar, activar/inactivar, anular (estado 3), sin borrado definitivo.
+- El CRUD de productos/variantes está implementado: crear, editar, activar/inactivar, anular (estado 3), con borrado definitivo solo bajo las condiciones indicadas.
 - Editar producto/variante propaga a Meta/Contifico (nombre, descripción, precio, imagen, estado) de forma best-effort. La subcategoría de Altosa se envía como categoría de Contifico, con búsqueda por nombre exacto y creación si no existe.
 - Categoría/subcategoría se seleccionan desde Altosa; las palabras clave son editables y persistentes.
 - El feed CSV de Meta está disponible y el ERP tiene botón de descarga.

@@ -1,0 +1,220 @@
+// frontend/src/features/orders/types/order-api.types.ts
+
+import type { OrderStatus } from './order.types';
+
+export interface OrderCustomerDto {
+  id: string | null;
+  name: string;
+  taxId: string | null;
+  email: string | null;
+  phone: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+}
+
+export interface OrderContactDto {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  isMain: boolean;
+}
+
+export interface OrderLeadDto {
+  id: string;
+  code: string | null;
+  name: string | null;
+  stage: string | null;
+}
+
+export interface OrderDeliveryDto {
+  modality: 'HOME_DELIVERY' | 'STORE_PICKUP' | 'TO_BE_ARRANGED';
+  address: string | null;
+  city: string | null;
+  sector: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  preferredDate: string | null;
+  preferredTimeFrom: string | null;
+  preferredTimeTo: string | null;
+  notes: string | null;
+}
+
+export interface OrderTotalsDto {
+  subtotal: number;
+  discount: number;
+  base: number;
+  tax: number;
+  total: number;
+}
+
+export interface OrderItemDto {
+  id: string;
+  altosaProductId: string | null;
+  altosaVariantId: string | null;
+  productSku: string;
+  variantSku: string;
+  productName: string;
+  variantName: string | null;
+  productLine: string | null;
+  imageUrl: string | null;
+  quantity: number;
+  unitPrice: number;
+  discountPercent: number;
+  discountAmount: number;
+  taxRate: number;
+  taxAmount: number;
+  subtotal: number;
+  total: number;
+  notes: string | null;
+  sortOrder: number;
+}
+
+export interface OrderStatusHistoryDto {
+  id: string;
+  fromStatus: OrderStatus | null;
+  toStatus: OrderStatus;
+  changedById: string | null;
+  changedByName: string | null;
+  note: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface OrderSummaryDto {
+  id: string;
+  number: string;
+  status: OrderStatus;
+  channel: string;
+  currency: string;
+  customerId: string | null;
+  customerName: string;
+  customerTaxId: string | null;
+  leadId: string;
+  leadCode: string | null;
+  leadName: string | null;
+  responsibleId: string | null;
+  responsibleName: string | null;
+  itemCount: number;
+  total: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrderDetailDto extends OrderSummaryDto {
+  customer: OrderCustomerDto;
+  contacts: OrderContactDto[];
+  lead: OrderLeadDto;
+  delivery: OrderDeliveryDto;
+  items: OrderItemDto[];
+  totals: OrderTotalsDto;
+  statusHistory: OrderStatusHistoryDto[];
+  notes: string | null;
+  kommoSyncedAt: string | null;
+  createdById: string | null;
+}
+
+export interface KommoLeadSearchItem {
+  id: number;
+  code: string;
+  name: string | null;
+  price: number | null;
+  statusId: number | null;
+  pipelineId: number | null;
+  responsibleUserId: number | null;
+  updatedAt: string | null;
+}
+
+export interface KommoLeadContact {
+  id: number;
+  name: string;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  email: string | null;
+  isMain: boolean;
+}
+
+export interface OrderCatalogVariant {
+  id: number;
+  sku: string;
+  name: string;
+  price: number;
+  taxRate: number;
+  stock: number;
+  imageUrl: string | null;
+}
+
+export interface OrderCatalogProduct {
+  id: number;
+  name: string;
+  productLine: string | null;
+  variants: OrderCatalogVariant[];
+}
+
+export interface SelectedOrderItem {
+  id: string;
+  product: OrderCatalogProduct;
+  variant: OrderCatalogVariant;
+  quantity: number;
+}
+
+export interface OrderListParams {
+  page?: number;
+  limit?: number;
+  status?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+}
+
+export interface CreateOrderItemPayload {
+  altosaProductId?: string;
+  altosaVariantId?: string;
+  productSku: string;
+  variantSku: string;
+  productName: string;
+  variantName?: string;
+  productLine?: string;
+  imageUrl?: string;
+  quantity: number;
+  unitPrice: number;
+  discountPercent?: number;
+  taxRate?: number;
+  notes?: string;
+}
+
+export interface CreateOrderPayload {
+  lead: {
+    id: string;
+    code: string;
+    name: string;
+    stage?: string;
+  };
+  customer: {
+    name: string;
+    taxId?: string;
+    email?: string;
+    phone?: string;
+    contactName?: string;
+    contactPhone?: string;
+  };
+  contacts?: Array<{
+    id: string;
+    name: string;
+    phone?: string;
+    email?: string;
+    isMain?: boolean;
+  }>;
+  channel?: string;
+  notes?: string;
+  items: CreateOrderItemPayload[];
+}
+
+export interface OrderStatusSearchResponse {
+  items: KommoLeadSearchItem[];
+}
+
+export interface OrderContactsResponse {
+  items: KommoLeadContact[];
+}

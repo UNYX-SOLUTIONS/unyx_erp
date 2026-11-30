@@ -1,6 +1,6 @@
 # Handoff para una IA — Unyx ERP + Altosa
 
-> Estado verificado: **2026-11-09**. Los conteos cambian con el uso del ERP; antes de tomar decisiones de datos, vuelve a consultarlos con los comandos de este documento. No uses cifras históricas de otras secciones sin confirmarlas.
+> Estado verificado: **2026-11-18**. Los conteos cambian con el uso del ERP; antes de tomar decisiones de datos, vuelve a consultarlos con los comandos de este documento. No uses cifras históricas de otras secciones sin confirmarlas.
 
 ## 1. Repositorios y rutas
 
@@ -112,7 +112,7 @@ Los 39 productos nuevos se crearon activos y, tras la normalización de taxonom�
   - Meta queda `out of stock`; Contifico queda `estado I`.
   - No se borra nada en Altosa/Meta/Contifico.
   - Aparece en el filtro **Actividad → Anulados**.
-- **No existe borrado definitivo desde el ERP**. Altosa rechaza `?permanent=true` con 409.
+- **Borrado definitivo**: solo se permite para productos/variantes **anulados** y sin mapeos a Contifico/Meta (`DELETE ?permanent=true`). El resto sigue siendo anular.
 - **Inactivar un producto** (estado 2) inactiva automáticamente todas sus variantes.
 - **Inactivar una variante** solo afecta a esa variante.
 - Guardar un producto/variante anulado con `isActive=false` **no lo restaura**; se requiere cambiar explícitamente a activo/inactivo.
@@ -222,7 +222,7 @@ Al editar un producto o variante ya mapeado, Altosa actualiza Meta y Contifico:
   - Scopes: `published` (default), `meta`, `active`, `all`.
   - Columnas exactas de `meta_plantilla_catalogo.csv`; precio con punto decimal (`59.00 USD`).
   - Omite filas sin precio/imagen/link; headers `X-Feed-Rows`/`X-Feed-Skipped` y logs.
-  - El botón **Descargar CSV Meta** llama al BFF `/api/v1/integrations/altosa/meta-feed.csv?scope=published`.
+  - El botón **Descargar CSV Meta** llama al BFF `/api/v1/integrations/altosa/meta-feed.csv?scope=published` (descarga directa de Altosa). El feed público del ERP usa `scope=active` y se sirve en `/api/integrations/meta/catalog.csv`.
 - En Commerce Manager: “Utiliza una URL”, usuario/clave, primero **Actualiza tu lista**, luego **Reemplaza** si se quiere limpiar lo que no esté en el feed.
 - No se borra Meta desde el ERP; anular deja `out of stock`, no elimina.
 - 10 productos activos de Contifico sin vínculo detectados antes eran duplicados por nombre/SKU viejo; revisar reportes antes de remapear.
@@ -304,7 +304,7 @@ Feed:
 ```bash
 set -a; . ./.env; set +a
 curl -sS -u "$META_FEED_USER:$META_FEED_PASSWORD" -D - -o /tmp/meta.csv \
-  "https://api.altosamobiliario.com/feeds/meta-catalog.csv?scope=published"
+  "https://api.altosamobiliario.com/feeds/meta-catalog.csv?scope=active"
 head -n 2 /tmp/meta.csv
 ```
 
@@ -371,12 +371,34 @@ y publica `GET /api/integrations/meta/catalog.csv` con Basic Auth para Meta.
 Administración: **Ajustes → Integraciones → Meta Commerce**.
 Detalle, variables y pruebas: `docs/meta-feed.md`.
 
-## 13. Reglas para la próxima IA
+## 13. Contifico: descripción y push masivo
+
+- `product_variants.descripcion` es la descripción comercial para IA/catálogo;
+  **no** se envía a Contifico.
+- `product_variants.descripcion_contifico` (vacía por defecto) es la única que
+  se envía como `descripcion` al producto plano de Contifico. Contifico ignora
+  `""` y `null`; para limpiar la descripción se envía un espacio (`" "`).
+- **Guardar en Contífico** (página Productos) hace push por lotes de 50 con
+  cursor: nombre, `descripcion_contifico`, precio, IVA y categoría. No envía
+  stock, no crea ítems, incluye mapeos por `contificoId` o `contificoSku` y
+  **conserva el estado activo/inactivo de Contifico** (`preserveEstado`).
+- **Actualizar Contífico** sigue siendo el pull (precio/stock/specs) desde
+  Contifico hacia Altosa/ERP.
+- Endpoints: Altosa `POST /api/v1/contifico/push`; BFF
+  `POST /api/v1/integrations/contifico/push` (permiso `products.update`).
+- Limpieza puntual por consola:
+  `pnpm run clear:contifico-descriptions -- --apply` (dry-run sin `--apply`).
+- Modelo Meta: feed CSV `scope=active`; `META_API_CREATE_ENABLED=false` evita
+  crear ítems por API al dar de alta; la API solo actualiza existentes y el
+  feed crea los nuevos.
+
+## 14. Reglas para la próxima IA
 
 - No inventar conteos: consultar la API/SQL.
 - No tocar mapeos Meta/Contifico de producción sin respaldo y confirmación.
 - No agregar `CONTIFICO_API_KEY` al ERP.
-- No cambiar la semántica de estados ni reintroducir borrado definitivo.
+- No cambiar la semántica de estados ni permitir borrado definitivo fuera de
+  las condiciones: ítem anulado y sin mapeos a Contifico/Meta.
 - No modificar campos de otro dominio (Kommo, auth, inventario) sin coordinarlo.
 - Mantener español, componentes y estilo existentes.
 - Respetar `products.read`/`products.update`.

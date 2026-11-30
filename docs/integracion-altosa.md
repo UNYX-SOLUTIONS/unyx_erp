@@ -1,6 +1,6 @@
 # Integración multi-base-de-datos: ERP Unyx ↔ Altosa
 
-> Actualizado 2026-11-09. Estado vigente y pendientes: `docs/HANDOFF_AI.md`.
+> Actualizado 2026-11-18. Estado vigente y pendientes: `docs/HANDOFF_AI.md`.
 > Altosa PostgreSQL sigue siendo la fuente de verdad del catálogo. El ERP solo
 > habla con Altosa vía BFF.
 

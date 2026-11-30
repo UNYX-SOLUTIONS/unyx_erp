@@ -2,84 +2,80 @@
 
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, CheckCircle2, ArrowLeftIcon, ArrowRightIcon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowRightIcon, CheckCircle2, Plus, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useDebounce } from '@/hooks/useDebounce';
+import { usePermission } from '@/hooks/usePermission';
 import { OrderStatusTabs } from '@/features/orders/components/OrderStatusTabs';
 import { OrdersFilters } from '@/features/orders/components/OrdersFilter';
 import { OrdersTable } from '@/features/orders/components/OrdersTable';
 import { NewOrderPanel } from '@/features/orders/components/wizard/NewOrderPanel';
 import { useNewOrderPanelStore } from '@/features/orders/stores/new-order-panel.store';
-import { MOCK_ORDERS } from '@/features/orders/data/mock';
-import {
-  ORDER_STATUS_META,
-  type OrderTabFilter,
-  type Order,
-} from '@/features/orders/types/order.types';
+import { useOrders } from '@/features/orders/hooks/useOrders';
+import { getOrderErrorMessage } from '@/features/orders/utils/errors';
+import { ORDER_TAB_STATUSES, type OrderTabFilter } from '@/features/orders/types/order.types';
+import type { OrderSummaryDto } from '@/features/orders/types/order-api.types';
+
+const PAGE_SIZE = 8;
+
+function getFromDate(filter: string): string | undefined {
+  if (filter === 'all') {
+    return undefined;
+  }
+
+  const now = new Date();
+  if (filter === 'today') {
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    return start.toISOString();
+  }
+
+  const days = filter === '7d' ? 7 : 30;
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+}
 
 export function OrdersListPage() {
   const router = useRouter();
+  const { can } = usePermission();
   const openPanel = useNewOrderPanelStore((state) => state.open);
+  const canCreateOrder = can('orders.create');
   const [activeTab, setActiveTab] = useState<OrderTabFilter>('ALL');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
   const [dateFilter, setDateFilter] = useState('30d');
   const [page, setPage] = useState(1);
-  const pageSize = 8;
 
-  const filtered = useMemo(() => {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const dayMs = 24 * 60 * 60 * 1000;
+  const debouncedSearch = useDebounce(search.trim(), 350);
+  const from = useMemo(() => getFromDate(dateFilter), [dateFilter]);
+  const statusFilter = ORDER_TAB_STATUSES[activeTab]?.join(',');
 
-    return MOCK_ORDERS.filter((o) => {
-      if (activeTab !== 'ALL' && ORDER_STATUS_META[o.status].tab !== activeTab) return false;
-      if (statusFilter !== 'ALL' && ORDER_STATUS_META[o.status].tab !== statusFilter) return false;
-      if (dateFilter !== 'all') {
-        const orderTime = new Date(o.date).getTime();
-        if (dateFilter === 'today' && orderTime < startOfToday.getTime()) return false;
-        if (dateFilter === '7d' && orderTime < Date.now() - 7 * dayMs) return false;
-        if (dateFilter === '30d' && orderTime < Date.now() - 30 * dayMs) return false;
-      }
-      if (search) {
-        const q = search.toLowerCase();
-        const matchesId = o.id.toLowerCase().includes(q);
-        const matchesCustomer = o.customer.name.toLowerCase().includes(q);
-        if (!matchesId && !matchesCustomer) return false;
-      }
-      return true;
-    });
-  }, [activeTab, search, statusFilter, dateFilter]);
+  const ordersQuery = useOrders({
+    page,
+    limit: PAGE_SIZE,
+    ...(statusFilter ? { status: statusFilter } : {}),
+    ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    ...(from ? { from } : {}),
+  });
 
-  const counts: Record<OrderTabFilter, number> = useMemo(
-    () => ({
-      ALL: MOCK_ORDERS.length,
-      DRAFT: MOCK_ORDERS.filter((o) => ORDER_STATUS_META[o.status].tab === 'DRAFT').length,
-      RESERVED: MOCK_ORDERS.filter((o) => ORDER_STATUS_META[o.status].tab === 'RESERVED').length,
-      IN_PROGRESS: MOCK_ORDERS.filter((o) => ORDER_STATUS_META[o.status].tab === 'IN_PROGRESS')
-        .length,
-      DELIVERED: MOCK_ORDERS.filter((o) => ORDER_STATUS_META[o.status].tab === 'DELIVERED').length,
-      WITH_ISSUE: MOCK_ORDERS.filter((o) => ORDER_STATUS_META[o.status].tab === 'WITH_ISSUE')
-        .length,
-    }),
-    []
-  );
+  const items = ordersQuery.data?.items ?? [];
+  const meta = ordersQuery.data?.meta;
+  const total = meta?.total ?? 0;
+  const totalPages = Math.max(1, meta?.totalPages ?? 1);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const handleView = (order: OrderSummaryDto) => {
+    router.push(`/operations/orders/${encodeURIComponent(order.number)}`);
+  };
 
-  const handleView = (order: Order) => {
-    if (order.status === 'DRAFT') {
-      openPanel();
-      return;
-    }
-    router.push(`/operations/orders/${order.id.replace('#', '')}`);
+  const handleCreated = () => {
+    setActiveTab('ALL');
+    setSearch('');
+    setDateFilter('30d');
+    setPage(1);
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
@@ -92,84 +88,86 @@ export function OrdersListPage() {
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-400">
             <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
-            Sincronizado con Kommo
+            Conectado con Kommo
           </div>
-          <Button
-            onClick={openPanel}
-            className="gap-2 bg-blue-600 hover:bg-blue-700 text-gray-50 dark:text-slate-100"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo pedido
-          </Button>
+          {canCreateOrder && (
+            <Button
+              onClick={openPanel}
+              className="gap-2 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo pedido
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Tabs */}
       <OrderStatusTabs
         active={activeTab}
-        counts={counts}
         onChange={(tab) => {
           setActiveTab(tab);
           setPage(1);
         }}
       />
 
-      {/* Filtros */}
       <OrdersFilters
         search={search}
-        onSearchChange={(v) => {
-          setSearch(v);
+        onSearchChange={(value) => {
+          setSearch(value);
           setPage(1);
         }}
-        statusFilter={statusFilter}
-        onStatusChange={setStatusFilter}
         dateFilter={dateFilter}
-        onDateChange={setDateFilter}
+        onDateChange={(value) => {
+          setDateFilter(value);
+          setPage(1);
+        }}
       />
 
-      {/* Tabla */}
-      <OrdersTable orders={paginated} onView={handleView} onAction={handleView} />
-
-      {/* Paginación */}
-      <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
-        <span className="text-sm text-gray-500 dark:text-slate-400">
-          Mostrando {paginated.length === 0 ? 0 : (page - 1) * pageSize + 1}-
-          {Math.min(page * pageSize, filtered.length)} de {filtered.length} pedidos
-        </span>
-        <div className="flex items-center gap-2">
-          <button
-            disabled={page === 1}
-            onClick={() => setPage(page - 1)}
-            className="flex items-center gap-1 rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800/60"
-          >
-            <ArrowLeftIcon className="h-4 w-4" />
-            Anterior
-          </button>
-          {Array.from({ length: totalPages }).map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setPage(i + 1)}
-              className={`h-8 w-8 rounded-md text-sm ${
-                page === i + 1
-                  ? 'bg-blue-600 text-white'
-                  : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/60'
-              }`}
-            >
-              {i + 1}
-            </button>
-          ))}
-          <button
-            disabled={page === totalPages}
-            onClick={() => setPage(page + 1)}
-            className="flex items-center gap-1 rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800/60"
-          >
-            Siguiente
-            <ArrowRightIcon className="h-4 w-4" />
-          </button>
+      {ordersQuery.isError ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-gray-200 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-900">
+          <p className="text-sm text-gray-600 dark:text-slate-300">
+            {getOrderErrorMessage(ordersQuery.error, 'No se pudieron cargar los pedidos.')}
+          </p>
+          <Button variant="outline" onClick={() => void ordersQuery.refetch()} className="gap-2">
+            <RotateCw className="h-4 w-4" />
+            Reintentar
+          </Button>
         </div>
-      </div>
+      ) : (
+        <OrdersTable orders={items} isLoading={ordersQuery.isLoading} onView={handleView} />
+      )}
 
-      <NewOrderPanel />
+      {!ordersQuery.isError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
+          <span className="text-sm text-gray-500 dark:text-slate-400">
+            Mostrando {items.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}-
+            {Math.min(page * PAGE_SIZE, total)} de {total} pedidos
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              disabled={page === 1 || ordersQuery.isFetching}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              className="flex items-center gap-1 rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800/60"
+            >
+              <ArrowLeftIcon className="h-4 w-4" />
+              Anterior
+            </button>
+            <span className="px-2 text-sm text-gray-500 dark:text-slate-400">
+              Página {page} de {totalPages}
+            </span>
+            <button
+              disabled={page >= totalPages || ordersQuery.isFetching}
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+              className="flex items-center gap-1 rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800/60"
+            >
+              Siguiente
+              <ArrowRightIcon className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <NewOrderPanel onCreated={handleCreated} />
     </div>
   );
 }
