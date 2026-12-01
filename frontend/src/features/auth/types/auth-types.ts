@@ -61,6 +61,7 @@ export interface InvitationInfo {
   email: string;
   role: CompanyRole;
   expiresAt: string;
+  accountExists: boolean;
 }
 
 export const ROLE_LABELS: Record<CompanyRole, string> = {

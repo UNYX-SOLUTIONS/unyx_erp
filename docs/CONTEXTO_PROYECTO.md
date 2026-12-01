@@ -38,9 +38,11 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
   state machine `DRAFT…CANCELLED`, historial, transición a `RESERVED`,
   write-through best-effort a Kommo y pantallas reales de lista/panel/detalle.
   Se eliminaron los mocks de pedidos. Ver [`docs/orders.md`](./orders.md).
-- **Pendiente Fase 1B.3**: invitar/aceptar usuarios existentes y crear
-  workspaces nuevos desde una cuenta existente. La consola de
-  plataforma/billing queda para Fase 1C.
+- **Fase 1B.3 implementada**: invitaciones para emails con cuenta existente
+  (aceptación autenticada sin duplicar `User`), página `/invite/[token]` con
+  login `?next=`, y creación de workspaces nuevos desde una cuenta existente
+  (`POST /api/v1/auth/workspaces` + diálogo en `CompanySwitcher`). La consola
+  de plataforma/billing queda para Fase 1C.
 
 ### Actualización 2026-11-18
 

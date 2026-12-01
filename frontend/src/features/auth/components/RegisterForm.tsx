@@ -56,6 +56,10 @@ export function RegisterForm({ inviteToken }: RegisterFormProps) {
   const acceptInvitation = useAcceptInvitation();
   const [generalError, setGeneralError] = useState<string | null>(null);
   const isInvite = Boolean(inviteToken);
+  const invitationPath = inviteToken
+    ? `/invite/${encodeURIComponent(inviteToken)}`
+    : '/login';
+  const loginToAcceptPath = `/login?next=${encodeURIComponent(invitationPath)}`;
 
   const companyForm = useForm<RegisterCompanyInput>({
     resolver: zodResolver(registerCompanySchema),
@@ -149,6 +153,31 @@ export function RegisterForm({ inviteToken }: RegisterFormProps) {
         >
           Volver a iniciar sesión
         </Link>
+      </div>
+    );
+  }
+
+  if (isInvite && invitation.data?.data.accountExists) {
+    return (
+      <div>
+        <h1 className="mb-2 text-[28px] font-semibold leading-tight tracking-tight text-slate-900">
+          Ya tienes una cuenta
+        </h1>
+        <p className="mb-6 text-[14px] leading-relaxed text-slate-500">
+          La invitación a <strong>{invitation.data.data.companyName}</strong> es para{' '}
+          <strong>{invitation.data.data.email}</strong>. Inicia sesión con esa cuenta para
+          aceptarla y unirte al espacio de trabajo.
+        </p>
+        <Link
+          href={loginToAcceptPath}
+          className="inline-flex h-[46px] items-center justify-center rounded-lg bg-unyx-700 px-5 text-[14px] font-medium text-white transition-colors hover:bg-unyx-800"
+        >
+          Iniciar sesión para aceptar
+        </Link>
+        <p className="pt-5 text-[13px] text-slate-500">
+          ¿La invitación es para otra persona? Comparte el enlace original con el correo
+          correspondiente.
+        </p>
       </div>
     );
   }

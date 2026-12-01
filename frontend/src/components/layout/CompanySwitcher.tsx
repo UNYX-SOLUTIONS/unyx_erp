@@ -1,9 +1,11 @@
 'use client';
 
-import { Building2, Check, ChevronsUpDown, Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { Building2, Check, ChevronsUpDown, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { useSwitchCompany } from '@/features/auth/hooks/useSwitchCompany';
+import { CreateWorkspaceDialog } from '@/features/auth/components/CreateWorkspaceDialog';
 import { getApiErrorMessage } from '@/lib/utils';
 import {
   DropdownMenu,
@@ -17,6 +19,7 @@ import {
 export function CompanySwitcher() {
   const { company, memberships, activeMembershipId } = useCurrentUser();
   const switchCompany = useSwitchCompany();
+  const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false);
 
   const handleSwitch = (companyId: string) => {
     switchCompany.mutate(companyId, {
@@ -91,8 +94,21 @@ export function CompanySwitcher() {
               </DropdownMenuItem>
             );
           })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={(event) => {
+              event.preventDefault();
+              setCreateWorkspaceOpen(true);
+            }}
+            className="flex items-center gap-2"
+          >
+            <Plus className="h-4 w-4 shrink-0 text-slate-400" />
+            <span className="text-sm">Crear espacio de trabajo</span>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <CreateWorkspaceDialog open={createWorkspaceOpen} onOpenChange={setCreateWorkspaceOpen} />
     </div>
   );
 }

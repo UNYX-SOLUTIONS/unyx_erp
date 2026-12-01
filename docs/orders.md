@@ -185,7 +185,6 @@ Kommo:
   reserva; hoy la validación es puntual.
 - Mapeo y movimiento real de la tarjeta en Kommo (hoy solo nota).
 - Modelos y UI de pagos, comprobantes, logística e incidencias.
-- Invitar/aceptar usuarios existentes y crear workspaces nuevos (1B.3).
 - Catálogo/inventario nativo del ERP para nuevos tenants (Fase 2); hoy el
   buscador de productos del pedido usa Altosa.
 - Validar stock por bodega (GYE/UIO) además del stock total.

@@ -4,7 +4,7 @@
 >
 > **Ruta SaaS (Fase 0 aprobada, 2026-12-01).** Ver [`saas-fase-0.md`](./saas-fase-0.md). Altosa queda como integración dedicada del tenant Altosa; los nuevos tenants operan en el ERP. El modelo `User.companyId` actual es transitorio; el objetivo es `User` global + `Membership` + `PlatformAdmin`.
 >
-> **Fase 1A + 1B.1 + 1B.2 implementadas (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa, permisos por membership, `companyId` en tablas hijas y RLS forzado por tenant con rol `unyx_app` + contexto transaccional. En producción son obligatorias `DATABASE_URL_APP` y `APP_DB_PASSWORD`. Fase 1B.3 (invitaciones/workspaces de usuarios existentes) y 1C (plataforma) quedan pendientes. Ver [`saas-fase-1.md`](./saas-fase-1.md).
+> **Fase 1A + 1B.1 + 1B.2 + 1B.3 implementadas (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa, permisos por membership, `companyId` en tablas hijas y RLS forzado por tenant con rol `unyx_app` + contexto transaccional. En producción son obligatorias `DATABASE_URL_APP` y `APP_DB_PASSWORD`. La Fase 1B.3 agrega invitaciones/aceptación de usuarios existentes y creación de workspaces nuevos. Solo queda pendiente Fase 1C (plataforma). Ver [`saas-fase-1.md`](./saas-fase-1.md).
 >
 > **Estado funcional actual (2026-12-01):** ERP multi-tenant (`Company` + `User` global + `Membership` + `PlatformAdmin`), permisos por workspace y RLS por `companyId`. Módulo de Pedidos en el ERP con flujo Lead → Contactos → Productos, lista y detalle reales; ver [`orders.md`](./orders.md). Altosa sigue dedicada al tenant Altosa; el catálogo/inventario nativo para tenants nuevos es Fase 2.
 
@@ -365,7 +365,7 @@ pnpm type-check && pnpm lint && pnpm build
 
 ## 11. Auth multi-tenant (ERP) — estado actual
 
-Desde el 2026-12-01 (Fases 1A/1B.2):
+Desde el 2026-12-01 (Fases 1A/1B.3):
 
 - `Company` es el workspace; `User` es identidad global; `Membership` une
   usuario + empresa + rol (`isOwner`, `status`). Un usuario puede pertenecer a
@@ -379,8 +379,17 @@ Desde el 2026-12-01 (Fases 1A/1B.2):
 - RLS: tablas de negocio con `companyId`, rol `unyx_app` y contexto por request.
   Tablas de auth/identidad quedan fuera de RLS para login/refresh/switch.
 - `User.companyId`, `User.role` y `UserRole` siguen como legado de transición.
-- Invitar/aceptar usuarios existentes y crear workspaces nuevos: Fase 1B.3.
-- Endpoints: `/api/v1/auth/*`, `/api/v1/users`, `/api/v1/invitations`.
+- Invitaciones (1B.3): se puede invitar a un email con cuenta existente;
+  `GET /auth/invitation/:token` informa `accountExists` y
+  `POST /auth/accept-invitation` une al usuario autenticado (mismo email) sin
+  duplicar `User`, emitiendo sesión del workspace invitado. Los correos siguen
+  usando `/register?invite=<token>` por compatibilidad de despliegue; el flujo
+  de cuenta existente continúa en `/invite/<token>` tras iniciar sesión.
+- Workspaces (1B.3): `POST /api/v1/auth/workspaces` crea empresa `TRIAL`, roles
+  y membership owner para la cuenta actual, y devuelve sesión con el workspace
+  nuevo activo. UI en `CompanySwitcher`.
+- Endpoints: `/api/v1/auth/*` (incluye `/workspaces`), `/api/v1/users`,
+  `/api/v1/invitations`.
 - Detalle completo: `docs/auth-multi-tenant.md` y `docs/saas-fase-1.md`.
 
 Regla: **no leer `companyId` de parámetros/body del cliente**; siempre del

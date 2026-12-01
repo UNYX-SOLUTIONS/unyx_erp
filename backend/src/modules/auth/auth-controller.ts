@@ -8,6 +8,7 @@ import * as authService from './auth-service';
 import type { AuthServiceResult } from './auth-types';
 import type {
   AcceptInvitationInput,
+  CreateWorkspaceInput,
   LoginInput,
   RefreshInput,
   RegisterInput,
@@ -82,6 +83,21 @@ export const invitationInfo = asyncHandler(async (req: Request, res: Response) =
 export const acceptInvitation = asyncHandler(async (req: Request, res: Response) => {
   const data = await authService.acceptInvitation(
     req.body as AcceptInvitationInput,
+    sessionMeta(req),
+    req.user,
+    readRefreshToken(req)
+  );
+  sendAuthResult(res, data, StatusCodes.CREATED);
+});
+
+export const createWorkspace = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.user) {
+    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Usuario no autenticado', 'AUTH_REQUIRED');
+  }
+  const data = await authService.createWorkspace(
+    req.user,
+    req.body as CreateWorkspaceInput,
+    readRefreshToken(req),
     sessionMeta(req)
   );
   sendAuthResult(res, data, StatusCodes.CREATED);

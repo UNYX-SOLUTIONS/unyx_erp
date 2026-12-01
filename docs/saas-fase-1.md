@@ -1,8 +1,7 @@
 # Fase 1 — Identidad, workspaces y membresías (estado)
 
-> **Estado:** Fase 1A, 1B.1 y 1B.2 implementadas el 2026-12-01. Fase 1B.3
-> (invitaciones/workspaces de usuarios existentes) y Fase 1C (consola de
-> plataforma) quedan pendientes.
+> **Estado:** Fase 1A, 1B.1, 1B.2 y 1B.3 implementadas el 2026-12-01. Fase 1C
+> (consola de plataforma, impersonación y billing) queda pendiente.
 >
 > Objetivo de Fase 1: `User` global + `Membership` por workspace +
 > `PlatformAdmin`, con permisos por workspace, cambio de espacio de trabajo y
@@ -119,6 +118,49 @@ Notas:
 - Las tablas de auth no tienen RLS; requieren un diseño de lookup
   security-definer si se quiere RLS también en login/identidad.
 
+### Fase 1B.3 — Membresías y workspaces de usuarios existentes
+
+Sin migración nueva: usa el modelo `User`/`Membership`/`Invitation` existente.
+
+Invitaciones:
+
+- `POST /api/v1/invitations` ahora acepta emails de cuentas existentes. Bloquea
+  auto-invitaciones (`INVITATION_SELF`), miembros activos del mismo workspace
+  (`INVITATION_ALREADY_MEMBER`) y cuentas inactivas/eliminadas.
+- `GET /api/v1/auth/invitation/:token` devuelve `accountExists` para que la UI
+  elija entre login o creación de cuenta.
+- `POST /api/v1/auth/accept-invitation` usa autenticación opcional:
+  - Sin sesión y cuenta nueva: mantiene el flujo actual (Nombre/Apellido/
+    contraseña) y crea el usuario.
+  - Sin sesión y cuenta existente: responde `AUTH_LOGIN_REQUIRED`; el frontend
+    envía al login con `?next=/invite/<token>`.
+  - Con sesión: exige que el email autenticado coincida con el de la
+    invitación (`AUTH_INVITATION_EMAIL_MISMATCH` si no) y crea o reactiva la
+    membership sin duplicar `User`; luego emite una sesión con ese workspace
+    como activo. La invitación se elimina al aceptar.
+- El enlace del correo se mantiene en
+  `${APP_PUBLIC_URL}/register?invite=<token>` por compatibilidad de despliegue;
+  `/invite/<token>` es la página de aceptación con sesión iniciada.
+
+Creación de workspace:
+
+- `POST /api/v1/auth/workspaces` (JWT) crea `Company` en `TRIAL`, siembra roles,
+  crea la membership owner del usuario actual y emite tokens para el nuevo
+  workspace; registra `workspace.create` en auditoría. No modifica
+  `User.companyId/role` legados.
+
+Frontend:
+
+- Página pública `/invite/[token]` para usuarios nuevos y existentes: valida la
+  invitación, detecta si hay sesión, permite unirse si el email coincide y
+  ofrece login/cambio de cuenta si no.
+- Login acepta `?next=` (ruta interna) para volver a la invitación tras
+  iniciar sesión.
+- `CompanySwitcher` agrega **Crear espacio de trabajo** con diálogo de nombre;
+  al crearlo, el frontend cambia de workspace y limpia la caché de queries.
+- El flujo `/register?invite=<token>` se conserva para cuentas nuevas; si el
+  email ya existe, muestra el CTA de login.
+
 ## 2. Comportamiento resultante
 
 - Un usuario puede pertenecer a varias empresas.
@@ -131,12 +173,6 @@ Notas:
   asigne otra membership.
 
 ## 3. Pendiente
-
-### Fase 1B.3 — Membresías y workspaces
-
-- Invitar/aceptar usuarios existentes en un segundo workspace desde la UI.
-- Endpoint/UI para crear un workspace nuevo desde una cuenta existente.
-- Ajustes de roles personalizados/multi-rol si el negocio lo requiere.
 
 ### Fase 1C — Plataforma
 
@@ -200,3 +236,6 @@ Notas:
 - API con RLS: tenant A solo ve su producto; producto de B → 404; error 400
   revierte; invitación (write) confirma antes de responder.
 - `pnpm type-check`, `pnpm lint` y `pnpm build` del backend y frontend.
+- 1B.3: pendiente prueba manual integrada con dos cuentas reales (aceptar
+  invitación existente, crear workspace y verificar aislamiento entre ambos);
+  la compilación y el tipado están validados.

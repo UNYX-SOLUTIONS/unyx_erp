@@ -195,7 +195,7 @@ export function UserMenu({ variant = 'topbar', collapsed = false }: UserMenuProp
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuItem
-          onClick={() => logout.mutate()}
+          onClick={() => logout.mutate({})}
           disabled={logout.isPending}
           className="text-destructive focus:text-destructive dark:text-red-300"
         >

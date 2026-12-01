@@ -9,6 +9,7 @@ export function useCurrentUser() {
   const memberships = useAuthStore((state) => state.memberships);
   const activeMembershipId = useAuthStore((state) => state.activeMembershipId);
   const accessToken = useAuthStore((state) => state.accessToken);
+  const isHydrated = useAuthStore((state) => state.isHydrated);
 
   const activeMembership =
     memberships.find((membership) => membership.membershipId === activeMembershipId) ??
@@ -23,5 +24,6 @@ export function useCurrentUser() {
     activeMembershipId,
     activeMembership,
     isAuthenticated: Boolean(accessToken),
+    isHydrated,
   };
 }

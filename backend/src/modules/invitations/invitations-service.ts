@@ -24,6 +24,7 @@ export interface InvitationDto {
 export interface CreateInvitationResult {
   invitation: InvitationDto;
   emailDelivered: boolean;
+  existingAccount: boolean;
 }
 
 function toInvitationDto(invitation: Invitation): InvitationDto {
@@ -61,11 +62,33 @@ export async function createInvitation(
 
   const existingUser = await prisma.user.findUnique({ where: { email: input.email } });
   if (existingUser) {
-    throw new ApiError(
-      StatusCodes.CONFLICT,
-      'El email ya pertenece a un usuario registrado',
-      'INVITATION_EMAIL_EXISTS'
-    );
+    if (existingUser.id === actor.id) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        'No puedes invitarte a ti mismo al espacio de trabajo',
+        'INVITATION_SELF'
+      );
+    }
+    if (!existingUser.isActive || existingUser.deletedAt) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        'La cuenta asociada a este email no está disponible',
+        'INVITATION_USER_UNAVAILABLE'
+      );
+    }
+    const existingMembership = await prisma.membership.findUnique({
+      where: {
+        userId_companyId: { userId: existingUser.id, companyId: actor.companyId },
+      },
+      select: { status: true },
+    });
+    if (existingMembership?.status === 'ACTIVE') {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        'El usuario ya pertenece a este espacio de trabajo',
+        'INVITATION_ALREADY_MEMBER'
+      );
+    }
   }
 
   const roleName = getRoleNameForCompanyRole(input.role);
@@ -122,7 +145,11 @@ export async function createInvitation(
     newValues: { email: invitation.email, role: invitation.role },
   });
 
-  return { invitation: toInvitationDto(invitation), emailDelivered: delivered };
+  return {
+    invitation: toInvitationDto(invitation),
+    emailDelivered: delivered,
+    existingAccount: Boolean(existingUser),
+  };
 }
 
 export async function revokeInvitation(actor: AuthUser, id: string): Promise<void> {

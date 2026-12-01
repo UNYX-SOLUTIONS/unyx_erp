@@ -1,9 +1,10 @@
 import { Router } from 'express';
-import { authenticate } from '../../middlewares/auth-middleware';
+import { authenticate, optionalAuthenticate } from '../../middlewares/auth-middleware';
 import { validate } from '../../middlewares/validate-middleware';
 import { authRateLimiter } from '../../middlewares/rate-limit-middleware';
 import {
   acceptInvitationSchema,
+  createWorkspaceSchema,
   invitationTokenParamSchema,
   loginSchema,
   registerSchema,
@@ -31,7 +32,14 @@ authRoutes.get(
 );
 authRoutes.post(
   '/accept-invitation',
+  optionalAuthenticate,
   authRateLimiter(),
   validate(acceptInvitationSchema),
   authController.acceptInvitation
+);
+authRoutes.post(
+  '/workspaces',
+  authenticate,
+  validate(createWorkspaceSchema),
+  authController.createWorkspace
 );

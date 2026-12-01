@@ -58,4 +58,5 @@ export interface InvitationPublicInfo {
   email: string;
   role: CompanyRole;
   expiresAt: Date;
+  accountExists: boolean;
 }

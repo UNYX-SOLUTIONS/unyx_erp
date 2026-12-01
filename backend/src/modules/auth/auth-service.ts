@@ -16,6 +16,7 @@ import { writeAudit } from '../../utils/audit';
 import { seedCompanyRoles } from './role-templates';
 import type {
   AcceptInvitationInput,
+  CreateWorkspaceInput,
   LoginInput,
   RefreshInput,
   RegisterInput,
@@ -133,6 +134,85 @@ async function assignRbacRole(
     update: {},
     create: { userId, roleId: rbacRole.id },
   });
+}
+
+async function resolveInvitationRole(
+  tx: Prisma.TransactionClient,
+  invitation: { companyId: string; roleId: string | null; role: CompanyRole }
+): Promise<{ id: string; name: string }> {
+  let role = invitation.roleId
+    ? await tx.role.findFirst({
+        where: { id: invitation.roleId, companyId: invitation.companyId },
+        select: { id: true, name: true },
+      })
+    : null;
+
+  if (!role) {
+    const roleName = RBAC_ROLE_BY_COMPANY_ROLE[invitation.role];
+    role = await tx.role.findUnique({
+      where: { companyId_name: { companyId: invitation.companyId, name: roleName } },
+      select: { id: true, name: true },
+    });
+  }
+
+  if (!role) {
+    const roles = await seedCompanyRoles(tx, invitation.companyId);
+    const roleName = RBAC_ROLE_BY_COMPANY_ROLE[invitation.role];
+    role = roles.find((item) => item.name === roleName) ?? null;
+  }
+
+  if (!role) {
+    throw new ApiError(
+      StatusCodes.INTERNAL_SERVER_ERROR,
+      'No se pudo asignar un rol al usuario',
+      'MEMBERSHIP_ROLE_MISSING'
+    );
+  }
+  return role;
+}
+
+async function createWorkspaceCompany(
+  tx: Prisma.TransactionClient,
+  input: { name: string; slugBase?: string }
+): Promise<Company> {
+  const slug = await resolveUniqueCompanySlug(tx, input.slugBase ?? input.name);
+  return tx.company.create({
+    data: {
+      name: input.name.trim(),
+      slug,
+      status: 'TRIAL',
+      trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+    },
+  });
+}
+
+async function createOwnerMembership(
+  tx: Prisma.TransactionClient,
+  companyId: string,
+  userId: string
+): Promise<MembershipWithCompanyRole> {
+  const roles = await seedCompanyRoles(tx, companyId);
+  const roleName = RBAC_ROLE_BY_COMPANY_ROLE.OWNER;
+  const ownerRole = roles.find((role) => role.name === roleName);
+  if (!ownerRole) {
+    throw new ApiError(
+      StatusCodes.INTERNAL_SERVER_ERROR,
+      'No se pudieron crear los roles del espacio de trabajo',
+      'COMPANY_ROLES_MISSING'
+    );
+  }
+  const membership = await tx.membership.create({
+    data: {
+      userId,
+      companyId,
+      roleId: ownerRole.id,
+      isOwner: true,
+      status: 'ACTIVE',
+    },
+    include: MEMBERSHIP_INCLUDE,
+  });
+  await assignRbacRole(tx, companyId, userId, 'OWNER');
+  return membership;
 }
 
 function deriveCompanyRole(membership: MembershipWithCompanyRole): CompanyRole {
@@ -367,14 +447,9 @@ export async function register(
   }
 
   const created = await prisma.$transaction(async (tx) => {
-    const slug = await resolveUniqueCompanySlug(tx, input.companySlug ?? input.companyName);
-    const company = await tx.company.create({
-      data: {
-        name: input.companyName.trim(),
-        slug,
-        status: 'TRIAL',
-        trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
-      },
+    const company = await createWorkspaceCompany(tx, {
+      name: input.companyName,
+      slugBase: input.companySlug,
     });
     const username = await resolveUniqueUsername(tx, email);
     const user = await tx.user.create({
@@ -389,26 +464,7 @@ export async function register(
         isSuperAdmin: false,
       },
     });
-    const roles = await seedCompanyRoles(tx, company.id);
-    const ownerRole = roles.find((role) => role.name === 'Admin') ?? roles[0];
-    if (!ownerRole) {
-      throw new ApiError(
-        StatusCodes.INTERNAL_SERVER_ERROR,
-        'No se pudieron crear los roles del espacio de trabajo',
-        'COMPANY_ROLES_MISSING'
-      );
-    }
-    const membership = await tx.membership.create({
-      data: {
-        userId: user.id,
-        companyId: company.id,
-        roleId: ownerRole.id,
-        isOwner: true,
-        status: 'ACTIVE',
-      },
-      include: MEMBERSHIP_INCLUDE,
-    });
-    await assignRbacRole(tx, company.id, user.id, 'OWNER');
+    const membership = await createOwnerMembership(tx, company.id, user.id);
     return { user, membership };
   });
 
@@ -422,6 +478,55 @@ export async function register(
     newValues: {
       companyName: input.companyName,
       role: 'OWNER',
+      membershipId: created.membership.id,
+    },
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+  });
+  return result;
+}
+
+export async function createWorkspace(
+  authUser: AuthUser,
+  input: CreateWorkspaceInput,
+  rawRefreshToken: string | null,
+  meta: AuthSessionMeta
+): Promise<AuthServiceResult> {
+  const user = await prisma.user.findUnique({ where: { id: authUser.id } });
+  if (!user || !user.isActive || user.deletedAt) {
+    throw new ApiError(
+      StatusCodes.UNAUTHORIZED,
+      'Usuario no disponible',
+      'AUTH_USER_UNAVAILABLE'
+    );
+  }
+
+  const created = await prisma.$transaction(async (tx) => {
+    const company = await createWorkspaceCompany(tx, {
+      name: input.companyName,
+      slugBase: input.companySlug,
+    });
+    const membership = await createOwnerMembership(tx, company.id, user.id);
+    return { company, membership };
+  });
+
+  if (rawRefreshToken) {
+    await prisma.session.updateMany({
+      where: { refreshToken: hashToken(rawRefreshToken), revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  const result = await buildAuthResult(user, created.membership, meta);
+  await writeAudit({
+    companyId: created.company.id,
+    userId: user.id,
+    action: 'workspace.create',
+    entity: 'Company',
+    entityId: created.company.id,
+    newValues: {
+      name: created.company.name,
+      slug: created.company.slug,
       membershipId: created.membership.id,
     },
     ipAddress: meta.ipAddress,
@@ -620,17 +725,25 @@ export async function getInvitationByToken(token: string): Promise<InvitationPub
       'AUTH_INVITATION_EXPIRED'
     );
   }
+  const existingUser = await prisma.user.findUnique({
+    where: { email: invitation.email },
+    select: { id: true },
+  });
+
   return {
     companyName: invitation.company.name,
     email: invitation.email,
     role: invitation.role,
     expiresAt: invitation.expiresAt,
+    accountExists: Boolean(existingUser),
   };
 }
 
 export async function acceptInvitation(
   input: AcceptInvitationInput,
-  meta: AuthSessionMeta
+  meta: AuthSessionMeta,
+  authUser?: AuthUser | null,
+  rawRefreshToken?: string | null
 ): Promise<AuthServiceResult> {
   const invitation = await prisma.invitation.findUnique({
     where: { token: input.token },
@@ -653,11 +766,95 @@ export async function acceptInvitation(
   }
 
   const existing = await prisma.user.findUnique({ where: { email: invitation.email } });
+
+  if (authUser) {
+    if (!existing || existing.id !== authUser.id) {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        'La invitación pertenece a otro correo electrónico.',
+        'AUTH_INVITATION_EMAIL_MISMATCH'
+      );
+    }
+    if (!existing.isActive || existing.deletedAt) {
+      throw new ApiError(
+        StatusCodes.FORBIDDEN,
+        'La cuenta asociada a esta invitación no está disponible.',
+        'AUTH_USER_UNAVAILABLE'
+      );
+    }
+  }
+
   if (existing) {
+    if (!authUser) {
+      throw new ApiError(
+        StatusCodes.UNAUTHORIZED,
+        'Ya existe una cuenta con este email. Inicia sesión para aceptar la invitación.',
+        'AUTH_LOGIN_REQUIRED'
+      );
+    }
+
+    const joined = await prisma.$transaction(async (tx) => {
+      const role = await resolveInvitationRole(tx, invitation);
+      const currentMembership = await tx.membership.findUnique({
+        where: { userId_companyId: { userId: existing.id, companyId: invitation.companyId } },
+      });
+      const membership = currentMembership
+        ? await tx.membership.update({
+            where: { id: currentMembership.id },
+            data: {
+              status: 'ACTIVE',
+              roleId: currentMembership.isOwner ? currentMembership.roleId : role.id,
+              isOwner: currentMembership.isOwner || invitation.role === 'OWNER',
+            },
+            include: MEMBERSHIP_INCLUDE,
+          })
+        : await tx.membership.create({
+            data: {
+              userId: existing.id,
+              companyId: invitation.companyId,
+              roleId: role.id,
+              isOwner: invitation.role === 'OWNER',
+              status: 'ACTIVE',
+            },
+            include: MEMBERSHIP_INCLUDE,
+          });
+      await assignRbacRole(tx, invitation.companyId, existing.id, invitation.role);
+      await tx.invitation.delete({ where: { id: invitation.id } });
+      return { membership, hadMembership: Boolean(currentMembership) };
+    });
+
+    if (rawRefreshToken) {
+      await prisma.session.updateMany({
+        where: { refreshToken: hashToken(rawRefreshToken), revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    clearMembershipPermissionCache(joined.membership.id);
+
+    const result = await buildAuthResult(existing, joined.membership, meta);
+    await writeAudit({
+      companyId: joined.membership.companyId,
+      userId: existing.id,
+      action: 'auth.invitation.accept',
+      entity: 'Membership',
+      entityId: joined.membership.id,
+      newValues: {
+        existingUser: true,
+        hadMembership: joined.hadMembership,
+        role: invitation.role,
+        membershipId: joined.membership.id,
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+    return result;
+  }
+
+  if (!input.firstName || !input.lastName || !input.password) {
     throw new ApiError(
-      StatusCodes.CONFLICT,
-      'Ya existe una cuenta con este email. Inicia sesión para unirte al espacio.',
-      'AUTH_USER_EXISTS'
+      StatusCodes.BAD_REQUEST,
+      'Nombre, apellido y contraseña son requeridos para crear la cuenta.',
+      'AUTH_INVITATION_PROFILE_REQUIRED'
     );
   }
 
@@ -668,37 +865,15 @@ export async function acceptInvitation(
         companyId: invitation.companyId,
         email: invitation.email,
         username,
-        passwordHash: await hashPassword(input.password),
-        firstName: input.firstName.trim(),
-        lastName: input.lastName.trim(),
+        passwordHash: await hashPassword(input.password as string),
+        firstName: input.firstName?.trim() as string,
+        lastName: input.lastName?.trim() as string,
         role: invitation.role,
         emailVerified: true,
       },
     });
 
-    let role = invitation.roleId
-      ? await tx.role.findFirst({
-          where: { id: invitation.roleId, companyId: invitation.companyId },
-        })
-      : null;
-    if (!role) {
-      const roleName = RBAC_ROLE_BY_COMPANY_ROLE[invitation.role];
-      role = await tx.role.findUnique({
-        where: { companyId_name: { companyId: invitation.companyId, name: roleName } },
-      });
-    }
-    if (!role) {
-      const roles = await seedCompanyRoles(tx, invitation.companyId);
-      role = roles.find((item) => item.name === RBAC_ROLE_BY_COMPANY_ROLE[invitation.role]) ?? null;
-    }
-    if (!role) {
-      throw new ApiError(
-        StatusCodes.INTERNAL_SERVER_ERROR,
-        'No se pudo asignar un rol al usuario',
-        'MEMBERSHIP_ROLE_MISSING'
-      );
-    }
-
+    const role = await resolveInvitationRole(tx, invitation);
     const membership = await tx.membership.create({
       data: {
         userId: user.id,

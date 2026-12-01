@@ -1,6 +1,6 @@
 # Autenticación y autorización multi-tenant (ERP Unyx)
 
-> **Estado: 2026-12-01 (Fases 1A/1B.2).** Vive **solo** en la base PostgreSQL
+> **Estado: 2026-12-01 (Fases 1A/1B.3).** Vive **solo** en la base PostgreSQL
 > del ERP (`unyx-postgres`). No toca la base de Altosa ni el catálogo del
 > cliente.
 >
@@ -117,9 +117,30 @@ Access token (15 min en memoria del frontend):
 ### Invitaciones
 
 - `POST /api/v1/invitations` crea una invitación con `role` legado y `roleId`.
-- `POST /api/v1/auth/accept-invitation` crea un usuario nuevo + membership.
-- **Pendiente 1B.3:** invitar/aceptar un email que ya tiene cuenta para unirse a
-  un segundo workspace desde la UI.
+  Acepta emails de cuentas existentes; bloquea auto-invitación, miembros activos
+  del workspace y cuentas inactivas.
+- `GET /api/v1/auth/invitation/:token` devuelve `accountExists` además de
+  empresa, email, rol y expiración.
+- `POST /api/v1/auth/accept-invitation` (autenticación opcional):
+  - Cuenta nueva: requiere nombre, apellido y contraseña; crea `User` +
+    membership.
+  - Cuenta existente: exige sesión iniciada con el mismo email de la
+    invitación; crea o reactiva la membership sin duplicar `User` y emite una
+    sesión con ese workspace activo. Sin sesión responde `AUTH_LOGIN_REQUIRED`.
+- Los links de correo siguen usando `/register?invite=<token>` (compatibilidad
+  de despliegue); `/invite/<token>` atiende la aceptación con sesión y el
+  retorno del login para cuentas existentes.
+- La aceptación elimina la invitación (no se conserva `acceptedAt`).
+
+### Crear espacio de trabajo
+
+- `POST /api/v1/auth/workspaces` (JWT) crea `Company` en `TRIAL`, siembra los
+  roles RBAC y crea la membership owner del usuario. Devuelve una sesión nueva
+  con el workspace creado como activo y audita `workspace.create`.
+- No modifica `User.companyId`/`User.role` legados; el workspace nuevo se
+  resuelve por `Membership`.
+- UI: **Crear espacio de trabajo** en el `CompanySwitcher`; el frontend limpia
+  la caché de queries y navega al dashboard del nuevo workspace.
 
 ### Permisos
 
@@ -155,6 +176,7 @@ Access token (15 min en memoria del frontend):
 - `POST /api/v1/auth/refresh`
 - `POST /api/v1/auth/logout`
 - `POST /api/v1/auth/switch-company`
+- `POST /api/v1/auth/workspaces`
 - `GET /api/v1/auth/me`
 - `GET /api/v1/users`
 - `GET/POST/DELETE /api/v1/invitations`
@@ -177,8 +199,6 @@ Access token (15 min en memoria del frontend):
 
 ## 7. Pendiente
 
-- Fase 1B.3: invitaciones/aceptación de usuarios existentes y creación de
-  workspaces nuevos desde una cuenta existente.
 - Fase 1C: consola `PlatformAdmin`, impersonación auditada, billing.
 - RLS para tablas de auth con lookup security-definer.
 - Jobs/workers con contexto tenant.
