@@ -1,13 +1,24 @@
 'use client';
 
 import Link from 'next/link';
-import { CreditCard, Mail, Sparkles } from 'lucide-react';
+import { CreditCard, FileText, Loader2, Mail, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import { InvoiceStatusBadge } from '@/features/billing/components/InvoiceStatusBadge';
+import { useTenantInvoices } from '@/features/billing/hooks/useBilling';
 import { CompanyStatusBadge } from '@/features/platform/components/PlatformBadges';
-import { formatCurrency, formatDateTime } from '@/lib/formatters';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/formatters';
+import { getApiErrorMessage } from '@/lib/utils';
 
 const LIMIT_LABELS: Record<string, string> = {
   maxUsers: 'Usuarios',
@@ -16,8 +27,27 @@ const LIMIT_LABELS: Record<string, string> = {
 };
 
 export default function BillingSettingsPage() {
-  const { company } = useCurrentUser();
+  const { company, user } = useCurrentUser();
+  const canViewBilling = user?.role === 'OWNER';
   const plan = company?.plan ?? null;
+  const invoicesQuery = useTenantInvoices({ limit: 50 }, canViewBilling);
+  const invoices = invoicesQuery.data?.data ?? [];
+
+  if (!canViewBilling) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Facturación</h1>
+          <p className="text-muted-foreground">Plan y límites de tu suscripción</p>
+        </div>
+        <Card>
+          <CardContent className="py-8 text-sm text-slate-600">
+            Solo el propietario del espacio de trabajo puede consultar la facturación.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -121,6 +151,70 @@ export default function BillingSettingsPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <FileText className="h-5 w-5" />
+            Facturas de suscripción
+          </CardTitle>
+          <CardDescription>
+            Facturas emitidas por el equipo de plataforma para este espacio de trabajo.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {invoicesQuery.isLoading ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Cargando facturas...
+            </div>
+          ) : invoicesQuery.isError ? (
+            <p className="py-6 text-sm text-rose-600">
+              {getApiErrorMessage(
+                invoicesQuery.error,
+                'No se pudieron cargar las facturas'
+              )}
+            </p>
+          ) : invoices.length === 0 ? (
+            <p className="py-6 text-sm text-slate-500">Aún no hay facturas emitidas.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Número</TableHead>
+                  <TableHead>Periodo</TableHead>
+                  <TableHead>Total</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead>Vencimiento / pago</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {invoices.map((invoice) => (
+                  <TableRow key={invoice.id}>
+                    <TableCell className="font-mono text-xs">{invoice.number}</TableCell>
+                    <TableCell className="text-xs text-slate-500">
+                      {formatDate(invoice.periodStart)} — {formatDate(invoice.periodEnd)}
+                    </TableCell>
+                    <TableCell className="text-sm font-medium">
+                      {formatCurrency(invoice.total, invoice.currency)}
+                    </TableCell>
+                    <TableCell>
+                      <InvoiceStatusBadge status={invoice.status} />
+                    </TableCell>
+                    <TableCell className="text-xs text-slate-500">
+                      {invoice.paidAt
+                        ? `Pagada ${formatDateTime(invoice.paidAt)}`
+                        : invoice.dueAt
+                          ? `Vence ${formatDateTime(invoice.dueAt)}`
+                          : '—'}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

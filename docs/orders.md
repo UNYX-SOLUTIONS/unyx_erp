@@ -45,6 +45,10 @@ Campos principales:
 Los ítems y el historial tienen `companyId` y FK compuesta con la orden; RLS
 protege las tablas de pedidos.
 
+La creación de pedidos aplica `Company.plan.limits.maxMonthlyOrders` (mes UTC).
+Al alcanzar el límite responde `PLAN_LIMIT_ORDERS` y la transacción revierte la
+secuencia del pedido.
+
 ## 3. Estados y transiciones
 
 Estados:

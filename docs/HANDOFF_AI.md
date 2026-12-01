@@ -4,7 +4,7 @@
 >
 > **Ruta SaaS (Fase 0 aprobada, 2026-12-01).** Ver [`saas-fase-0.md`](./saas-fase-0.md). Altosa queda como integración dedicada del tenant Altosa; los nuevos tenants operan en el ERP. El modelo `User.companyId` actual es transitorio; el objetivo es `User` global + `Membership` + `PlatformAdmin`.
 >
-> **Fase 1A + 1B.1 + 1B.2 + 1B.3 + 1C implementadas (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa, permisos por membership, `companyId` en tablas hijas y RLS forzado por tenant con rol `unyx_app` + contexto transaccional. En producción son obligatorias `DATABASE_URL_APP` y `APP_DB_PASSWORD`. La Fase 1B.3 agrega invitaciones/aceptación de usuarios existentes y creación de workspaces; la Fase 1C agrega consola de plataforma, planes e impersonación auditada de solo lectura. Queda pendiente 1C.1 (enforcement de límites y pagos). Ver [`saas-fase-1.md`](./saas-fase-1.md).
+> **Fase 1A + 1B.1 + 1B.2 + 1B.3 + 1C + 1C.1 implementadas (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa, permisos por membership, `companyId` en tablas hijas y RLS forzado por tenant con rol `unyx_app` + contexto transaccional. En producción son obligatorias `DATABASE_URL_APP` y `APP_DB_PASSWORD`. La Fase 1B.3 agrega invitaciones/aceptación de usuarios existentes y creación de workspaces; la Fase 1C agrega consola de plataforma, planes e impersonación auditada de solo lectura; 1C.1 aplica límites de plan y facturación manual. Queda pendiente 1C.2 (pasarela de pagos). Ver [`saas-fase-1.md`](./saas-fase-1.md).
 >
 > **Estado funcional actual (2026-12-01):** ERP multi-tenant (`Company` + `User` global + `Membership` + `PlatformAdmin`), permisos por workspace y RLS por `companyId`. Módulo de Pedidos en el ERP con flujo Lead → Contactos → Productos, lista y detalle reales; ver [`orders.md`](./orders.md). Altosa sigue dedicada al tenant Altosa; el catálogo/inventario nativo para tenants nuevos es Fase 2.
 
@@ -365,7 +365,7 @@ pnpm type-check && pnpm lint && pnpm build
 
 ## 11. Auth multi-tenant (ERP) — estado actual
 
-Desde el 2026-12-01 (Fases 1A/1C):
+Desde el 2026-12-01 (Fases 1A/1C.1):
 
 - `Company` es el workspace; `User` es identidad global; `Membership` une
   usuario + empresa + rol (`isOwner`, `status`). Un usuario puede pertenecer a
@@ -394,9 +394,15 @@ Desde el 2026-12-01 (Fases 1A/1C):
   token con `impersonatedById`, solo lectura y auditoría inicio/fin. Las
   escrituras se bloquean con `impersonationGuard`.
 - Planes (1C): tabla `plans`, `Company.planId`, seed Starter/Pro/Enterprise y
-  asignación desde la consola. Límites como metadata; enforcement en 1C.1.
+  asignación desde la consola.
+- Límites (1C.1): `maxUsers` en invitación/aceptación y `maxMonthlyOrders` en
+  creación de pedidos, con advisory lock por empresa. `maxWarehouses` espera el
+  endpoint de bodegas.
+- Facturación (1C.1): `PlatformInvoice` + emisión manual en la consola; el Owner
+  consulta `/api/v1/billing/invoices` y la página de billing. Pasarela de pagos
+  pendiente en 1C.2.
 - Endpoints: `/api/v1/auth/*` (incluye `/workspaces`), `/api/v1/users`,
-  `/api/v1/invitations`, `/api/v1/platform/*`.
+  `/api/v1/invitations`, `/api/v1/platform/*`, `/api/v1/billing/invoices`.
 - Detalle completo: `docs/auth-multi-tenant.md` y `docs/saas-fase-1.md`.
 
 Regla: **no leer `companyId` de parámetros/body del cliente**; siempre del

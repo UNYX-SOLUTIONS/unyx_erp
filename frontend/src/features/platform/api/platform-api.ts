@@ -2,6 +2,12 @@ import { apiClient } from '@/lib/api-client';
 import type { ApiResponse } from '@/types/api-types';
 import type { AuthResponse } from '@/features/auth/types/auth-types';
 import type {
+  CreateInvoicePayload,
+  InvoiceListParams,
+  SubscriptionInvoice,
+  UpdateInvoicePayload,
+} from '@/features/billing/types/billing-types';
+import type {
   CreatePlanPayload,
   PlatformAuditLog,
   PlatformAuditParams,
@@ -56,6 +62,30 @@ export const platformApi = {
   updatePlan: async (planId: string, input: UpdatePlanPayload) => {
     const response = await apiClient.patch<ApiResponse<PlatformPlanSummary>>(
       `/api/v1/platform/plans/${planId}`,
+      input
+    );
+    return response.data;
+  },
+
+  listCompanyInvoices: async (companyId: string, params: InvoiceListParams = {}) => {
+    const response = await apiClient.get<ApiResponse<SubscriptionInvoice[]>>(
+      `/api/v1/platform/companies/${companyId}/invoices`,
+      { params }
+    );
+    return response.data;
+  },
+
+  createCompanyInvoice: async (companyId: string, input: CreateInvoicePayload) => {
+    const response = await apiClient.post<ApiResponse<SubscriptionInvoice>>(
+      `/api/v1/platform/companies/${companyId}/invoices`,
+      input
+    );
+    return response.data;
+  },
+
+  updateInvoice: async (invoiceId: string, input: UpdateInvoicePayload) => {
+    const response = await apiClient.patch<ApiResponse<SubscriptionInvoice>>(
+      `/api/v1/platform/invoices/${invoiceId}`,
       input
     );
     return response.data;

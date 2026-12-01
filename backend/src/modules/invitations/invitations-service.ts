@@ -3,6 +3,7 @@ import type { CompanyRole, Invitation } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { ApiError } from '../../utils/api-error';
 import { writeAudit } from '../../utils/audit';
+import { assertCanInviteUser } from '../billing/plan-limits';
 import { buildInvitationUrl, sendInvitationEmail } from './invitation-email';
 import {
   createInvitationToken,
@@ -90,6 +91,8 @@ export async function createInvitation(
       );
     }
   }
+
+  await assertCanInviteUser(prisma, actor.companyId, input.email);
 
   const roleName = getRoleNameForCompanyRole(input.role);
   const role = await prisma.role.findUnique({

@@ -10,6 +10,7 @@ import { contificoProxyRoutes } from '../integrations/altosa/altosa-contifico-pr
 import { kommoRoutes } from '../integrations/kommo/kommo-routes';
 import { metaFeedAdminRoutes } from '../modules/meta-feed/meta-feed-routes';
 import { platformRoutes } from '../modules/platform/platform-routes';
+import { billingRoutes } from '../modules/billing/billing-routes';
 
 export const router = Router();
 
@@ -27,3 +28,4 @@ router.use('/integrations/contifico', contificoProxyRoutes);
 router.use('/integrations/kommo', kommoRoutes);
 router.use('/integrations/meta', metaFeedAdminRoutes);
 router.use('/platform', platformRoutes);
+router.use('/billing', billingRoutes);

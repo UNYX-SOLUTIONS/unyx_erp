@@ -45,8 +45,11 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
 - **Fase 1C implementada**: consola `/platform` para `PlatformAdmin`, gestión de
   empresas/planes, auditoría de plataforma e impersonación de solo lectura con
   cookie separada y bloqueo de escrituras. `Company.planId` + tabla `plans`;
-  billing del workspace muestra plan/límites. Pendiente 1C.1: enforcement de
-  límites y pagos.
+  billing del workspace muestra plan/límites.
+- **Fase 1C.1 implementada**: límites `maxUsers` y `maxMonthlyOrders` aplicados
+  en invitaciones/aceptación y pedidos; `PlatformInvoice` para facturas de
+  suscripción manuales, visibles para el Owner. Pendiente 1C.2: pasarela de
+  pagos y enforcement de bodegas.
 
 ### Actualización 2026-11-18
 

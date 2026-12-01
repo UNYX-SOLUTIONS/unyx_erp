@@ -8,31 +8,33 @@ datasource db {
 }
 
 model Company {
-  id            String        @id @default(cuid())
-  name          String
-  slug          String        @unique
-  legalName     String?
-  taxId         String?       @unique
-  email         String?
-  phone         String?
-  address       String?
-  logoUrl       String?
-  currency      String        @default("USD")
-  timezone      String        @default("America/Guayaquil")
-  locale        String        @default("es-EC")
-  isActive      Boolean       @default(true)
-  orderSequence Int           @default(0)
-  status        CompanyStatus @default(ACTIVE)
-  trialEndsAt   DateTime?
-  settings      Json?
-  country       String        @default("EC")
-  planId        String?
+  id              String        @id @default(cuid())
+  name            String
+  slug            String        @unique
+  legalName       String?
+  taxId           String?       @unique
+  email           String?
+  phone           String?
+  address         String?
+  logoUrl         String?
+  currency        String        @default("USD")
+  timezone        String        @default("America/Guayaquil")
+  locale          String        @default("es-EC")
+  isActive        Boolean       @default(true)
+  orderSequence   Int           @default(0)
+  invoiceSequence Int           @default(0)
+  status          CompanyStatus @default(ACTIVE)
+  trialEndsAt     DateTime?
+  settings        Json?
+  country         String        @default("EC")
+  planId          String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
   plan               Plan?                @relation(fields: [planId], references: [id], onDelete: SetNull)
+  platformInvoices   PlatformInvoice[]
   branches           Branch[]
   warehouses         Warehouse[]
   users              User[]
@@ -88,7 +90,8 @@ model Plan {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  companies Company[]
+  companies        Company[]
+  platformInvoices PlatformInvoice[]
 
   @@index([isActive])
   @@map("plans")
@@ -171,6 +174,13 @@ enum PlatformAdminLevel {
   ADMIN
   SUPPORT
   BILLING
+}
+
+enum PlatformInvoiceStatus {
+  OPEN
+  PAID
+  VOID
+  OVERDUE
 }
 
 enum IntegrationProvider {
@@ -407,6 +417,33 @@ model TenantIntegration {
   @@unique([companyId, provider])
   @@index([companyId, isEnabled])
   @@map("tenant_integrations")
+}
+
+model PlatformInvoice {
+  id              String                @id @default(cuid())
+  companyId       String
+  planId          String?
+  number          String                @unique
+  status          PlatformInvoiceStatus @default(OPEN)
+  currency        String                @default("USD")
+  amount          Decimal               @db.Decimal(10, 2)
+  taxAmount       Decimal               @default(0) @db.Decimal(10, 2)
+  total           Decimal               @db.Decimal(10, 2)
+  periodStart     DateTime
+  periodEnd       DateTime
+  dueAt           DateTime?
+  paidAt          DateTime?
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  plan    Plan?   @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status])
+  @@index([createdAt])
+  @@map("platform_invoices")
 }
 
 model PlatformAuditLog {

@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Building2, Eye, Loader2, Shield, Users } from 'lucide-react';
+import { ArrowLeft, Building2, Eye, FileText, Loader2, Shield, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -24,12 +26,16 @@ import {
 } from '@/components/ui/table';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import type { CompanyStatus } from '@/features/auth/types/auth-types';
+import { InvoiceStatusBadge } from '@/features/billing/components/InvoiceStatusBadge';
 import { CompanyStatusBadge } from '@/features/platform/components/PlatformBadges';
 import {
+  useCompanyInvoices,
+  useCreateCompanyInvoice,
   usePlatformCompany,
   usePlatformPlans,
   useStartImpersonation,
   useUpdateCompany,
+  useUpdateInvoice,
 } from '@/features/platform/hooks/usePlatform';
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/formatters';
 import { getApiErrorMessage } from '@/lib/utils';
@@ -38,16 +44,42 @@ export default function PlatformCompanyDetailPage() {
   const params = useParams<{ id: string }>();
   const companyId = params.id;
   const { platformAdmin } = useCurrentUser();
+  const canViewInvoices =
+    platformAdmin?.level === 'OWNER' ||
+    platformAdmin?.level === 'ADMIN' ||
+    platformAdmin?.level === 'BILLING';
   const companyQuery = usePlatformCompany(companyId);
   const plansQuery = usePlatformPlans(true);
   const updateCompany = useUpdateCompany(companyId);
   const startImpersonation = useStartImpersonation();
+  const invoicesQuery = useCompanyInvoices(
+    companyId,
+    { limit: 20 },
+    canViewInvoices
+  );
+  const createInvoice = useCreateCompanyInvoice(companyId);
+  const updateInvoice = useUpdateInvoice();
 
   const company = companyQuery.data?.data;
   const plans = plansQuery.data?.data ?? [];
+  const invoices = invoicesQuery.data?.data ?? [];
 
   const [status, setStatus] = useState<CompanyStatus>('ACTIVE');
   const [planId, setPlanId] = useState<string>('none');
+  const [periodStart, setPeriodStart] = useState(() => {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+      .toISOString()
+      .slice(0, 10);
+  });
+  const [periodEnd, setPeriodEnd] = useState(() => {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0))
+      .toISOString()
+      .slice(0, 10);
+  });
+  const [invoiceAmount, setInvoiceAmount] = useState('');
+  const [invoiceNotes, setInvoiceNotes] = useState('');
 
   useEffect(() => {
     if (!company) {
@@ -63,6 +95,25 @@ export default function PlatformCompanyDetailPage() {
     canChangeStatus || platformAdmin?.level === 'BILLING';
   const canImpersonate =
     canChangeStatus || platformAdmin?.level === 'SUPPORT';
+  const canManageInvoices = canViewInvoices;
+
+  const handleCreateInvoice = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    createInvoice.mutate(
+      {
+        periodStart,
+        periodEnd,
+        amount: invoiceAmount ? Number(invoiceAmount) : undefined,
+        notes: invoiceNotes.trim() || null,
+      },
+      {
+        onSuccess: () => {
+          setInvoiceAmount('');
+          setInvoiceNotes('');
+        },
+      }
+    );
+  };
 
   if (companyQuery.isLoading) {
     return (
@@ -383,6 +434,151 @@ export default function PlatformCompanyDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      {canViewInvoices && (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <FileText className="h-5 w-5" />
+            Facturación
+          </CardTitle>
+          <CardDescription>
+            Facturas de suscripción del workspace. El cobro es manual; la pasarela de pagos
+            queda para una fase posterior.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {canManageInvoices && (
+            <form onSubmit={handleCreateInvoice} className="grid gap-3 sm:grid-cols-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="invoice-period-start">Desde</Label>
+                <Input
+                  id="invoice-period-start"
+                  type="date"
+                  value={periodStart}
+                  onChange={(event) => setPeriodStart(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="invoice-period-end">Hasta</Label>
+                <Input
+                  id="invoice-period-end"
+                  type="date"
+                  value={periodEnd}
+                  onChange={(event) => setPeriodEnd(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="invoice-amount">Monto (opcional)</Label>
+                <Input
+                  id="invoice-amount"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={invoiceAmount}
+                  onChange={(event) => setInvoiceAmount(event.target.value)}
+                  placeholder={company.plan ? 'Precio del plan' : 'Requerido sin plan'}
+                />
+              </div>
+              <div className="flex items-end">
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={createInvoice.isPending}
+                >
+                  {createInvoice.isPending && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
+                  Emitir factura
+                </Button>
+              </div>
+              <div className="sm:col-span-4">
+                <Input
+                  value={invoiceNotes}
+                  onChange={(event) => setInvoiceNotes(event.target.value)}
+                  placeholder="Notas internas de la factura (opcional)"
+                />
+              </div>
+            </form>
+          )}
+
+          {invoicesQuery.isError ? (
+            <p className="text-sm text-rose-600">
+              {getApiErrorMessage(
+                invoicesQuery.error,
+                'No se pudieron cargar las facturas'
+              )}
+            </p>
+          ) : invoices.length === 0 ? (
+            <p className="text-sm text-slate-500">Sin facturas emitidas.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Número</TableHead>
+                  <TableHead>Periodo</TableHead>
+                  <TableHead>Total</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {invoices.map((invoice) => (
+                  <TableRow key={invoice.id}>
+                    <TableCell className="font-mono text-xs">{invoice.number}</TableCell>
+                    <TableCell className="text-xs text-slate-500">
+                      {formatDate(invoice.periodStart)} — {formatDate(invoice.periodEnd)}
+                    </TableCell>
+                    <TableCell className="text-sm font-medium">
+                      {formatCurrency(invoice.total, invoice.currency)}
+                    </TableCell>
+                    <TableCell>
+                      <InvoiceStatusBadge status={invoice.status} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {canManageInvoices && invoice.status !== 'VOID' && (
+                        <div className="flex justify-end gap-2">
+                          {invoice.status !== 'PAID' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={updateInvoice.isPending}
+                              onClick={() =>
+                                updateInvoice.mutate({
+                                  invoiceId: invoice.id,
+                                  input: { status: 'PAID' },
+                                })
+                              }
+                            >
+                              Marcar pagada
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={updateInvoice.isPending}
+                            onClick={() =>
+                              updateInvoice.mutate({
+                                invoiceId: invoice.id,
+                                input: { status: 'VOID' },
+                              })
+                            }
+                          >
+                            Anular
+                          </Button>
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 # Fase 1 — Identidad, workspaces y membresías (estado)
 
-> **Estado:** Fase 1A, 1B.1, 1B.2, 1B.3 y 1C implementadas el 2026-12-01. Queda
-> pendiente el enforcement de límites y la pasarela de pagos (Fase 1C.1).
+> **Estado:** Fase 1A, 1B.1, 1B.2, 1B.3, 1C y 1C.1 (límites + facturación
+> manual) implementadas el 2026-12-01. Queda pendiente la pasarela de pagos
+> (Fase 1C.2).
 >
 > Objetivo de Fase 1: `User` global + `Membership` por workspace +
 > `PlatformAdmin`, con permisos por workspace, cambio de espacio de trabajo y
@@ -167,7 +168,9 @@ Migración `20261201223000_platform_console`:
 
 - Nueva tabla `plans` (`code`, `name`, `description`, `priceMonthly`,
   `currency`, `limits` JSON, `isActive`) con seed `STARTER`, `PRO` y
-  `ENTERPRISE`; las empresas existentes quedaron en `STARTER`.
+  `ENTERPRISE`; las empresas existentes quedaron en `ENTERPRISE` para no
+  limitar operaciones ya en curso. Los workspaces nuevos se crean en
+  `STARTER`.
 - `Company.planId` + relación `Plan` (`ON DELETE SET NULL`).
 - `Session.impersonatedById` e `impersonationReadOnly` para sesiones de
   impersonación refrescables y auditables.
@@ -209,6 +212,46 @@ Frontend:
 - `/operations/settings/billing` muestra plan, precio, fin de prueba, estado y
   límites del workspace, con CTA a ventas.
 
+### Fase 1C.1 — Límites de plan y facturación manual
+
+Migración `20261201233000_billing_invoices`:
+
+- `Company.invoiceSequence` para numeración por workspace.
+- `PlatformInvoice` (`number`, `status`, `currency`, `amount`, `taxAmount`,
+  `total`, periodo, vencimiento, pago, notas, `createdByUserId`) con
+  `companyId` y `planId`.
+- La factura vive fuera de RLS como dato de plataforma; los endpoints tenant
+  filtran explícitamente por `companyId` del JWT.
+
+Límites:
+
+- `backend/src/modules/billing/plan-limits.ts` lee `Company.plan.limits` y aplica
+  `maxUsers` y `maxMonthlyOrders`; los límites ausentes/null son ilimitados.
+- Invitación: cuenta memberships activas + invitaciones pendientes (excluyendo
+  el mismo email) + 1. Si excede `maxUsers` responde `PLAN_LIMIT_USERS`.
+- Aceptación: si la membership no estaba activa, exige un asiento libre; si ya
+  estaba activa no consume otro. Responde `PLAN_LIMIT_USERS`.
+- Pedidos: al crear un pedido se cuentan los pedidos del mes UTC; si alcanza
+  `maxMonthlyOrders` responde `PLAN_LIMIT_ORDERS` y la transacción revierte.
+- Los chequeos usan `pg_advisory_xact_lock(hashtext(companyId))` para evitar
+  sobrecupo por concurrencia. `maxWarehouses` queda listo en el plan, pero aún
+  no hay endpoint de creación de bodegas que lo aplique.
+
+Facturación manual:
+
+- `GET/POST /api/v1/platform/companies/:id/invoices` (listar/emitir) y
+  `PATCH /api/v1/platform/invoices/:id` (estado, pago, notas). Solo
+  OWNER/ADMIN/BILLING de plataforma.
+- La emisión toma el precio del plan si no se envía monto; calcula `total` con
+  redondeo a 2 decimales, genera número
+  `INV-<slug>-<secuencia>-<companyId8>` y audita
+  `platform.invoice.create/update`.
+- `GET /api/v1/billing/invoices` (OWNER del tenant) lista las facturas del
+  workspace; la página `/operations/settings/billing` muestra plan, límites y
+  facturas, y oculta el acceso a roles distintos de Owner.
+- El cobro se registra manualmente (OPEN/PAID/VOID/OVERDUE). La pasarela de
+  pagos, conciliación automática y dunning quedan para 1C.2.
+
 ## 2. Comportamiento resultante
 
 - Un usuario puede pertenecer a varias empresas.
@@ -222,10 +265,10 @@ Frontend:
 
 ## 3. Pendiente
 
-### Fase 1C.1 — Enforcement y pagos
+### Fase 1C.2 — Pasarela de pagos
 
-- Enforcement de límites por plan (usuarios, bodegas, pedidos/mes).
-- Pasarela de pagos/cobros y facturas de suscripción.
+- Pasarela de pagos, conciliación automática, cobros recurrentes y dunning.
+- Enforcement de `maxWarehouses` cuando exista el endpoint de creación.
 - Auditoría de accesos a datos de tenant durante impersonación si el negocio lo
   requiere (hoy se auditan inicio/fin, no cada lectura).
 
@@ -291,3 +334,6 @@ Frontend:
 - 1C: `pnpm type-check`, `pnpm lint` y `pnpm build` validados. Pendiente aplicar
   la migración `20261201223000_platform_console` y probar en local el flujo
   completo de consola, suspensión e impersonación con un `PlatformAdmin` real.
+- 1C.1: compilación/tipado validados. Pendiente aplicar
+  `20261201233000_billing_invoices` y probar límites concurrentes, facturación
+  manual y acceso Owner a `/billing/invoices`.

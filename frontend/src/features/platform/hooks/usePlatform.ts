@@ -6,6 +6,11 @@ import { toast } from 'sonner';
 import { authApi } from '@/features/auth/api/auth-api';
 import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { getApiErrorMessage } from '@/lib/utils';
+import type {
+  CreateInvoicePayload,
+  InvoiceListParams,
+  UpdateInvoicePayload,
+} from '@/features/billing/types/billing-types';
 import { platformApi } from '../api/platform-api';
 import type {
   CreatePlanPayload,
@@ -82,6 +87,62 @@ export function useUpdatePlan(planId: string) {
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'No se pudo actualizar el plan'));
+    },
+  });
+}
+
+export function useCompanyInvoices(
+  companyId: string,
+  params: InvoiceListParams = {},
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ['platform', 'company', companyId, 'invoices', params],
+    queryFn: () => platformApi.listCompanyInvoices(companyId, params),
+    enabled: Boolean(companyId) && enabled,
+  });
+}
+
+export function useCreateCompanyInvoice(companyId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateInvoicePayload) =>
+      platformApi.createCompanyInvoice(companyId, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['platform', 'company', companyId, 'invoices'],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['platform', 'company', companyId] });
+      void queryClient.invalidateQueries({ queryKey: AUDIT_KEY });
+      toast.success('Factura creada');
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'No se pudo crear la factura'));
+    },
+  });
+}
+
+export function useUpdateInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      invoiceId,
+      input,
+    }: {
+      invoiceId: string;
+      input: UpdateInvoicePayload;
+    }) => platformApi.updateInvoice(invoiceId, input),
+    onSuccess: (response) => {
+      const companyId = response.data.companyId;
+      void queryClient.invalidateQueries({
+        queryKey: ['platform', 'company', companyId, 'invoices'],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['platform', 'company', companyId] });
+      void queryClient.invalidateQueries({ queryKey: AUDIT_KEY });
+      toast.success('Factura actualizada');
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'No se pudo actualizar la factura'));
     },
   });
 }

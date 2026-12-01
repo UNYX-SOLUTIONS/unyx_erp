@@ -1,6 +1,6 @@
 # Autenticación y autorización multi-tenant (ERP Unyx)
 
-> **Estado: 2026-12-01 (Fases 1A/1C).** Vive **solo** en la base PostgreSQL
+> **Estado: 2026-12-01 (Fases 1A/1C.1).** Vive **solo** en la base PostgreSQL
 > del ERP (`unyx-postgres`). No toca la base de Altosa ni el catálogo del
 > cliente.
 >
@@ -20,6 +20,10 @@ Company (workspace/tenant)
 
 Plan
   id, code @unique, name, description, priceMonthly, currency, limits, isActive
+
+PlatformInvoice
+  id, companyId, planId?, number @unique, status, amount, taxAmount, total
+  periodStart, periodEnd, dueAt, paidAt, notes, createdByUserId
 
 User (identidad global)
   id, email @unique, username @unique, passwordHash
@@ -172,8 +176,12 @@ Access token (15 min en memoria del frontend):
   limpia la cookie y audita el fin. La sesión normal del admin se conserva.
 - Empresas `SUSPENDED/CANCELLED` no resuelven memberships para login, refresh,
   switch ni invitaciones; al suspender/cancelar se revocan sus sesiones.
-- Los planes asignan `limits` (usuarios, bodegas, pedidos/mes) como metadata;
-  el enforcement y los pagos quedan para 1C.1.
+- Los planes aplican `maxUsers` (invitación/aceptación) y
+  `maxMonthlyOrders` (creación de pedidos) con advisory lock por empresa.
+  `maxWarehouses` queda definido a la espera del endpoint de bodegas.
+- Facturación: la consola emite facturas de suscripción manuales
+  (`PlatformInvoice`) y el Owner del tenant las consulta en
+  `/api/v1/billing/invoices`. La pasarela de pagos queda para 1C.2.
 
 ### Permisos
 
@@ -221,6 +229,9 @@ Access token (15 min en memoria del frontend):
 - `POST /api/v1/platform/impersonation/end`
 - `GET/POST/PATCH /api/v1/platform/plans`
 - `GET /api/v1/platform/audit`
+- `GET/POST /api/v1/platform/companies/:id/invoices`
+- `PATCH /api/v1/platform/invoices/:id`
+- `GET /api/v1/billing/invoices` (Owner del tenant)
 
 ## 6. Migraciones y operación
 
@@ -231,6 +242,8 @@ Access token (15 min en memoria del frontend):
 - `20261201210000_enable_rls`: RLS, rol `unyx_app`, políticas.
 - `20261201223000_platform_console`: planes, `Company.planId` y campos de
   impersonación en `Session`.
+- `20261201233000_billing_invoices`: `Company.invoiceSequence` y
+  `PlatformInvoice` para facturación SaaS manual.
 - Backfill: `pnpm backfill:memberships` (idempotente).
 - RLS local: definir `APP_DB_PASSWORD`/`DATABASE_URL_APP` y ejecutar
   `pnpm rls:setup-role` después de migrar.
@@ -240,7 +253,8 @@ Access token (15 min en memoria del frontend):
 
 ## 7. Pendiente
 
-- Fase 1C.1: enforcement de límites de plan, pagos/cobros y facturas SaaS.
+- Fase 1C.2: pasarela de pagos, cobros recurrentes y conciliación automática.
+- Enforcement de `maxWarehouses` cuando exista el endpoint de bodegas.
 - RLS para tablas de auth con lookup security-definer.
 - Jobs/workers con contexto tenant.
 - Limpieza final de `User.companyId`, `User.role`, `UserRole` cuando el cutover

@@ -2,6 +2,12 @@ import { Router } from 'express';
 import { authenticate } from '../../middlewares/auth-middleware';
 import { requirePlatformAdmin } from '../../middlewares/platform-middleware';
 import { validate } from '../../middlewares/validate-middleware';
+import {
+  createInvoiceSchema,
+  invoiceIdParamSchema,
+  invoiceListQuerySchema,
+  updateInvoiceSchema,
+} from '../billing/billing-schema';
 import * as platformController from './platform-controller';
 import {
   companyIdParamSchema,
@@ -49,6 +55,30 @@ platformRoutes.post(
   validate(companyIdParamSchema, 'params'),
   validate(impersonateSchema),
   platformController.startImpersonation
+);
+
+platformRoutes.get(
+  '/companies/:id/invoices',
+  requirePlatformAdmin('OWNER', 'ADMIN', 'BILLING'),
+  validate(companyIdParamSchema, 'params'),
+  validate(invoiceListQuerySchema, 'query'),
+  platformController.listCompanyInvoices
+);
+
+platformRoutes.post(
+  '/companies/:id/invoices',
+  requirePlatformAdmin('OWNER', 'ADMIN', 'BILLING'),
+  validate(companyIdParamSchema, 'params'),
+  validate(createInvoiceSchema),
+  platformController.createCompanyInvoice
+);
+
+platformRoutes.patch(
+  '/invoices/:id',
+  requirePlatformAdmin('OWNER', 'ADMIN', 'BILLING'),
+  validate(invoiceIdParamSchema, 'params'),
+  validate(updateInvoiceSchema),
+  platformController.updateInvoice
 );
 
 platformRoutes.get(

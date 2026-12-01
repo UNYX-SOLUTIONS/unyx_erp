@@ -48,7 +48,8 @@ VALUES
   (gen_random_uuid()::text, 'ENTERPRISE', 'Enterprise', 'Operación multiempresa sin límites base', 199, 'USD',
    '{"maxUsers":null,"maxWarehouses":null,"maxMonthlyOrders":null}'::jsonb, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
--- Backfill: empresas existentes al plan Starter.
+-- Backfill: empresas existentes a Enterprise para no limitar operaciones ya en
+-- curso. Los workspaces nuevos se crean en Starter.
 UPDATE "companies"
-SET "planId" = (SELECT "id" FROM "plans" WHERE "code" = 'STARTER')
+SET "planId" = (SELECT "id" FROM "plans" WHERE "code" = 'ENTERPRISE')
 WHERE "planId" IS NULL;

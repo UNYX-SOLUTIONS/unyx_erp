@@ -14,6 +14,7 @@ import {
 } from '../../utils/jwt';
 import { writeAudit } from '../../utils/audit';
 import { seedCompanyRoles } from './role-templates';
+import { assertCanActivateMembership } from '../billing/plan-limits';
 import type {
   AcceptInvitationInput,
   CreateWorkspaceInput,
@@ -973,10 +974,15 @@ export async function acceptInvitation(
     }
 
     const joined = await prisma.$transaction(async (tx) => {
-      const role = await resolveInvitationRole(tx, invitation);
       const currentMembership = await tx.membership.findUnique({
         where: { userId_companyId: { userId: existing.id, companyId: invitation.companyId } },
       });
+      await assertCanActivateMembership(
+        tx,
+        invitation.companyId,
+        currentMembership?.status === 'ACTIVE'
+      );
+      const role = await resolveInvitationRole(tx, invitation);
       const membership = currentMembership
         ? await tx.membership.update({
             where: { id: currentMembership.id },
@@ -1038,6 +1044,7 @@ export async function acceptInvitation(
   }
 
   const created = await prisma.$transaction(async (tx) => {
+    await assertCanActivateMembership(tx, invitation.companyId, false);
     const username = await resolveUniqueUsername(tx, invitation.email);
     const user = await tx.user.create({
       data: {

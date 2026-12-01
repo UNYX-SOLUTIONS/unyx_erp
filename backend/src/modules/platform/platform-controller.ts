@@ -5,6 +5,12 @@ import { asyncHandler } from '../../utils/async-handler';
 import { ApiError } from '../../utils/api-error';
 import { clearImpersonationCookie, setImpersonationCookie } from '../../utils/auth-cookies';
 import * as platformService from './platform-service';
+import * as billingService from '../billing/billing-service';
+import type {
+  CreateInvoiceInput,
+  InvoiceListQuery,
+  UpdateInvoiceInput,
+} from '../billing/billing-schema';
 import type {
   CreatePlanInput,
   ImpersonateInput,
@@ -82,6 +88,36 @@ export const updatePlan = asyncHandler(async (req: Request, res: Response) => {
 export const listAuditLogs = asyncHandler(async (req: Request, res: Response) => {
   const result = await platformService.listAuditLogs(req.query as unknown as ListAuditQuery);
   sendSuccess(res, result.items, result.meta);
+});
+
+export const listCompanyInvoices = asyncHandler(async (req: Request, res: Response) => {
+  const result = await billingService.listCompanyInvoices(
+    req.params.id as string,
+    req.query as unknown as InvoiceListQuery
+  );
+  sendSuccess(res, result.items, result.meta);
+});
+
+export const createCompanyInvoice = asyncHandler(async (req: Request, res: Response) => {
+  const platformAdmin = requirePlatformAdminContext(req);
+  const invoice = await billingService.createCompanyInvoice(
+    platformAdmin,
+    req.params.id as string,
+    req.body as CreateInvoiceInput,
+    sessionMeta(req)
+  );
+  sendSuccess(res, invoice, undefined, StatusCodes.CREATED);
+});
+
+export const updateInvoice = asyncHandler(async (req: Request, res: Response) => {
+  const platformAdmin = requirePlatformAdminContext(req);
+  const invoice = await billingService.updateInvoice(
+    platformAdmin,
+    req.params.id as string,
+    req.body as UpdateInvoiceInput,
+    sessionMeta(req)
+  );
+  sendSuccess(res, invoice);
 });
 
 export const startImpersonation = asyncHandler(async (req: Request, res: Response) => {
