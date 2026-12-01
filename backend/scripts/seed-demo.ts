@@ -185,8 +185,9 @@ async function main(): Promise<void> {
 
     for (const [index, variant] of product.variants.entries()) {
       await prisma.kbProductVariant.upsert({
-        where: { sku: variant.sku },
+        where: { companyId_sku: { companyId, sku: variant.sku } },
         create: {
+          companyId,
           productId: parent.id,
           sku: variant.sku,
           name: variant.name,

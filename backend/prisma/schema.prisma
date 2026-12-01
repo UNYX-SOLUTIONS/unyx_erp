@@ -40,18 +40,31 @@ model Company {
   tenantIntegrations TenantIntegration[]
   roles              Role[]
   products           Product[]
+  productVariants    ProductVariant[]
+  stocks             Stock[]
+  stockMovements     StockMovement[]
   kbProducts         KbProduct[]
+  kbProductVariants  KbProductVariant[]
   categories         Category[]
   customers          Customer[]
   suppliers          Supplier[]
   sales              Sale[]
+  saleItems          SaleItem[]
+  payments           Payment[]
+  invoices           Invoice[]
   orders             Order[]
   orderItems         OrderItem[]
   orderStatusHistory OrderStatusHistory[]
   purchases          PurchaseOrder[]
+  purchaseOrderItems PurchaseOrderItem[]
+  goodsReceipts      GoodsReceipt[]
   accounts           Account[]
+  journalLines       JournalLine[]
   departments        Department[]
+  positions          Position[]
   employees          Employee[]
+  attendances        Attendance[]
+  payrolls           Payroll[]
   auditLogs          AuditLog[]
 
   @@index([taxId])
@@ -496,6 +509,7 @@ model Product {
 
 model ProductVariant {
   id         String  @id @default(cuid())
+  companyId  String
   productId  String
   sku        String
   name       String
@@ -508,17 +522,20 @@ model ProductVariant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   stocks    Stock[]
   movements StockMovement[]
 
   @@unique([productId, sku])
   @@index([productId])
+  @@index([companyId])
   @@map("product_variants")
 }
 
 model Stock {
   id          String   @id @default(cuid())
+  companyId   String
   productId   String
   variantId   String?
   warehouseId String
@@ -526,12 +543,14 @@ model Stock {
   reserved    Decimal  @default(0) @db.Decimal(14, 4)
   updatedAt   DateTime @updatedAt
 
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   variant   ProductVariant? @relation(fields: [variantId], references: [id])
   warehouse Warehouse       @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
 
   @@unique([productId, variantId, warehouseId])
   @@index([warehouseId])
+  @@index([companyId])
   @@map("stocks")
 }
 
@@ -545,6 +564,7 @@ enum MovementType {
 
 model StockMovement {
   id            String       @id @default(cuid())
+  companyId     String
   productId     String
   variantId     String?
   warehouseId   String
@@ -558,6 +578,7 @@ model StockMovement {
   createdById   String?
   createdAt     DateTime     @default(now())
 
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   product   Product         @relation(fields: [productId], references: [id])
   variant   ProductVariant? @relation(fields: [variantId], references: [id])
   warehouse Warehouse       @relation(fields: [warehouseId], references: [id])
@@ -565,6 +586,7 @@ model StockMovement {
   @@index([productId])
   @@index([warehouseId])
   @@index([createdAt])
+  @@index([companyId])
   @@map("stock_movements")
 }
 
@@ -664,6 +686,7 @@ model PurchaseOrder {
 
 model PurchaseOrderItem {
   id              String  @id @default(cuid())
+  companyId       String
   purchaseOrderId String
   productId       String
   warehouseId     String?
@@ -678,17 +701,20 @@ model PurchaseOrderItem {
   subtotal        Decimal @db.Decimal(14, 2)
   total           Decimal @db.Decimal(14, 2)
 
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product       Product       @relation(fields: [productId], references: [id])
   warehouse     Warehouse?    @relation(fields: [warehouseId], references: [id])
   tax           Tax?          @relation(fields: [taxId], references: [id])
 
   @@index([purchaseOrderId])
+  @@index([companyId])
   @@map("purchase_order_items")
 }
 
 model GoodsReceipt {
   id              String   @id @default(cuid())
+  companyId       String
   purchaseOrderId String
   number          String
   receivedAt      DateTime @default(now())
@@ -697,9 +723,11 @@ model GoodsReceipt {
 
   createdAt DateTime @default(now())
 
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
 
   @@index([purchaseOrderId])
+  @@index([companyId])
   @@map("goods_receipts")
 }
 
@@ -758,6 +786,7 @@ model Sale {
 
 model SaleItem {
   id          String  @id @default(cuid())
+  companyId   String
   saleId      String
   productId   String
   warehouseId String?
@@ -771,17 +800,20 @@ model SaleItem {
   subtotal    Decimal @db.Decimal(14, 2)
   total       Decimal @db.Decimal(14, 2)
 
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   sale      Sale       @relation(fields: [saleId], references: [id], onDelete: Cascade)
   product   Product    @relation(fields: [productId], references: [id])
   warehouse Warehouse? @relation(fields: [warehouseId], references: [id])
   tax       Tax?       @relation(fields: [taxId], references: [id])
 
   @@index([saleId])
+  @@index([companyId])
   @@map("sale_items")
 }
 
 model Payment {
   id          String        @id @default(cuid())
+  companyId   String
   saleId      String
   method      PaymentMethod
   amount      Decimal       @db.Decimal(14, 2)
@@ -792,14 +824,17 @@ model Payment {
 
   createdAt DateTime @default(now())
 
-  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@index([saleId])
+  @@index([companyId])
   @@map("payments")
 }
 
 model Invoice {
   id            String    @id @default(cuid())
+  companyId     String
   saleId        String
   number        String
   authorization String?
@@ -812,10 +847,12 @@ model Invoice {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@unique([saleId, number])
   @@index([saleId])
+  @@index([companyId])
   @@map("invoices")
 }
 
@@ -999,17 +1036,20 @@ model JournalEntry {
 
 model JournalLine {
   id             String  @id @default(cuid())
+  companyId      String
   journalEntryId String
   accountId      String
   debit          Decimal @default(0) @db.Decimal(14, 2)
   credit         Decimal @default(0) @db.Decimal(14, 2)
   description    String?
 
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
   account      Account      @relation(fields: [accountId], references: [id])
 
   @@index([journalEntryId])
   @@index([accountId])
+  @@index([companyId])
   @@map("journal_lines")
 }
 
@@ -1030,15 +1070,18 @@ model Department {
 
 model Position {
   id           String  @id @default(cuid())
+  companyId    String
   departmentId String
   name         String
   description  String?
   baseSalary   Decimal @default(0) @db.Decimal(14, 2)
   isActive     Boolean @default(true)
 
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   employees  Employee[]
 
+  @@index([companyId])
   @@map("positions")
 }
 
@@ -1083,6 +1126,7 @@ model Employee {
 
 model Attendance {
   id          String    @id @default(cuid())
+  companyId   String
   employeeId  String
   date        DateTime
   checkIn     DateTime?
@@ -1090,14 +1134,17 @@ model Attendance {
   hoursWorked Decimal?  @db.Decimal(6, 2)
   notes       String?
 
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@unique([employeeId, date])
+  @@index([companyId])
   @@map("attendances")
 }
 
 model Payroll {
   id          String    @id @default(cuid())
+  companyId   String
   employeeId  String
   periodStart DateTime
   periodEnd   DateTime
@@ -1110,9 +1157,11 @@ model Payroll {
 
   createdAt DateTime @default(now())
 
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@index([employeeId])
+  @@index([companyId])
   @@map("payrolls")
 }
 
@@ -1193,8 +1242,9 @@ model KbProduct {
 
 model KbProductVariant {
   id               String   @id @default(cuid())
+  companyId        String
   productId        String
-  sku              String   @unique
+  sku              String
   name             String
   color            String?
   colorHex         String?
@@ -1211,9 +1261,12 @@ model KbProductVariant {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
+  company Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   product KbProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, sku])
   @@index([productId])
+  @@index([companyId])
   @@index([isActive, deletedAt])
   @@map("kb_product_variants")
 }

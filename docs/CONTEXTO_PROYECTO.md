@@ -22,9 +22,13 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
   auth con workspace activo, switch de empresa y permisos por membership. Ver
   [`docs/saas-fase-1.md`](./saas-fase-1.md). El código conserva
   `User.companyId/role` como legado durante la transición.
-- **Pendiente Fase 1B**: RLS + `companyId` en tablas hijas (por ejemplo
-  `ProductVariant`, `Stock`, `StockMovement`, `SaleItem`, `Payment`, `Invoice`).
-  La consola de plataforma/billing queda para Fase 1C.
+- **Fase 1B.1 implementada**: `companyId` + índice + FK en tablas hijas
+  (`ProductVariant`, `Stock`, `StockMovement`, `PurchaseOrderItem`,
+  `GoodsReceipt`, `SaleItem`, `Payment`, `Invoice`, `JournalLine`, `Position`,
+  `Attendance`, `Payroll`, `KbProductVariant`) con backfill desde el padre.
+- **Pendiente Fase 1B.2**: RLS, roles DB de aplicación/migración y contexto
+  transaccional `SET LOCAL app.company_id`. La consola de plataforma/billing
+  queda para Fase 1C.
 
 ### Actualización 2026-11-18
 

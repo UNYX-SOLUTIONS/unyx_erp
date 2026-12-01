@@ -1,11 +1,11 @@
 # Fase 1 — Identidad, workspaces y membresías (estado)
 
-> **Estado:** Fase 1A implementada el 2026-12-01. Fase 1B (RLS + tenant keys) y
-> Fase 1C (consola de plataforma) quedan pendientes.
+> **Estado:** Fase 1A y Fase 1B.1 implementadas el 2026-12-01. Fase 1B.2
+> (RLS + roles DB) y Fase 1C (consola de plataforma) quedan pendientes.
 >
 > Objetivo de Fase 1: `User` global + `Membership` por workspace +
-> `PlatformAdmin`, con permisos por workspace y cambio de espacio de trabajo.
-> Ver contexto en [`saas-fase-0.md`](./saas-fase-0.md).
+> `PlatformAdmin`, con permisos por workspace, cambio de espacio de trabajo y
+> aislamiento por tenant. Ver contexto en [`saas-fase-0.md`](./saas-fase-0.md).
 
 ## 1. Implementado (Fase 1A)
 
@@ -64,6 +64,27 @@ Migración: `20261201160000_memberships_platform`.
 - El login tiene un fallback lazy: si un usuario no tiene membership para su
   empresa legada, se crea al iniciar sesión.
 
+### Fase 1B.1 — tenant keys en tablas hijas
+
+Migración `20261201190000_tenant_keys_children`. Se agregó `companyId` +
+índice + FK a `companies` en:
+
+`ProductVariant`, `Stock`, `StockMovement`, `PurchaseOrderItem`,
+`GoodsReceipt`, `SaleItem`, `Payment`, `Invoice`, `JournalLine`, `Position`,
+`Attendance`, `Payroll` y `KbProductVariant`.
+
+- Backfill desde el padre (`Product`, `PurchaseOrder`, `Sale`, `JournalEntry`,
+  `Department`, `Employee`, `KbProduct`).
+- `KbProductVariant.sku` pasó de único global a único por empresa
+  (`@@unique([companyId, sku])`); el SKU puede repetirse entre tenants.
+- Servicios de productos/ETL/seed actualizados para escribir `companyId`.
+- `MetaCatalogFeed` se mantiene fuera de esta fase: es el feed global del
+  tenant Altosa hasta la Fase 2 (catálogo nativo por tenant).
+
+RLS no se activó todavía: requiere un contexto transaccional por request
+(`SET LOCAL app.company_id`), un rol DB de aplicación distinto del owner y
+políticas por tabla. Activarlo sin ese cambio dejaría consultas bloqueadas.
+
 ## 2. Comportamiento resultante
 
 - Un usuario puede pertenecer a varias empresas.
@@ -77,18 +98,19 @@ Migración: `20261201160000_memberships_platform`.
 
 ## 3. Pendiente
 
-### Fase 1B — Aislamiento físico/lógico completo
+### Fase 1B.2 — RLS y aislamiento en base de datos
 
-- Añadir `companyId` a tablas hijas que hoy no lo tienen:
-  `ProductVariant`, `Stock`, `StockMovement`, `PurchaseOrderItem`,
-  `GoodsReceipt`, `SaleItem`, `Payment`, `Invoice`, `JournalLine`, `Position`,
-  `Attendance`, `Payroll`, `MetaCatalogFeed`, `KbProductVariant`.
-- Backfill de esos `companyId` y FKs compuestas donde aplique.
 - Roles DB separados (app/migración), `FORCE ROW LEVEL SECURITY`, políticas por
-  `companyId`, `SET LOCAL app.company_id`, wrapper Prisma.
-- Tests cross-tenant y RLS.
+  `companyId`, `SET LOCAL app.company_id`, wrapper Prisma por request.
+- Aplicar RLS a todas las tablas con `companyId` (incluidas las hijas de 1B.1).
+- Tests cross-tenant y de RLS (rol app sin contexto debe ver 0 filas).
+- Jobs/workers con contexto de tenant.
+
+### Fase 1B.3 — Membresías y workspaces
+
 - Invitar/aceptar usuarios existentes en un segundo workspace desde la UI.
 - Endpoint/UI para crear un workspace nuevo desde una cuenta existente.
+- Ajustes de roles personalizados/multi-rol si el negocio lo requiere.
 
 ### Fase 1C — Plataforma
 
@@ -118,7 +140,7 @@ Migración: `20261201160000_memberships_platform`.
 
 ## 5. Verificación realizada
 
-- 10 migraciones aplicadas sobre PostgreSQL 17 desechable; `No difference
+- 11 migraciones aplicadas sobre PostgreSQL 17 desechable; `No difference
   detected`.
 - Backfill de memberships probado sobre usuarios/roles existentes.
 - Creación lazy de membership al iniciar sesión.
@@ -127,4 +149,5 @@ Migración: `20261201160000_memberships_platform`.
 - Admin/Owner en workspace primario: permisos completos.
 - Refresh de sesión conserva el workspace activo.
 - Registro crea empresa, owner membership y permisos completos.
+- 1B.1: misma variante SKU creada en dos empresas; cada tenant ve solo la suya.
 - `pnpm type-check`, `pnpm lint` y `pnpm build` del backend y frontend.
