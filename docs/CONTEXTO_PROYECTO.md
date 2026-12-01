@@ -26,9 +26,12 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
   (`ProductVariant`, `Stock`, `StockMovement`, `PurchaseOrderItem`,
   `GoodsReceipt`, `SaleItem`, `Payment`, `Invoice`, `JournalLine`, `Position`,
   `Attendance`, `Payroll`, `KbProductVariant`) con backfill desde el padre.
-- **Pendiente Fase 1B.2**: RLS, roles DB de aplicación/migración y contexto
-  transaccional `SET LOCAL app.company_id`. La consola de plataforma/billing
-  queda para Fase 1C.
+- **Fase 1B.2 implementada**: RLS `FORCE` por `companyId`, rol `unyx_app`,
+  contexto transaccional `SET LOCAL app.company_id` y proxy Prisma por request.
+  Producción exige `DATABASE_URL_APP` y `APP_DB_PASSWORD`.
+- **Pendiente Fase 1B.3**: invitar/aceptar usuarios existentes y crear
+  workspaces nuevos desde una cuenta existente. La consola de
+  plataforma/billing queda para Fase 1C.
 
 ### Actualización 2026-11-18
 

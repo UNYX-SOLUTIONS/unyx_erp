@@ -7,6 +7,13 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1),
+  // Rol de aplicación con RLS. Si se omite, el runtime usa DATABASE_URL.
+  DATABASE_URL_APP: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  // Escape hatch solo para tests locales que corren con NODE_ENV=production.
+  RLS_ALLOW_OWNER: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   JWT_ACCESS_SECRET: z.string().min(16),
   JWT_REFRESH_SECRET: z.string().min(16),
   JWT_ACCESS_EXPIRES: z.string().default('15m'),

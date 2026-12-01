@@ -45,9 +45,10 @@ ENV_FILE="${REQUESTED_ENV_FILE:-$REPO_DIR/.env.production}"
 export APP_PUBLIC_URL="${APP_PUBLIC_URL:-https://$UNYX_DOMAIN}"
 export COOKIE_SECURE="${COOKIE_SECURE:-true}"
 require_var() { [ -n "${!1:-}" ] || fail "Falta $1 en $ENV_FILE"; }
-for key in UNYX_DOMAIN POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB JWT_ACCESS_SECRET JWT_REFRESH_SECRET APP_PUBLIC_URL ALTOSA_API_URL ALTOSA_API_KEY; do
+for key in UNYX_DOMAIN POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB DATABASE_URL_APP APP_DB_PASSWORD JWT_ACCESS_SECRET JWT_REFRESH_SECRET APP_PUBLIC_URL ALTOSA_API_URL ALTOSA_API_KEY; do
   require_var "$key"
 done
+[ "${#APP_DB_PASSWORD}" -ge 16 ] || fail "APP_DB_PASSWORD debe tener al menos 16 caracteres."
 [[ "$APP_PUBLIC_URL" =~ ^https:// ]] || fail "APP_PUBLIC_URL debe utilizar HTTPS."
 case "$APP_PUBLIC_URL" in
   *localhost*|*127.0.0.1*) fail "APP_PUBLIC_URL no puede apuntar a localhost en producción." ;;
@@ -130,9 +131,6 @@ if [ "$SKIP_BUILD" != 1 ]; then
   log "Construyendo backend y frontend..."
   "${COMPOSE[@]}" build unyx-backend unyx-frontend
 fi
-log "Actualizando servicios; recreación explícita de backend y frontend..."
-"${COMPOSE[@]}" up -d --no-build unyx-postgres
-"${COMPOSE[@]}" up -d --no-build --force-recreate unyx-backend unyx-frontend
 wait_healthy() {
   local service="$1" cid status state
   cid="$("${COMPOSE[@]}" ps -q "$service" | head -n 1)"
@@ -150,7 +148,14 @@ wait_healthy() {
   "${COMPOSE[@]}" logs --tail=100 "$service" >&2 || true
   fail "$service no quedó healthy a tiempo."
 }
+log "Asegurando PostgreSQL..."
+"${COMPOSE[@]}" up -d --no-build unyx-postgres
 wait_healthy unyx-postgres
+log "Aplicando migraciones y preparando rol de aplicación RLS..."
+"${COMPOSE[@]}" run --rm --no-deps -e APP_DB_PASSWORD unyx-backend \
+  sh -c "./node_modules/.bin/prisma migrate deploy && node dist/scripts/setup-rls-role.js"
+log "Actualizando servicios; recreación explícita de backend y frontend..."
+"${COMPOSE[@]}" up -d --no-build --force-recreate unyx-backend unyx-frontend
 wait_healthy unyx-backend
 wait_healthy unyx-frontend
 if [ "$RUN_SEED" = 1 ]; then

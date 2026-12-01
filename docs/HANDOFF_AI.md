@@ -4,7 +4,7 @@
 >
 > **Ruta SaaS (Fase 0 aprobada, 2026-12-01).** Ver [`saas-fase-0.md`](./saas-fase-0.md). Altosa queda como integración dedicada del tenant Altosa; los nuevos tenants operan en el ERP. El modelo `User.companyId` actual es transitorio; el objetivo es `User` global + `Membership` + `PlatformAdmin`.
 >
-> **Fase 1A + 1B.1 implementadas (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa y permisos por membership. Fase 1B.1 agregó `companyId` en tablas hijas de negocio y SKU por empresa. RLS/roles DB quedan para Fase 1B.2. Ver [`saas-fase-1.md`](./saas-fase-1.md).
+> **Fase 1A + 1B.1 + 1B.2 implementadas (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa, permisos por membership, `companyId` en tablas hijas y RLS forzado por tenant con rol `unyx_app` + contexto transaccional. En producción son obligatorias `DATABASE_URL_APP` y `APP_DB_PASSWORD`. Fase 1B.3 (invitaciones/workspaces de usuarios existentes) y 1C (plataforma) quedan pendientes. Ver [`saas-fase-1.md`](./saas-fase-1.md).
 
 ## 1. Repositorios y rutas
 

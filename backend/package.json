@@ -20,6 +20,7 @@
     "etl:products:api": "tsx scripts/etl-products-api.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "backfill:memberships": "tsx scripts/backfill-memberships.ts",
+    "rls:setup-role": "tsx scripts/setup-rls-role.ts",
     "backfill:altosa-mappings": "tsx scripts/backfill-altosa-mappings.ts"
   },
   "prisma": {

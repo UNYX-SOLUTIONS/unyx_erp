@@ -1,7 +1,8 @@
 # Fase 1 — Identidad, workspaces y membresías (estado)
 
-> **Estado:** Fase 1A y Fase 1B.1 implementadas el 2026-12-01. Fase 1B.2
-> (RLS + roles DB) y Fase 1C (consola de plataforma) quedan pendientes.
+> **Estado:** Fase 1A, 1B.1 y 1B.2 implementadas el 2026-12-01. Fase 1B.3
+> (invitaciones/workspaces de usuarios existentes) y Fase 1C (consola de
+> plataforma) quedan pendientes.
 >
 > Objetivo de Fase 1: `User` global + `Membership` por workspace +
 > `PlatformAdmin`, con permisos por workspace, cambio de espacio de trabajo y
@@ -81,9 +82,40 @@ Migración `20261201190000_tenant_keys_children`. Se agregó `companyId` +
 - `MetaCatalogFeed` se mantiene fuera de esta fase: es el feed global del
   tenant Altosa hasta la Fase 2 (catálogo nativo por tenant).
 
-RLS no se activó todavía: requiere un contexto transaccional por request
-(`SET LOCAL app.company_id`), un rol DB de aplicación distinto del owner y
-políticas por tabla. Activarlo sin ese cambio dejaría consultas bloqueadas.
+### Fase 1B.2 — RLS + roles DB
+
+Migración `20261201210000_enable_rls`:
+
+- Crea el rol `unyx_app` (sin password; se configura con
+  `pnpm rls:setup-role`) y le otorga DML/sequences, sin DDL.
+- Activa `ENABLE + FORCE ROW LEVEL SECURITY` y una política
+  `tenant_isolation` por `companyId` en las tablas de negocio.
+- Las tablas de identidad/auth (`companies`, `users`, `memberships`, `roles`,
+  `permissions`, `sessions`, `invitations`) quedan fuera de RLS para permitir
+  login/refresh/switch sin tenant activo.
+- `AuditLog` y `MetaCatalogFeed` quedan fuera de RLS en esta fase por ser
+  transversales/legacy.
+
+Runtime:
+
+- `backend/src/tenant/tenant-context.ts` usa `AsyncLocalStorage`.
+- `backend/src/config/database.ts` expone un proxy Prisma que, dentro de un
+  request tenant, usa la transacción con `SET LOCAL app.company_id`.
+- `backend/src/middlewares/tenant-context-middleware.ts` abre una transacción
+  por request autenticado de negocio, fija el tenant, espera la respuesta y
+  **confirma antes de enviar** (o revierte si el status es 4xx/5xx).
+- `DATABASE_URL_APP` define el rol de app. En producción es obligatoria; sin
+  ella el backend no arranca (`RLS_ALLOW_OWNER=true` es solo para tests).
+- Los scripts/seed/ETL siguen usando `DATABASE_URL` (owner) y no están sujetos
+  a RLS.
+
+Notas:
+
+- El request transaction se mantiene abierto durante llamadas externas
+  (Altosa). Es correcto pero consume conexión; en Fase 3 conviene acotar la
+  transacción a las operaciones DB.
+- Las tablas de auth no tienen RLS; requieren un diseño de lookup
+  security-definer si se quiere RLS también en login/identidad.
 
 ## 2. Comportamiento resultante
 
@@ -97,14 +129,6 @@ políticas por tabla. Activarlo sin ese cambio dejaría consultas bloqueadas.
   asigne otra membership.
 
 ## 3. Pendiente
-
-### Fase 1B.2 — RLS y aislamiento en base de datos
-
-- Roles DB separados (app/migración), `FORCE ROW LEVEL SECURITY`, políticas por
-  `companyId`, `SET LOCAL app.company_id`, wrapper Prisma por request.
-- Aplicar RLS a todas las tablas con `companyId` (incluidas las hijas de 1B.1).
-- Tests cross-tenant y de RLS (rol app sin contexto debe ver 0 filas).
-- Jobs/workers con contexto de tenant.
 
 ### Fase 1B.3 — Membresías y workspaces
 
@@ -126,21 +150,40 @@ políticas por tabla. Activarlo sin ese cambio dejaría consultas bloqueadas.
 - Integraciones por tenant (Kommo/Contifico/Meta/n8n) con secretos cifrados.
 - Migración opcional del catálogo del tenant Altosa.
 
-## 4. Despliegue de Fase 1A
+## 4. Despliegue de Fase 1
 
-1. Backup de PostgreSQL del ERP (obligatorio).
-2. `pnpm prisma:deploy` (aplica migraciones).
-3. `pnpm backfill:memberships` (idempotente).
-4. Reiniciar backend y frontend.
-5. Verificar login, `GET /auth/me`, selector de workspace y permisos.
+### Local
 
-> En el entorno local la base `localhost:5435/unyx_erp` estaba detenida al
-> cerrar esta fase; por eso la migración no se aplicó localmente. Al levantar la
-> base, ejecutar los pasos 2 y 3 antes de probar el login.
+1. Levantar PostgreSQL.
+2. `pnpm prisma:deploy`.
+3. `pnpm backfill:memberships`.
+4. Opcional para probar RLS real:
+   - Definir `APP_DB_PASSWORD` (16+ caracteres) y `DATABASE_URL_APP` con el
+     usuario `unyx_app`.
+   - `APP_DB_PASSWORD=... pnpm rls:setup-role`.
+5. `pnpm dev`.
+6. Verificar login, `GET /auth/me`, selector de workspace y permisos.
+
+> La base local `localhost:5435/unyx_erp` estaba detenida al cerrar esta fase;
+> por eso las migraciones no se aplicaron localmente. Al levantarla, ejecutar
+> los pasos 2 y 3 y, si se quiere RLS, el paso 4.
+
+### Producción
+
+1. Agregar a `.env.production`:
+   `DATABASE_URL_APP` (usuario `unyx_app`) y `APP_DB_PASSWORD` (mismo password,
+   16+ caracteres; URL-encode el password en la URL si aplica).
+2. `sudo bash deploy/deploy-prod.sh`.
+   - El script exige ambas variables.
+   - Levanta PostgreSQL, aplica migraciones en un contenedor one-off, ejecuta
+     `setup-rls-role` y recién después recrea backend/frontend.
+3. El backend arranca con `DATABASE_URL_APP`; si falta, falla a propósito.
+4. Verificar login, reportes/operaciones y que el rol `unyx_app` no tenga
+   `BYPASSRLS`.
 
 ## 5. Verificación realizada
 
-- 11 migraciones aplicadas sobre PostgreSQL 17 desechable; `No difference
+- 12 migraciones aplicadas sobre PostgreSQL 17 desechable; `No difference
   detected`.
 - Backfill de memberships probado sobre usuarios/roles existentes.
 - Creación lazy de membership al iniciar sesión.
@@ -150,4 +193,8 @@ políticas por tabla. Activarlo sin ese cambio dejaría consultas bloqueadas.
 - Refresh de sesión conserva el workspace activo.
 - Registro crea empresa, owner membership y permisos completos.
 - 1B.1: misma variante SKU creada en dos empresas; cada tenant ve solo la suya.
+- 1B.2: con rol `unyx_app` y RLS, sin contexto → 0 filas; con
+  `app.company_id` → solo filas del tenant.
+- API con RLS: tenant A solo ve su producto; producto de B → 404; error 400
+  revierte; invitación (write) confirma antes de responder.
 - `pnpm type-check`, `pnpm lint` y `pnpm build` del backend y frontend.
