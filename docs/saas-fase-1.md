@@ -313,8 +313,9 @@ Facturación manual:
 
 ## 5. Verificación realizada
 
-- 12 migraciones aplicadas sobre PostgreSQL 17 desechable; `No difference
-  detected`.
+- Migraciones de Fase 1A/1B aplicadas sobre PostgreSQL 17 desechable; `No
+  difference detected`. Las migraciones de 1C y 1C.1 quedan pendientes de
+  aplicar en local.
 - Backfill de memberships probado sobre usuarios/roles existentes.
 - Creación lazy de membership al iniciar sesión.
 - Login con dos workspaces; switch entre ambos.

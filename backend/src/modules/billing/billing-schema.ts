@@ -28,6 +28,10 @@ export const updateInvoiceSchema = z
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: 'Debes indicar al menos un campo',
+  })
+  .refine((value) => value.paidAt === undefined || value.status === 'PAID', {
+    message: 'paidAt solo puede enviarse con status PAID',
+    path: ['paidAt'],
   });
 
 export const invoiceIdParamSchema = z.object({

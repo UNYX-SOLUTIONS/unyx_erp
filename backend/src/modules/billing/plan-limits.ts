@@ -112,6 +112,7 @@ export async function assertMonthlyOrderLimit(
   const monthlyOrders = await client.order.count({
     where: {
       companyId,
+      deletedAt: null,
       createdAt: { gte: periodStart, lt: periodEnd },
     },
   });

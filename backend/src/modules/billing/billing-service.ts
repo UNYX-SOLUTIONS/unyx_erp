@@ -146,8 +146,6 @@ export async function updateInvoice(
     data.status = input.status;
     data.paidAt =
       input.status === 'PAID' ? (input.paidAt ?? new Date()) : null;
-  } else if (input.paidAt !== undefined) {
-    data.paidAt = input.paidAt;
   }
   if (input.dueAt !== undefined) data.dueAt = input.dueAt;
   if (input.notes !== undefined) data.notes = input.notes;
