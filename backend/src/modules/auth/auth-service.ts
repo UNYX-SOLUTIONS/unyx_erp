@@ -28,12 +28,26 @@ import type {
   InvitationPublicInfo,
   MeResponse,
   SafeUser,
+  WorkspaceSummary,
 } from './auth-types';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 const PERMISSION_CACHE_TTL_MS = 30 * 1000;
 const INVITATION_TTL_MS = 48 * 60 * 60 * 1000;
+
+const MEMBERSHIP_INCLUDE = {
+  company: true,
+  role: { select: { id: true, name: true } },
+} as const;
+
+type MembershipWithCompanyRole = Prisma.MembershipGetPayload<{
+  include: {
+    company: true;
+    role: { select: { id: true; name: true } };
+  };
+}>;
+
 const INVALID_CREDENTIALS_ERROR = new ApiError(
   StatusCodes.UNAUTHORIZED,
   'Credenciales inválidas',
@@ -49,6 +63,10 @@ const RBAC_ROLE_BY_COMPANY_ROLE: Record<CompanyRole, string> = {
   ADMIN: 'Manager',
   MEMBER: 'Seller',
 };
+
+export function getRoleNameForCompanyRole(role: CompanyRole): string {
+  return RBAC_ROLE_BY_COMPANY_ROLE[role];
+}
 
 function getDummyPasswordHash(): Promise<string> {
   if (!dummyPasswordHash) {
@@ -117,16 +135,26 @@ async function assignRbacRole(
   });
 }
 
-function toSafeUser(user: User): SafeUser {
+function deriveCompanyRole(membership: MembershipWithCompanyRole): CompanyRole {
+  if (membership.isOwner) {
+    return 'OWNER';
+  }
+  if (membership.role.name === 'Admin' || membership.role.name === 'Manager') {
+    return 'ADMIN';
+  }
+  return 'MEMBER';
+}
+
+function toSafeUser(user: User, membership?: MembershipWithCompanyRole): SafeUser {
   return {
     id: user.id,
-    companyId: user.companyId,
+    companyId: membership?.companyId ?? user.companyId,
     branchId: user.branchId,
     email: user.email,
     username: user.username,
     firstName: user.firstName,
     lastName: user.lastName,
-    role: user.role,
+    role: membership ? deriveCompanyRole(membership) : user.role,
     avatarUrl: user.avatarUrl,
     phone: user.phone,
     isActive: user.isActive,
@@ -147,21 +175,153 @@ function toCompanySummary(company: Company): CompanySummary {
   };
 }
 
+function toWorkspaceSummary(membership: MembershipWithCompanyRole): WorkspaceSummary {
+  return {
+    ...toCompanySummary(membership.company),
+    membershipId: membership.id,
+    roleId: membership.roleId,
+    roleName: membership.isOwner ? 'Owner' : membership.role.name,
+    isOwner: membership.isOwner,
+  };
+}
+
+async function getActiveMemberships(userId: string): Promise<MembershipWithCompanyRole[]> {
+  return prisma.membership.findMany({
+    where: {
+      userId,
+      status: 'ACTIVE',
+      company: { isActive: true, deletedAt: null },
+    },
+    include: MEMBERSHIP_INCLUDE,
+    orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }],
+  });
+}
+
+async function findMembershipForUser(
+  userId: string,
+  membershipId: string
+): Promise<MembershipWithCompanyRole> {
+  const membership = await prisma.membership.findFirst({
+    where: {
+      id: membershipId,
+      userId,
+      status: 'ACTIVE',
+      company: { isActive: true, deletedAt: null },
+    },
+    include: MEMBERSHIP_INCLUDE,
+  });
+  if (!membership) {
+    throw new ApiError(
+      StatusCodes.UNAUTHORIZED,
+      'El acceso a este espacio de trabajo no está disponible',
+      'MEMBERSHIP_UNAVAILABLE'
+    );
+  }
+  return membership;
+}
+
+async function ensureLegacyMembership(user: User): Promise<MembershipWithCompanyRole> {
+  const existing = await prisma.membership.findUnique({
+    where: { userId_companyId: { userId: user.id, companyId: user.companyId } },
+    include: MEMBERSHIP_INCLUDE,
+  });
+  if (existing) {
+    if (existing.status !== 'ACTIVE') {
+      return prisma.membership.update({
+        where: { id: existing.id },
+        data: { status: 'ACTIVE', joinedAt: existing.joinedAt ?? new Date() },
+        include: MEMBERSHIP_INCLUDE,
+      });
+    }
+    return existing;
+  }
+
+  return prisma.$transaction(async (tx) => {
+    await seedCompanyRoles(tx, user.companyId);
+    const roleName = RBAC_ROLE_BY_COMPANY_ROLE[user.role];
+    let role = await tx.role.findUnique({
+      where: { companyId_name: { companyId: user.companyId, name: roleName } },
+    });
+    if (!role) {
+      role = await tx.role.findFirst({
+        where: { companyId: user.companyId },
+        orderBy: { createdAt: 'asc' },
+      });
+    }
+    if (!role) {
+      throw new ApiError(
+        StatusCodes.INTERNAL_SERVER_ERROR,
+        'No se pudo preparar el acceso al espacio de trabajo',
+        'MEMBERSHIP_ROLE_MISSING'
+      );
+    }
+
+    return tx.membership.upsert({
+      where: { userId_companyId: { userId: user.id, companyId: user.companyId } },
+      update: { roleId: role.id, status: 'ACTIVE' },
+      create: {
+        userId: user.id,
+        companyId: user.companyId,
+        roleId: role.id,
+        isOwner: user.role === 'OWNER',
+        status: 'ACTIVE',
+      },
+      include: MEMBERSHIP_INCLUDE,
+    });
+  });
+}
+
+async function resolveActiveMembership(
+  user: User,
+  preferredCompanyId?: string | null
+): Promise<MembershipWithCompanyRole> {
+  const memberships = await getActiveMemberships(user.id);
+  if (memberships.length > 0) {
+    if (preferredCompanyId) {
+      const preferred = memberships.find(
+        (membership) => membership.companyId === preferredCompanyId
+      );
+      if (preferred) {
+        return preferred;
+      }
+    }
+    const fallback = memberships[0];
+    if (fallback) {
+      return fallback;
+    }
+  }
+
+  const legacyCompany = await prisma.company.findUnique({
+    where: { id: user.companyId },
+    select: { isActive: true, deletedAt: true },
+  });
+  if (!legacyCompany?.isActive || legacyCompany.deletedAt) {
+    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Empresa no disponible', 'COMPANY_NOT_FOUND');
+  }
+
+  return ensureLegacyMembership(user);
+}
+
 async function issueTokens(
   user: User,
+  membership: MembershipWithCompanyRole,
   meta: AuthSessionMeta
 ): Promise<{ tokens: AuthTokens; refreshToken: string }> {
   const accessToken = signAccessToken({
     id: user.id,
-    companyId: user.companyId,
-    branchId: user.branchId ?? null,
-    role: user.role,
+    companyId: membership.companyId,
+    branchId: membership.companyId === user.companyId ? user.branchId ?? null : null,
+    role: deriveCompanyRole(membership),
     isSuperAdmin: user.isSuperAdmin,
+    membershipId: membership.id,
+    isOwner: membership.isOwner,
   });
   const refreshToken = signRefreshToken(user.id);
   await prisma.session.create({
     data: {
       userId: user.id,
+      companyId: membership.companyId,
+      membershipId: membership.id,
       refreshToken: hashToken(refreshToken),
       userAgent: meta.userAgent,
       ipAddress: meta.ipAddress,
@@ -171,18 +331,21 @@ async function issueTokens(
   return { tokens: { accessToken, expiresIn: env.JWT_ACCESS_EXPIRES }, refreshToken };
 }
 
-async function buildAuthResult(user: User, meta: AuthSessionMeta): Promise<AuthServiceResult> {
-  const company = await prisma.company.findUnique({ where: { id: user.companyId } });
-  if (!company) {
-    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Empresa no disponible', 'COMPANY_NOT_FOUND');
-  }
-  const permissions = Array.from(await getUserPermissionCodes(user.id));
-  const { tokens, refreshToken } = await issueTokens(user, meta);
+async function buildAuthResult(
+  user: User,
+  membership: MembershipWithCompanyRole,
+  meta: AuthSessionMeta
+): Promise<AuthServiceResult> {
+  const permissions = Array.from(await getMembershipPermissionCodes(membership.id));
+  const memberships = await getActiveMemberships(user.id);
+  const { tokens, refreshToken } = await issueTokens(user, membership, meta);
   return {
     response: {
-      user: toSafeUser(user),
-      company: toCompanySummary(company),
+      user: toSafeUser(user, membership),
+      company: toCompanySummary(membership.company),
       permissions,
+      memberships: memberships.map(toWorkspaceSummary),
+      activeMembershipId: membership.id,
       tokens,
     },
     refreshToken,
@@ -203,13 +366,18 @@ export async function register(
     );
   }
 
-  const user = await prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
     const slug = await resolveUniqueCompanySlug(tx, input.companySlug ?? input.companyName);
     const company = await tx.company.create({
-      data: { name: input.companyName.trim(), slug },
+      data: {
+        name: input.companyName.trim(),
+        slug,
+        status: 'TRIAL',
+        trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+      },
     });
     const username = await resolveUniqueUsername(tx, email);
-    const created = await tx.user.create({
+    const user = await tx.user.create({
       data: {
         companyId: company.id,
         email,
@@ -221,19 +389,41 @@ export async function register(
         isSuperAdmin: false,
       },
     });
-    await seedCompanyRoles(tx, company.id);
-    await assignRbacRole(tx, company.id, created.id, 'OWNER');
-    return created;
+    const roles = await seedCompanyRoles(tx, company.id);
+    const ownerRole = roles.find((role) => role.name === 'Admin') ?? roles[0];
+    if (!ownerRole) {
+      throw new ApiError(
+        StatusCodes.INTERNAL_SERVER_ERROR,
+        'No se pudieron crear los roles del espacio de trabajo',
+        'COMPANY_ROLES_MISSING'
+      );
+    }
+    const membership = await tx.membership.create({
+      data: {
+        userId: user.id,
+        companyId: company.id,
+        roleId: ownerRole.id,
+        isOwner: true,
+        status: 'ACTIVE',
+      },
+      include: MEMBERSHIP_INCLUDE,
+    });
+    await assignRbacRole(tx, company.id, user.id, 'OWNER');
+    return { user, membership };
   });
 
-  const result = await buildAuthResult(user, meta);
+  const result = await buildAuthResult(created.user, created.membership, meta);
   await writeAudit({
-    companyId: user.companyId,
-    userId: user.id,
+    companyId: created.membership.companyId,
+    userId: created.user.id,
     action: 'auth.register',
     entity: 'Company',
-    entityId: user.companyId,
-    newValues: { companyName: input.companyName, role: user.role },
+    entityId: created.membership.companyId,
+    newValues: {
+      companyName: input.companyName,
+      role: 'OWNER',
+      membershipId: created.membership.id,
+    },
     ipAddress: meta.ipAddress,
     userAgent: meta.userAgent,
   });
@@ -247,9 +437,8 @@ export async function login(input: LoginInput, meta: AuthSessionMeta): Promise<A
       OR: [{ email: identifier.toLowerCase() }, { username: identifier }],
       deletedAt: null,
     },
-    include: { company: { select: { isActive: true, deletedAt: true } } },
   });
-  if (!user || !user.isActive || !user.company.isActive || user.company.deletedAt) {
+  if (!user || !user.isActive) {
     await comparePassword(input.password, await getDummyPasswordHash());
     throw INVALID_CREDENTIALS_ERROR;
   }
@@ -278,7 +467,8 @@ export async function login(input: LoginInput, meta: AuthSessionMeta): Promise<A
     where: { id: user.id },
     data: { failedAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
   });
-  return buildAuthResult(refreshedUser, meta);
+  const membership = await resolveActiveMembership(refreshedUser, refreshedUser.companyId);
+  return buildAuthResult(refreshedUser, membership, meta);
 }
 
 export async function refresh(
@@ -317,13 +507,14 @@ export async function refresh(
     );
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: { company: { select: { isActive: true, deletedAt: true } } },
-  });
-  if (!user || !user.isActive || !user.company.isActive || user.company.deletedAt) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.isActive || user.deletedAt) {
     throw new ApiError(StatusCodes.UNAUTHORIZED, 'Usuario no disponible', 'AUTH_USER_UNAVAILABLE');
   }
+
+  const membership = session.membershipId
+    ? await findMembershipForUser(user.id, session.membershipId)
+    : await resolveActiveMembership(user, session.companyId ?? user.companyId);
 
   const { count } = await prisma.session.updateMany({
     where: { id: session.id, revokedAt: null },
@@ -336,7 +527,45 @@ export async function refresh(
       'AUTH_SESSION_INVALID'
     );
   }
-  return buildAuthResult(user, meta);
+  return buildAuthResult(user, membership, meta);
+}
+
+export async function switchCompany(
+  authUser: AuthUser,
+  companyId: string,
+  rawRefreshToken: string | null,
+  meta: AuthSessionMeta
+): Promise<AuthServiceResult> {
+  const user = await prisma.user.findUnique({ where: { id: authUser.id } });
+  if (!user || !user.isActive || user.deletedAt) {
+    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Usuario no disponible', 'AUTH_USER_UNAVAILABLE');
+  }
+
+  const membership = await prisma.membership.findFirst({
+    where: {
+      userId: user.id,
+      companyId,
+      status: 'ACTIVE',
+      company: { isActive: true, deletedAt: null },
+    },
+    include: MEMBERSHIP_INCLUDE,
+  });
+  if (!membership) {
+    throw new ApiError(
+      StatusCodes.FORBIDDEN,
+      'No tienes acceso a este espacio de trabajo',
+      'WORKSPACE_FORBIDDEN'
+    );
+  }
+
+  if (rawRefreshToken) {
+    await prisma.session.updateMany({
+      where: { refreshToken: hashToken(rawRefreshToken), revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  return buildAuthResult(user, membership, meta);
 }
 
 export async function logout(rawRefreshToken: string | null): Promise<void> {
@@ -349,22 +578,25 @@ export async function logout(rawRefreshToken: string | null): Promise<void> {
   });
 }
 
-export async function getMe(userId: string): Promise<MeResponse> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: {
-      company: true,
-    },
-  });
-  if (!user || user.deletedAt || !user.company.isActive || user.company.deletedAt) {
+export async function getMe(authUser: AuthUser): Promise<MeResponse> {
+  const user = await prisma.user.findUnique({ where: { id: authUser.id } });
+  if (!user || user.deletedAt || !user.isActive) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Usuario no encontrado', 'USER_NOT_FOUND');
   }
-  const permissions = Array.from(await getUserPermissionCodes(user.id));
+
+  const membership = authUser.membershipId
+    ? await findMembershipForUser(user.id, authUser.membershipId)
+    : await resolveActiveMembership(user, authUser.companyId);
+
+  const permissions = Array.from(await getMembershipPermissionCodes(membership.id));
+  const memberships = await getActiveMemberships(user.id);
   return {
-    user: toSafeUser(user),
-    company: toCompanySummary(user.company),
+    user: toSafeUser(user, membership),
+    company: toCompanySummary(membership.company),
     permissions,
-    role: user.role,
+    role: deriveCompanyRole(membership),
+    memberships: memberships.map(toWorkspaceSummary),
+    activeMembershipId: membership.id,
   };
 }
 
@@ -424,14 +656,14 @@ export async function acceptInvitation(
   if (existing) {
     throw new ApiError(
       StatusCodes.CONFLICT,
-      'Ya existe una cuenta con este email. Inicia sesión.',
+      'Ya existe una cuenta con este email. Inicia sesión para unirte al espacio.',
       'AUTH_USER_EXISTS'
     );
   }
 
-  const user = await prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
     const username = await resolveUniqueUsername(tx, invitation.email);
-    const created = await tx.user.create({
+    const user = await tx.user.create({
       data: {
         companyId: invitation.companyId,
         email: invitation.email,
@@ -443,19 +675,53 @@ export async function acceptInvitation(
         emailVerified: true,
       },
     });
+
+    let role = invitation.roleId
+      ? await tx.role.findFirst({
+          where: { id: invitation.roleId, companyId: invitation.companyId },
+        })
+      : null;
+    if (!role) {
+      const roleName = RBAC_ROLE_BY_COMPANY_ROLE[invitation.role];
+      role = await tx.role.findUnique({
+        where: { companyId_name: { companyId: invitation.companyId, name: roleName } },
+      });
+    }
+    if (!role) {
+      const roles = await seedCompanyRoles(tx, invitation.companyId);
+      role = roles.find((item) => item.name === RBAC_ROLE_BY_COMPANY_ROLE[invitation.role]) ?? null;
+    }
+    if (!role) {
+      throw new ApiError(
+        StatusCodes.INTERNAL_SERVER_ERROR,
+        'No se pudo asignar un rol al usuario',
+        'MEMBERSHIP_ROLE_MISSING'
+      );
+    }
+
+    const membership = await tx.membership.create({
+      data: {
+        userId: user.id,
+        companyId: invitation.companyId,
+        roleId: role.id,
+        isOwner: invitation.role === 'OWNER',
+        status: 'ACTIVE',
+      },
+      include: MEMBERSHIP_INCLUDE,
+    });
+    await assignRbacRole(tx, invitation.companyId, user.id, invitation.role);
     await tx.invitation.delete({ where: { id: invitation.id } });
-    await assignRbacRole(tx, invitation.companyId, created.id, invitation.role);
-    return created;
+    return { user, membership };
   });
 
-  const result = await buildAuthResult(user, meta);
+  const result = await buildAuthResult(created.user, created.membership, meta);
   await writeAudit({
-    companyId: user.companyId,
-    userId: user.id,
+    companyId: created.membership.companyId,
+    userId: created.user.id,
     action: 'auth.invitation.accept',
     entity: 'User',
-    entityId: user.id,
-    newValues: { role: user.role },
+    entityId: created.user.id,
+    newValues: { role: invitation.role, membershipId: created.membership.id },
     ipAddress: meta.ipAddress,
     userAgent: meta.userAgent,
   });
@@ -469,8 +735,73 @@ export function createInvitationToken(): { token: string; expiresAt: Date } {
   };
 }
 
+export async function getMembershipPermissionCodes(membershipId: string): Promise<Set<string>> {
+  const cacheKey = `membership:${membershipId}`;
+  const cached = permissionCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.codes;
+  }
+
+  const membership = await prisma.membership.findUnique({
+    where: { id: membershipId },
+    select: {
+      status: true,
+      role: {
+        select: {
+          permissions: {
+            select: { permission: { select: { code: true } } },
+          },
+        },
+      },
+    },
+  });
+
+  const codes = new Set(
+    membership?.status === 'ACTIVE'
+      ? membership.role.permissions.map((rp) => rp.permission.code)
+      : []
+  );
+  permissionCache.set(cacheKey, {
+    codes,
+    expiresAt: Date.now() + PERMISSION_CACHE_TTL_MS,
+  });
+  return codes;
+}
+
+export async function getLegacyCompanyPermissionCodes(
+  userId: string,
+  companyId: string
+): Promise<Set<string>> {
+  const cacheKey = `legacy:${userId}:${companyId}`;
+  const cached = permissionCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.codes;
+  }
+
+  const links = await prisma.userRole.findMany({
+    where: { userId, role: { companyId } },
+    select: {
+      role: {
+        select: {
+          permissions: {
+            select: { permission: { select: { code: true } } },
+          },
+        },
+      },
+    },
+  });
+  const codes = new Set(
+    links.flatMap((link) => link.role.permissions.map((rp) => rp.permission.code))
+  );
+  permissionCache.set(cacheKey, {
+    codes,
+    expiresAt: Date.now() + PERMISSION_CACHE_TTL_MS,
+  });
+  return codes;
+}
+
 export async function getUserPermissionCodes(userId: string): Promise<Set<string>> {
-  const cached = permissionCache.get(userId);
+  const cached = permissionCache.get(`user:${userId}`);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.codes;
   }
@@ -489,10 +820,22 @@ export async function getUserPermissionCodes(userId: string): Promise<Set<string
   const codes = new Set(
     links.flatMap((link) => link.role.permissions.map((rp) => rp.permission.code))
   );
-  permissionCache.set(userId, { codes, expiresAt: Date.now() + PERMISSION_CACHE_TTL_MS });
+  permissionCache.set(`user:${userId}`, {
+    codes,
+    expiresAt: Date.now() + PERMISSION_CACHE_TTL_MS,
+  });
   return codes;
 }
 
 export function clearPermissionCache(userId: string): void {
-  permissionCache.delete(userId);
+  permissionCache.delete(`user:${userId}`);
+  for (const key of permissionCache.keys()) {
+    if (key.startsWith(`legacy:${userId}:`)) {
+      permissionCache.delete(key);
+    }
+  }
+}
+
+export function clearMembershipPermissionCache(membershipId: string): void {
+  permissionCache.delete(`membership:${membershipId}`);
 }

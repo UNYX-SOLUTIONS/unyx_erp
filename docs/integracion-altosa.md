@@ -3,6 +3,10 @@
 > Actualizado 2026-11-18. Estado vigente y pendientes: `docs/HANDOFF_AI.md`.
 > Altosa PostgreSQL sigue siendo la fuente de verdad del catálogo. El ERP solo
 > habla con Altosa vía BFF.
+>
+> **Alcance SaaS (2026-12-01):** esta integración corresponde al tenant Altosa
+> (legado) y su IA. Los nuevos tenants del ERP no usan Altosa; ver
+> [`saas-fase-0.md`](./saas-fase-0.md).
 
 ## Flujo de datos
 

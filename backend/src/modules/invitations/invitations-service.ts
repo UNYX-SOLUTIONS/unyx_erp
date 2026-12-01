@@ -4,7 +4,10 @@ import { prisma } from '../../config/database';
 import { ApiError } from '../../utils/api-error';
 import { writeAudit } from '../../utils/audit';
 import { buildInvitationUrl, sendInvitationEmail } from './invitation-email';
-import { createInvitationToken } from '../auth/auth-service';
+import {
+  createInvitationToken,
+  getRoleNameForCompanyRole,
+} from '../auth/auth-service';
 import type { CreateInvitationInput } from './invitations-schema';
 
 export interface InvitationDto {
@@ -48,7 +51,7 @@ export async function createInvitation(
   actor: AuthUser,
   input: CreateInvitationInput
 ): Promise<CreateInvitationResult> {
-  if (input.role === 'OWNER' && actor.role !== 'OWNER' && !actor.isSuperAdmin) {
+  if (input.role === 'OWNER' && !actor.isOwner) {
     throw new ApiError(
       StatusCodes.FORBIDDEN,
       'Solo el propietario de la empresa puede invitar con rol Propietario',
@@ -65,14 +68,28 @@ export async function createInvitation(
     );
   }
 
+  const roleName = getRoleNameForCompanyRole(input.role);
+  const role = await prisma.role.findUnique({
+    where: { companyId_name: { companyId: actor.companyId, name: roleName } },
+    select: { id: true },
+  });
+  if (!role) {
+    throw new ApiError(
+      StatusCodes.CONFLICT,
+      'Los roles del espacio de trabajo no están listos. Intenta nuevamente.',
+      'COMPANY_ROLES_MISSING'
+    );
+  }
+
   const { token, expiresAt } = createInvitationToken();
   const invitation = await prisma.invitation.upsert({
     where: { companyId_email: { companyId: actor.companyId, email: input.email } },
-    update: { role: input.role, token, expiresAt },
+    update: { role: input.role, roleId: role.id, token, expiresAt },
     create: {
       companyId: actor.companyId,
       email: input.email,
       role: input.role,
+      roleId: role.id,
       token,
       expiresAt,
     },

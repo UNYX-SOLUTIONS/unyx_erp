@@ -1,6 +1,10 @@
 # Handoff para una IA — Unyx ERP + Altosa
 
 > Estado verificado: **2026-11-18**. Los conteos cambian con el uso del ERP; antes de tomar decisiones de datos, vuelve a consultarlos con los comandos de este documento. No uses cifras históricas de otras secciones sin confirmarlas.
+>
+> **Ruta SaaS (Fase 0 aprobada, 2026-12-01).** Ver [`saas-fase-0.md`](./saas-fase-0.md). Altosa queda como integración dedicada del tenant Altosa; los nuevos tenants operan en el ERP. El modelo `User.companyId` actual es transitorio; el objetivo es `User` global + `Membership` + `PlatformAdmin`.
+>
+> **Fase 1A implementada (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa y permisos por membership. RLS y tenant keys de tablas hijas quedan para Fase 1B. Ver [`saas-fase-1.md`](./saas-fase-1.md).
 
 ## 1. Repositorios y rutas
 
@@ -18,6 +22,8 @@ D:\Trabajo\Unyx Solutions\Develop\Backends Clientes\altosa_infrastructure
 
 Altosa es un proyecto separado con su propio PostgreSQL y su propia API key. El ERP **no** accede directamente a la base de Altosa.
 
+**Alcance SaaS:** el tenant Altosa conserva su instancia dedicada. Los nuevos tenants no usan Altosa; su catálogo, inventario y operación viven en el ERP. Ver [`saas-fase-0.md`](./saas-fase-0.md).
+
 ## 2. Arquitectura e invariantes
 
 ```text
@@ -32,20 +38,23 @@ ERP backend (Express)
   ▼
 Altosa API (Express + Prisma)
   │
-  ├── PostgreSQL Altosa  ← fuente de verdad del catálogo
+  ├── PostgreSQL Altosa  ← catálogo del tenant Altosa (legacy)
   ├── Contifico API       ← stock/precio y write-through
   └── Meta Graph API      ← catálogo y mapeo
 ```
 
 Reglas que no se deben romper:
 
-- **Altosa PostgreSQL es la fuente de verdad** de productos, variantes, categorías, nombres, precios, imágenes, estado y mapeos externos.
+- **Tenant Altosa (legacy):** Altosa PostgreSQL sigue siendo la fuente de verdad de su catálogo mientras dure la integración dedicada.
+- **Nuevos tenants SaaS:** el ERP es el system of record de catálogo, inventario, pedidos y operación; Altosa no se comparte ni se usa como catálogo global.
 - El frontend habla **solo** con el BFF del ERP; nunca directo con Altosa, Meta o Contifico.
-- El BFF habla con Altosa; no se conecta directo a su PostgreSQL.
-- Los tokens de Meta/Contifico/Kommo viven **solo** en el `.env` de Altosa.
-- El ERP no debe tener `CONTIFICO_API_KEY`.
+- El BFF habla con Altosa solo para el tenant Altosa; no se conecta directo a su PostgreSQL.
+- Los tokens de Meta/Contifico/Kommo del tenant Altosa viven **solo** en el `.env` de Altosa. Los nuevos tenants usan `TenantIntegration` con secretos por tenant.
+- El ERP no debe tener `CONTIFICO_API_KEY` global.
 - No se borran productos/variantes físicamente desde el ERP. Se anulan (estado 3).
-- No ejecutar `prisma migrate`; las migraciones son SQL idempotentes en `backend/prisma/sql` y se aplican con scripts.
+- **En Altosa**, no ejecutar `prisma migrate`; sus migraciones son SQL idempotente en `backend/prisma/sql` y se aplican con scripts. **En el ERP**, las migraciones son Prisma Migrate (`prisma migrate deploy`).
+
+> **Nota de alcance:** las secciones de catálogo, Contifico, Meta, Kommo y n8n describen la operación del tenant Altosa (legacy). Los nuevos tenants no usan Altosa; su arquitectura objetivo está en [`saas-fase-0.md`](./saas-fase-0.md).
 
 ## 3. Estado actual verificado
 

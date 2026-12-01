@@ -2,6 +2,13 @@
 
 > Estado: 2026-11-09. Vive **solo** en la base PostgreSQL del ERP (`unyx-postgres`).
 > No toca la base de Altosa ni el catálogo del cliente.
+>
+> **Actualización 2026-12-01 (Fase 1A):** el auth ya usa `User` global +
+> `Membership` por workspace + `PlatformAdmin`; login/refresh/me devuelven
+> `memberships`, y `POST /auth/switch-company` cambia el workspace activo. Este
+> documento describe el modelo anterior de una sola empresa y se conserva como
+> referencia de transición. Ver [`saas-fase-1.md`](./saas-fase-1.md) y
+> [`saas-fase-0.md`](./saas-fase-0.md).
 
 ## 1. Modelo
 
@@ -29,7 +36,9 @@ Notas:
   `Role` (roles configurables por empresa: Admin, Manager, Seller, Viewer).
   `User.role` es la capa SaaS; `UserRole`/`RolePermission` sigue siendo la capa
   de permisos granulares.
-- `User.email` es único global. Un email no puede pertenecer a dos empresas.
+- `User.email` es único global. En el modelo actual un email no puede
+  pertenecer a dos empresas; el objetivo Fase 0 elimina esa limitación mediante
+  `Membership`.
 - `Company.slug` se genera automáticamente desde el nombre si el registro no
   envía uno. Se usa para URLs/subdominios y es único.
 - Las invitaciones se borran al aceptarlas o revocarlas. No son usuarios.

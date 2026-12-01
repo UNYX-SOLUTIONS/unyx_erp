@@ -26,6 +26,13 @@ export interface CompanySummary {
   timezone: string;
 }
 
+export interface WorkspaceSummary extends CompanySummary {
+  membershipId: string;
+  roleId: string;
+  roleName: string;
+  isOwner: boolean;
+}
+
 export interface AuthTokens {
   accessToken: string;
   expiresIn: string;
@@ -35,6 +42,8 @@ export interface AuthResponse {
   user: SafeUser;
   company: CompanySummary;
   permissions: string[];
+  memberships: WorkspaceSummary[];
+  activeMembershipId: string;
   tokens: AuthTokens;
 }
 
@@ -43,6 +52,8 @@ export interface MeResponse {
   company: CompanySummary;
   permissions: string[];
   role: CompanyRole;
+  memberships: WorkspaceSummary[];
+  activeMembershipId: string;
 }
 
 export interface InvitationInfo {

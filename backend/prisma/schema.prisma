@@ -8,20 +8,24 @@ datasource db {
 }
 
 model Company {
-  id            String  @id @default(cuid())
+  id            String        @id @default(cuid())
   name          String
-  slug          String  @unique
+  slug          String        @unique
   legalName     String?
-  taxId         String? @unique
+  taxId         String?       @unique
   email         String?
   phone         String?
   address       String?
   logoUrl       String?
-  currency      String  @default("USD")
-  timezone      String  @default("America/Guayaquil")
-  locale        String  @default("es-EC")
-  isActive      Boolean @default(true)
-  orderSequence Int     @default(0)
+  currency      String        @default("USD")
+  timezone      String        @default("America/Guayaquil")
+  locale        String        @default("es-EC")
+  isActive      Boolean       @default(true)
+  orderSequence Int           @default(0)
+  status        CompanyStatus @default(ACTIVE)
+  trialEndsAt   DateTime?
+  settings      Json?
+  country       String        @default("EC")
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -30,7 +34,10 @@ model Company {
   branches           Branch[]
   warehouses         Warehouse[]
   users              User[]
+  memberships        Membership[]
+  sessions           Session[]
   invitations        Invitation[]
+  tenantIntegrations TenantIntegration[]
   roles              Role[]
   products           Product[]
   kbProducts         KbProduct[]
@@ -110,6 +117,41 @@ enum CompanyRole {
   MEMBER
 }
 
+enum CompanyStatus {
+  TRIAL
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum PlatformAdminLevel {
+  OWNER
+  ADMIN
+  SUPPORT
+  BILLING
+}
+
+enum IntegrationProvider {
+  ALTOSA
+  KOMMO
+  CONTIFICO
+  META
+  N8N
+}
+
+enum IntegrationMode {
+  ERP_NATIVE
+  EXTERNAL_DEDICATED
+  EXTERNAL_CONNECTOR
+}
+
 model User {
   id             String      @id @default(cuid())
   companyId      String
@@ -133,11 +175,13 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branch    Branch?    @relation(fields: [branchId], references: [id])
-  roles     UserRole[]
-  sessions  Session[]
-  auditLogs AuditLog[]
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch?        @relation(fields: [branchId], references: [id])
+  roles         UserRole[]
+  memberships   Membership[]
+  sessions      Session[]
+  platformAdmin PlatformAdmin?
+  auditLogs     AuditLog[]
 
   @@index([companyId])
   @@index([email])
@@ -156,9 +200,12 @@ model Role {
 
   company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   users       UserRole[]
+  memberships Membership[]
+  invitations Invitation[]
   permissions RolePermission[]
 
   @@unique([companyId, name])
+  @@unique([id, companyId])
   @@index([companyId])
   @@map("roles")
 }
@@ -206,6 +253,8 @@ model RolePermission {
 model Session {
   id           String    @id @default(cuid())
   userId       String
+  companyId    String?
+  membershipId String?
   refreshToken String    @unique
   userAgent    String?
   ipAddress    String?
@@ -213,10 +262,14 @@ model Session {
   revokedAt    DateTime?
   createdAt    DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company    Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  membership Membership? @relation(fields: [membershipId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([refreshToken])
+  @@index([companyId])
+  @@index([membershipId])
   @@map("sessions")
 }
 
@@ -225,15 +278,18 @@ model Invitation {
   companyId String
   email     String
   role      CompanyRole @default(MEMBER)
+  roleId    String?
   token     String      @unique
   expiresAt DateTime
   createdAt DateTime    @default(now())
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  roleRef Role?   @relation(fields: [roleId], references: [id], onDelete: SetNull)
 
   @@unique([companyId, email])
   @@index([companyId])
   @@index([email])
+  @@index([roleId])
   @@map("invitations")
 }
 
@@ -257,6 +313,80 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model Membership {
+  id          String           @id @default(cuid())
+  userId      String
+  companyId   String
+  roleId      String
+  isOwner     Boolean          @default(false)
+  status      MembershipStatus @default(ACTIVE)
+  invitedById String?
+  joinedAt    DateTime         @default(now())
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role     Role      @relation(fields: [roleId, companyId], references: [id, companyId])
+  sessions Session[]
+
+  @@unique([userId, companyId])
+  @@index([companyId, status])
+  @@index([userId, status])
+  @@index([roleId])
+  @@map("memberships")
+}
+
+model PlatformAdmin {
+  id          String             @id @default(cuid())
+  userId      String             @unique
+  level       PlatformAdminLevel
+  isActive    Boolean            @default(true)
+  createdById String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("platform_admins")
+}
+
+model TenantIntegration {
+  id        String              @id @default(cuid())
+  companyId String
+  provider  IntegrationProvider
+  mode      IntegrationMode     @default(ERP_NATIVE)
+  isEnabled Boolean             @default(true)
+  config    Json?
+  secretRef String?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, provider])
+  @@index([companyId, isEnabled])
+  @@map("tenant_integrations")
+}
+
+model PlatformAuditLog {
+  id              String   @id @default(cuid())
+  platformAdminId String
+  action          String
+  entity          String
+  entityId        String?
+  targetCompanyId String?
+  metadata        Json?
+  ipAddress       String?
+  userAgent       String?
+  createdAt       DateTime @default(now())
+
+  @@index([platformAdminId])
+  @@index([targetCompanyId])
+  @@index([createdAt])
+  @@map("platform_audit_logs")
 }
 
 model Category {

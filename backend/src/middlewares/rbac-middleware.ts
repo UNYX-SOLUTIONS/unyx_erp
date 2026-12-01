@@ -2,16 +2,15 @@ import { StatusCodes } from 'http-status-codes';
 import type { CompanyRole } from '@prisma/client';
 import { ApiError } from '../utils/api-error';
 import { asyncHandler } from '../utils/async-handler';
-import { getUserPermissionCodes } from '../modules/auth/auth-service';
+import {
+  getLegacyCompanyPermissionCodes,
+  getMembershipPermissionCodes,
+} from '../modules/auth/auth-service';
 
 export function requireRole(...roles: CompanyRole[]) {
   return asyncHandler(async (req, _res, next) => {
     if (!req.user) {
       throw new ApiError(StatusCodes.UNAUTHORIZED, 'Usuario no autenticado', 'AUTH_REQUIRED');
-    }
-    if (req.user.isSuperAdmin) {
-      next();
-      return;
     }
     if (!roles.includes(req.user.role)) {
       throw new ApiError(
@@ -29,11 +28,9 @@ export function requirePermission(code: string) {
     if (!req.user) {
       throw new ApiError(StatusCodes.UNAUTHORIZED, 'Usuario no autenticado', 'AUTH_REQUIRED');
     }
-    if (req.user.isSuperAdmin) {
-      next();
-      return;
-    }
-    const codes = await getUserPermissionCodes(req.user.id);
+    const codes = req.user.membershipId
+      ? await getMembershipPermissionCodes(req.user.membershipId)
+      : await getLegacyCompanyPermissionCodes(req.user.id, req.user.companyId);
     const [moduleName] = code.split('.');
     const hasPermission = codes.has(code) || codes.has(`${moduleName}.*`) || codes.has('*');
     if (!hasPermission) {

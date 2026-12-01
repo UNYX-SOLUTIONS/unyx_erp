@@ -21,8 +21,17 @@ async function refreshAccessToken(): Promise<string> {
     undefined,
     { withCredentials: true }
   );
-  const { user, company, permissions, tokens } = response.data.data;
-  useAuthStore.getState().setSession(user, company, permissions, tokens);
+  const {
+    user,
+    company,
+    permissions,
+    tokens,
+    memberships,
+    activeMembershipId,
+  } = response.data.data;
+  useAuthStore
+    .getState()
+    .setSession(user, company, permissions, tokens, memberships, activeMembershipId);
   return tokens.accessToken;
 }
 

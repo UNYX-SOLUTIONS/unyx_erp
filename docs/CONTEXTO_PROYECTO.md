@@ -2,13 +2,29 @@
 
 Documento de contexto para continuar el desarrollo, especialmente el frontend del ERP.
 
-> **Estado vigente: 2026-11-18.** Para retomar el proyecto, leer primero
+> **Estado vigente: 2026-12-01.** Para retomar el proyecto, leer primero
 > [`docs/HANDOFF_AI.md`](./HANDOFF_AI.md). Este documento conserva contexto
 > histórico; algunas cifras y afirmaciones de las secciones 4, 11 y 17 son de
 > antes de la importación WooCommerce, del cambio a Contifico v2 y del rediseño
 > de estados (activo/inactivo/anulado). No usar esas cifras sin recalcularlas.
 
-Última actualización de este documento: 2026-11-18.
+Última actualización de este documento: 2026-12-01.
+
+### Actualización 2026-12-01
+
+- **Fase 0 SaaS aprobada**: `User` global + `Membership` por workspace +
+  `PlatformAdmin`; roles por workspace; PostgreSQL compartido + `companyId` +
+  RLS; sin sharding inicial. Ver [`docs/saas-fase-0.md`](./saas-fase-0.md).
+- **Altosa**: queda como integración dedicada del tenant Altosa (caso legado).
+  Los nuevos tenants operan con catálogo, inventario y pedidos en el ERP; no
+  comparten Altosa ni su API key.
+- **Fase 1A implementada**: `Membership`, `PlatformAdmin`, `TenantIntegration`,
+  auth con workspace activo, switch de empresa y permisos por membership. Ver
+  [`docs/saas-fase-1.md`](./saas-fase-1.md). El código conserva
+  `User.companyId/role` como legado durante la transición.
+- **Pendiente Fase 1B**: RLS + `companyId` en tablas hijas (por ejemplo
+  `ProductVariant`, `Stock`, `StockMovement`, `SaleItem`, `Payment`, `Invoice`).
+  La consola de plataforma/billing queda para Fase 1C.
 
 ### Actualización 2026-11-18
 

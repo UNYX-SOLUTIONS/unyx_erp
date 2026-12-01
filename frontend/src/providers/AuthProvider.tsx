@@ -19,8 +19,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authApi
       .refresh()
       .then((response) => {
-        const { user, company, permissions, tokens } = response.data;
-        setSession(user, company, permissions, tokens);
+        const {
+          user,
+          company,
+          permissions,
+          tokens,
+          memberships,
+          activeMembershipId,
+        } = response.data;
+        setSession(user, company, permissions, tokens, memberships, activeMembershipId);
       })
       .catch(() => {
         clearSession();

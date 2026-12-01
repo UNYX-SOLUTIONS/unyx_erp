@@ -18,8 +18,9 @@ export function useAcceptInvitation() {
   return useMutation({
     mutationFn: (input: AcceptInvitationMutationInput) => authApi.acceptInvitation(input),
     onSuccess: (response) => {
-      const { user, company, permissions, tokens } = response.data;
-      setSession(user, company, permissions, tokens);
+      const { user, company, permissions, tokens, memberships, activeMembershipId } =
+        response.data;
+      setSession(user, company, permissions, tokens, memberships, activeMembershipId);
       void queryClient.invalidateQueries({ queryKey: ['current-user'] });
     },
   });

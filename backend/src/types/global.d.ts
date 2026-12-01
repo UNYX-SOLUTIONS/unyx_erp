@@ -9,5 +9,7 @@ declare global {
     branchId: string | null;
     role: CompanyRole;
     isSuperAdmin: boolean;
+    membershipId: string | null;
+    isOwner: boolean;
   }
 }

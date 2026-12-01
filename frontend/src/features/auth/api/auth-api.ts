@@ -70,4 +70,12 @@ export const authApi = {
     const response = await apiClient.get<ApiResponse<MeResponse>>('/api/v1/auth/me');
     return response.data;
   },
+
+  switchCompany: async (companyId: string) => {
+    const response = await apiClient.post<ApiResponse<AuthResponse>>(
+      '/api/v1/auth/switch-company',
+      { companyId }
+    );
+    return response.data;
+  },
 };

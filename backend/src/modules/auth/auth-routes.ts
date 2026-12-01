@@ -7,6 +7,7 @@ import {
   invitationTokenParamSchema,
   loginSchema,
   registerSchema,
+  switchCompanySchema,
 } from './auth-schema';
 import * as authController from './auth-controller';
 
@@ -17,6 +18,12 @@ authRoutes.post('/login', authRateLimiter(), validate(loginSchema), authControll
 authRoutes.post('/refresh', authController.refresh);
 authRoutes.post('/logout', authController.logout);
 authRoutes.get('/me', authenticate, authController.me);
+authRoutes.post(
+  '/switch-company',
+  authenticate,
+  validate(switchCompanySchema),
+  authController.switchCompany
+);
 authRoutes.get(
   '/invitation/:token',
   validate(invitationTokenParamSchema, 'params'),

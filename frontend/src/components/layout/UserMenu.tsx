@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeftRight,
+  Check,
   ChevronDown,
   ChevronsUpDown,
   Copy,
@@ -14,10 +15,11 @@ import {
   Settings,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
+import { cn, getApiErrorMessage } from '@/lib/utils';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { ROLE_LABELS } from '@/features/auth/types/auth-types';
 import { useLogout } from '@/features/auth/hooks/useLogout';
+import { useSwitchCompany } from '@/features/auth/hooks/useSwitchCompany';
 import { initials } from '@/lib/formatters';
 import { ThemeOptions } from './ThemeOptions';
 import {
@@ -38,8 +40,10 @@ interface UserMenuProps {
 }
 
 export function UserMenu({ variant = 'topbar', collapsed = false }: UserMenuProps) {
-  const { user, company } = useCurrentUser();
+  const { user, company, memberships, activeMembershipId, activeMembership } =
+    useCurrentUser();
   const logout = useLogout();
+  const switchCompany = useSwitchCompany();
   const [open, setOpen] = useState(false);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -122,7 +126,11 @@ export function UserMenu({ variant = 'topbar', collapsed = false }: UserMenuProp
                   isSidebar ? 'text-slate-400' : 'text-gray-400 dark:text-slate-500'
                 )}
               >
-                {user.isSuperAdmin ? 'Superadministrador' : ROLE_LABELS[user.role]}
+                {user.isSuperAdmin
+                  ? 'Superadministrador'
+                  : activeMembership?.isOwner
+                    ? 'Propietario'
+                    : activeMembership?.roleName ?? ROLE_LABELS[user.role]}
               </span>
             </span>
           )}
@@ -219,10 +227,56 @@ export function UserMenu({ variant = 'topbar', collapsed = false }: UserMenuProp
             </div>
           </div>
         </DropdownMenuLabel>
-        <DropdownMenuItem disabled>
-          <ArrowLeftRight className="mr-2 h-4 w-4" />
-          Cambiar espacio de trabajo
-        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <ArrowLeftRight className="mr-2 h-4 w-4" />
+            Cambiar espacio de trabajo
+            {switchCompany.isPending && <Loader2 className="ml-auto h-3.5 w-3.5 animate-spin" />}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent
+            className="w-64"
+            onMouseEnter={openMenu}
+            onMouseLeave={scheduleClose}
+          >
+            <DropdownMenuLabel>Espacios de trabajo</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {memberships.length === 0 && (
+              <DropdownMenuItem disabled>Sin otros espacios</DropdownMenuItem>
+            )}
+            {memberships.map((membership) => {
+              const isActive = membership.membershipId === activeMembershipId;
+              return (
+                <DropdownMenuItem
+                  key={membership.membershipId}
+                  disabled={isActive || switchCompany.isPending}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    if (!isActive) {
+                      switchCompany.mutate(membership.id, {
+                        onError: (error) => {
+                          toast.error(
+                            getApiErrorMessage(
+                              error,
+                              'No se pudo cambiar de espacio de trabajo.'
+                            )
+                          );
+                        },
+                      });
+                    }
+                  }}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{membership.name}</span>
+                    <span className="truncate text-[11px] text-muted-foreground">
+                      {membership.isOwner ? 'Owner' : membership.roleName}
+                    </span>
+                  </span>
+                  {isActive && <Check className="ml-2 h-4 w-4 shrink-0 text-blue-600" />}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuItem asChild>
           <Link href="/operations/settings/company">
             <Settings className="mr-2 h-4 w-4" />

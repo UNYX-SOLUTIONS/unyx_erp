@@ -32,6 +32,10 @@ export const refreshSchema = z.object({
   refreshToken: z.string().min(20).optional(),
 });
 
+export const switchCompanySchema = z.object({
+  companyId: z.string().trim().min(1).max(100),
+});
+
 export const logoutSchema = refreshSchema;
 
 export const invitationTokenParamSchema = z.object({
@@ -49,3 +53,4 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RefreshInput = z.infer<typeof refreshSchema>;
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
+export type SwitchCompanyInput = z.infer<typeof switchCompanySchema>;
