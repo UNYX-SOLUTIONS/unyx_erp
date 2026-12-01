@@ -240,8 +240,8 @@ Decisiones de este modelo:
 - `Membership.roleId` = **un rol principal por workspace**. Si más adelante se necesita multi-rol, se agrega `MembershipRole`; no se implementa ahora.
 - `isOwner` separa ownership (billing, borrado, transferencia) del rol operativo.
 - `User.email` deja de limitar a una sola empresa: puede tener varias memberships.
-- `Session` debe incorporar `membershipId` y `companyId` activos (o crear una sesión por workspace) para que el refresh token no permita saltar de tenant.
-- `User.isSuperAdmin` y `CompanyRole` se retiran en Fase 1; se reemplazan por `PlatformAdmin` y `Membership`.
+- `Session` incorpora `membershipId` y `companyId` activos (o una sesión por workspace) para que el refresh token no permita saltar de tenant.
+- `User.isSuperAdmin` y `CompanyRole` se conservan como legado durante 1A/1B y se retiran al final del cutover; se reemplazan por `PlatformAdmin` y `Membership`.
 - Los secretos de integración no van en `config`; `secretRef` apunta a un gestor de secretos o a un valor cifrado.
 
 ### 3.3 Autenticación y sesión

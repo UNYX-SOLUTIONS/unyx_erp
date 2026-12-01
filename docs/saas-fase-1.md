@@ -81,6 +81,8 @@ Migración `20261201190000_tenant_keys_children`. Se agregó `companyId` +
 - Servicios de productos/ETL/seed actualizados para escribir `companyId`.
 - `MetaCatalogFeed` se mantiene fuera de esta fase: es el feed global del
   tenant Altosa hasta la Fase 2 (catálogo nativo por tenant).
+- El módulo de pedidos ya usa `companyId` en `Order`, `OrderItem` y
+  `OrderStatusHistory`; detalle funcional en [`orders.md`](./orders.md).
 
 ### Fase 1B.2 — RLS + roles DB
 

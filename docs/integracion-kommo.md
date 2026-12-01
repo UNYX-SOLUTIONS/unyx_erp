@@ -75,6 +75,25 @@ KOMMO_API_KEY=<token de larga duración>
 
 El frontend usa estos endpoints para la sección **Plantilla de Kommo** del formulario de producto.
 
+### Leads y pedidos (tenant Altosa)
+
+Además de plantillas, Altosa expone la lectura de Leads/contactos y la nota de
+estado usada por el módulo de pedidos:
+
+- `GET /api/v1/kommo/leads/search?query=&limit=` — busca Leads.
+- `GET /api/v1/kommo/leads/:id` — valida/lee un Lead.
+- `GET /api/v1/kommo/leads/:id/contacts` — contactos asociados.
+- `POST /api/v1/kommo/leads/:id/status` — agrega una nota con el estado del
+  pedido; **no mueve la tarjeta** (falta mapeo de pipeline/status).
+
+BFF del ERP: `GET /api/v1/integrations/kommo/leads/search` y
+`GET /api/v1/integrations/kommo/leads/:id/contacts`. El write-through de estado
+lo hace el ERP después del commit, best-effort, vía Altosa.
+
+Estos endpoints aplican al tenant Altosa. Los nuevos tenants no usan Kommo a
+través de Altosa; su integración será por tenant (Fase 2). Ver
+[`orders.md`](./orders.md).
+
 ## Formulario de producto
 
 En cada tarjeta de **Variantes** se agregó el campo **Plantilla de Kommo**:

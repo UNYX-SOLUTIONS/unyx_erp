@@ -1,10 +1,12 @@
 # Handoff para una IA — Unyx ERP + Altosa
 
-> Estado verificado: **2026-11-18**. Los conteos cambian con el uso del ERP; antes de tomar decisiones de datos, vuelve a consultarlos con los comandos de este documento. No uses cifras históricas de otras secciones sin confirmarlas.
+> Estado de datos verificado: **2026-11-18**. Esos conteos **no** incluyen el módulo de pedidos, Membership/RLS ni tablas nuevas; antes de tomar decisiones de datos vuelve a consultarlos con los comandos de este documento. No uses cifras históricas de otras secciones sin confirmarlas.
 >
 > **Ruta SaaS (Fase 0 aprobada, 2026-12-01).** Ver [`saas-fase-0.md`](./saas-fase-0.md). Altosa queda como integración dedicada del tenant Altosa; los nuevos tenants operan en el ERP. El modelo `User.companyId` actual es transitorio; el objetivo es `User` global + `Membership` + `PlatformAdmin`.
 >
 > **Fase 1A + 1B.1 + 1B.2 implementadas (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa, permisos por membership, `companyId` en tablas hijas y RLS forzado por tenant con rol `unyx_app` + contexto transaccional. En producción son obligatorias `DATABASE_URL_APP` y `APP_DB_PASSWORD`. Fase 1B.3 (invitaciones/workspaces de usuarios existentes) y 1C (plataforma) quedan pendientes. Ver [`saas-fase-1.md`](./saas-fase-1.md).
+>
+> **Estado funcional actual (2026-12-01):** ERP multi-tenant (`Company` + `User` global + `Membership` + `PlatformAdmin`), permisos por workspace y RLS por `companyId`. Módulo de Pedidos en el ERP con flujo Lead → Contactos → Productos, lista y detalle reales; ver [`orders.md`](./orders.md). Altosa sigue dedicada al tenant Altosa; el catálogo/inventario nativo para tenants nuevos es Fase 2.
 
 ## 1. Repositorios y rutas
 
@@ -34,14 +36,20 @@ ERP frontend (Next.js)
   │ BFF /api/v1/integrations/*
   ▼
 ERP backend (Express)
-  │ HTTP + x-api-key
-  ▼
-Altosa API (Express + Prisma)
+  │ Prisma + tenant context (SET LOCAL app.company_id) + RLS
+  ├── PostgreSQL ERP (unyx-postgres) ← auth, memberships, pedidos, operación
   │
-  ├── PostgreSQL Altosa  ← catálogo del tenant Altosa (legacy)
-  ├── Contifico API       ← stock/precio y write-through
-  └── Meta Graph API      ← catálogo y mapeo
+  └── HTTP + x-api-key (solo tenant Altosa)
+        ▼
+      Altosa API (Express + Prisma)
+        │
+        ├── PostgreSQL Altosa  ← catálogo del tenant Altosa (legacy)
+        ├── Contifico API       ← stock/precio y write-through
+        └── Meta Graph API      ← catálogo y mapeo
 ```
+
+RLS aplica a tablas de negocio con `companyId`; las tablas de auth/identidad
+quedan fuera para permitir login/refresh/switch sin tenant activo.
 
 Reglas que no se deben romper:
 
@@ -355,23 +363,43 @@ pnpm type-check && pnpm lint && pnpm build
     este repo; deben consultar las nuevas columnas cuando se actualicen.
 12. Verificar `git status` antes de desplegar. El deploy por scripts sube el working tree; el deploy por git exige commit/push. Recordar que `update.sh` no actualiza el código por sí solo. La migración de taxonomía ya fue corregida a `id_categoria` y validada de forma idempotente.
 
-## 11. Auth multi-tenant (ERP)
+## 11. Auth multi-tenant (ERP) — estado actual
 
-El auth vive solo en `unyx-postgres` y se implementó el 2026-11-09:
+Desde el 2026-12-01 (Fases 1A/1B.2):
 
-- `Company` es el tenant; `User.companyId` aísla todas las queries.
-- `User.role` es `CompanyRole`: `OWNER | ADMIN | MEMBER`.
-- `Invitation` invita por email con token UUID y expiración de 48 h.
-- Access token JWT (15 min) en memoria del frontend; refresh token en cookie
-  `httpOnly` (`unyx_refresh_token`).
-- Registro público crea empresa + OWNER; los OWNER/ADMIN invitan al equipo.
+- `Company` es el workspace; `User` es identidad global; `Membership` une
+  usuario + empresa + rol (`isOwner`, `status`). Un usuario puede pertenecer a
+  varias empresas.
+- Login/refresh/me devuelven `memberships[]` y `activeMembershipId`; el JWT
+  incluye `companyId`, `membershipId`, `role`, `isOwner`, `isSuperAdmin`.
+- `POST /api/v1/auth/switch-company` valida la membership y rota la sesión.
+- Permisos por membership, no por todos los roles del usuario.
+- `isSuperAdmin` ya **no** omite permisos ni company scope. `PlatformAdmin`
+  existe como modelo, pero consola/impersonación quedan para Fase 1C.
+- RLS: tablas de negocio con `companyId`, rol `unyx_app` y contexto por request.
+  Tablas de auth/identidad quedan fuera de RLS para login/refresh/switch.
+- `User.companyId`, `User.role` y `UserRole` siguen como legado de transición.
+- Invitar/aceptar usuarios existentes y crear workspaces nuevos: Fase 1B.3.
 - Endpoints: `/api/v1/auth/*`, `/api/v1/users`, `/api/v1/invitations`.
-- El frontend tiene `/register` (también acepta `?invite=TOKEN`) y
-  `Ajustes → Usuarios` para gestionar el equipo.
-- Detalle completo, variables SMTP y migración: `docs/auth-multi-tenant.md`.
+- Detalle completo: `docs/auth-multi-tenant.md` y `docs/saas-fase-1.md`.
 
-Regla: **no leer `companyId` de parámetros/body del cliente**; siempre del JWT
-inyectado por `authenticate`.
+Regla: **no leer `companyId` de parámetros/body del cliente**; siempre del
+JWT inyectado por `authenticate`.
+
+### 11.1 Módulo de Pedidos
+
+- Los pedidos viven en `unyx-postgres`; el ERP es dueño de estado, historial y
+  snapshot comercial.
+- Flujo de creación: Lead Kommo → contactos → productos Altosa → `DRAFT`.
+- Endpoints: `POST/GET /api/v1/orders`, `GET /api/v1/orders/:idOrNumber`,
+  `PATCH /api/v1/orders/:id/status`.
+- Estados: `DRAFT`, `NEGOTIATION`, `RESERVED`, `PICKING`, `DISPATCHED`,
+  `IN_TRANSIT`, `DELIVERED`, `CANCELLED`.
+- `RESERVED` revalida precio/stock; cambios de precio requieren
+  `acceptPriceChanges=true`; Kommo se actualiza best-effort (nota).
+- Frontend: lista real, panel Lead → Contactos → Productos y detalle real. Se
+  eliminaron los mocks de pedidos y las secciones mock de pago/logística.
+- Detalle completo: [`orders.md`](./orders.md).
 
 ## 12. Feed CSV de Meta
 
