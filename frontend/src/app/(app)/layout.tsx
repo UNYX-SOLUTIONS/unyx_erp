@@ -6,6 +6,7 @@ import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Topbar } from '@/components/layout/Topbar';
 import { SplashScreen } from '@/components/SplashScreen';
+import { ImpersonationBanner } from '@/features/platform/components/ImpersonationBanner';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -30,6 +31,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="flex h-dvh overflow-hidden">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <ImpersonationBanner />
         <Topbar />
         <main className="flex-1 space-y-6 overflow-y-auto bg-gray-50 p-6 dark:bg-slate-950">{children}</main>
       </div>

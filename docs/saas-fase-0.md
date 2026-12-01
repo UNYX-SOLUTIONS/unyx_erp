@@ -1,6 +1,6 @@
 # Fase 0 — Arquitectura SaaS multi-tenant (decisiones)
 
-> **Estado:** aprobada el 2026-12-01. Este documento define el objetivo. Fase 1A (Membership/PlatformAdmin/TenantIntegration + switch), 1B.1 (tenant keys), 1B.2 (RLS + rol `unyx_app`) y 1B.3 (invitaciones/workspaces de usuarios existentes) están implementadas; ver [`saas-fase-1.md`](./saas-fase-1.md). La consola de plataforma (Fase 1C) sigue pendiente.
+> **Estado:** aprobada el 2026-12-01. Este documento define el objetivo. Fase 1A (Membership/PlatformAdmin/TenantIntegration + switch), 1B.1 (tenant keys), 1B.2 (RLS + rol `unyx_app`), 1B.3 (invitaciones/workspaces de usuarios existentes) y 1C (consola de plataforma, planes e impersonación auditada) están implementadas; ver [`saas-fase-1.md`](./saas-fase-1.md). El enforcement de límites y la pasarela de pagos (1C.1) siguen pendientes.
 >
 > **Alcance:** ERP Unyx como SaaS multi-tenant. Altosa Infrastructure queda como integración dedicada del tenant Altosa (caso legado), no como base compartida del SaaS.
 
@@ -544,7 +544,8 @@ No se crea una base ni un esquema por empresa en Fase 1. El workspace es lógico
 
 ## 10. Decisiones pendientes
 
-- Modelo de billing/planes y límites por tenant.
+- Enforcement de límites, pagos/cobros y facturación SaaS (el catálogo básico
+  de planes ya existe).
 - Multi-rol por membership y roles personalizados.
 - SSO/MFA y políticas de contraseña.
 - Unicidad de `taxId` y múltiples workspaces por misma entidad legal.

@@ -1,4 +1,6 @@
 export type CompanyRole = 'OWNER' | 'ADMIN' | 'MEMBER';
+export type CompanyStatus = 'TRIAL' | 'ACTIVE' | 'SUSPENDED' | 'CANCELLED';
+export type PlatformAdminLevel = 'OWNER' | 'ADMIN' | 'SUPPORT' | 'BILLING';
 
 export interface SafeUser {
   id: string;
@@ -18,12 +20,35 @@ export interface SafeUser {
   createdAt: string;
 }
 
+export interface CompanyPlanSummary {
+  id: string;
+  code: string;
+  name: string;
+  priceMonthly: number;
+  currency: string;
+  limits: Record<string, number | null> | null;
+}
+
 export interface CompanySummary {
   id: string;
   name: string;
   slug: string;
   currency: string;
   timezone: string;
+  status: CompanyStatus;
+  trialEndsAt: string | null;
+  plan: CompanyPlanSummary | null;
+}
+
+export interface PlatformAdminSummary {
+  id: string;
+  level: PlatformAdminLevel;
+  isActive: boolean;
+}
+
+export interface ImpersonationInfo {
+  platformAdminUserId: string;
+  readOnly: boolean;
 }
 
 export interface WorkspaceSummary extends CompanySummary {
@@ -45,6 +70,8 @@ export interface AuthResponse {
   memberships: WorkspaceSummary[];
   activeMembershipId: string;
   tokens: AuthTokens;
+  platformAdmin: PlatformAdminSummary | null;
+  impersonation: ImpersonationInfo | null;
 }
 
 export interface MeResponse {
@@ -54,6 +81,8 @@ export interface MeResponse {
   role: CompanyRole;
   memberships: WorkspaceSummary[];
   activeMembershipId: string;
+  platformAdmin: PlatformAdminSummary | null;
+  impersonation: ImpersonationInfo | null;
 }
 
 export interface InvitationInfo {

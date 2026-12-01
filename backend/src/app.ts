@@ -10,6 +10,7 @@ import { apiRateLimiter } from './middlewares/rate-limit-middleware';
 import { errorHandler } from './middlewares/error-middleware';
 import { notFoundHandler } from './middlewares/not-found-middleware';
 import { tenantContextMiddleware } from './middlewares/tenant-context-middleware';
+import { impersonationGuard } from './middlewares/impersonation-guard-middleware';
 import { metaFeedPublicRoutes } from './modules/meta-feed/meta-feed-routes';
 import { router } from './routes';
 
@@ -32,6 +33,7 @@ app.use(compression());
 app.use(pinoHttp({ logger, redact: ['req.headers.authorization', 'req.headers.cookie'] }));
 
 app.use('/api/integrations/meta', metaFeedPublicRoutes);
+app.use('/api/v1', impersonationGuard);
 app.use('/api/v1', tenantContextMiddleware);
 app.use('/api/v1', router);
 

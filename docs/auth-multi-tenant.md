@@ -1,6 +1,6 @@
 # Autenticación y autorización multi-tenant (ERP Unyx)
 
-> **Estado: 2026-12-01 (Fases 1A/1B.3).** Vive **solo** en la base PostgreSQL
+> **Estado: 2026-12-01 (Fases 1A/1C).** Vive **solo** en la base PostgreSQL
 > del ERP (`unyx-postgres`). No toca la base de Altosa ni el catálogo del
 > cliente.
 >
@@ -12,10 +12,14 @@
 
 ```text
 Company (workspace/tenant)
-  id, name, slug @unique, status, trialEndsAt, settings, country
+  id, name, slug @unique, status, trialEndsAt, settings, country, planId
   └── Membership[]
   └── Invitation[]
   └── Role[]
+  └── Plan?
+
+Plan
+  id, code @unique, name, description, priceMonthly, currency, limits, isActive
 
 User (identidad global)
   id, email @unique, username @unique, passwordHash
@@ -37,6 +41,7 @@ PlatformAdmin
 
 Session
   id, userId, companyId, membershipId, refreshToken hash, expiresAt, revokedAt
+  impersonatedById?, impersonationReadOnly
 
 Invitation
   id, companyId, email, role (legacy), roleId, token, expiresAt
@@ -52,8 +57,8 @@ Notas:
 - `User.companyId`, `User.role` y `UserRole` se conservan como legado durante la
   transición; el runtime autoriza por membership.
 - `isSuperAdmin` se conserva por compatibilidad, pero **ya no omite RBAC ni
-  company scope**. `PlatformAdmin` es el modelo objetivo; su consola e
-  impersonación quedan para Fase 1C.
+  company scope**. `PlatformAdmin` no hereda permisos de tenant; para ver datos
+  de un workspace debe iniciar una impersonación explícita y auditada.
 - `Company.slug` es único global; se genera desde el nombre si no se envía.
 - `User.email` global permite varias memberships; ya no está limitado a una
   empresa.
@@ -70,7 +75,9 @@ Access token (15 min en memoria del frontend):
   "branchId": null,
   "role": "OWNER|ADMIN|MEMBER",
   "isOwner": true,
-  "isSuperAdmin": false
+  "isSuperAdmin": false,
+  "impersonatedById": null,
+  "impersonationReadOnly": false
 }
 ```
 
@@ -83,7 +90,12 @@ Access token (15 min en memoria del frontend):
 - `POST /api/v1/auth/switch-company` verifica la membership, revoca la sesión
   actual y emite tokens nuevos para el workspace elegido.
 - UI: `CompanySwitcher` del sidebar y el menú de usuario listan `memberships` y
-  permiten cambiar de workspace. La consola `PlatformAdmin` aún no existe.
+  permiten cambiar de workspace. El menú muestra **Consola de plataforma** si el
+  usuario tiene `PlatformAdmin`.
+- Impersonación: cookie separada `unyx_impersonation_token` (path `/api/v1`).
+  `/auth/refresh` la prioriza sobre la cookie normal; si la sesión de
+  impersonación ya no es válida, limpia la cookie y vuelve a la sesión normal del
+  `PlatformAdmin`.
 - Nunca se acepta `companyId` desde body/query; siempre del token.
 
 ## 3. Flujos
@@ -142,6 +154,27 @@ Access token (15 min en memoria del frontend):
 - UI: **Crear espacio de trabajo** en el `CompanySwitcher`; el frontend limpia
   la caché de queries y navega al dashboard del nuevo workspace.
 
+### Plataforma, planes e impersonación
+
+- `requirePlatformAdmin(levels)` consulta `PlatformAdmin` por `userId` en cada
+  request; no usa `isSuperAdmin` ni RBAC de tenant.
+- `/api/v1/platform/*` no se ejecuta dentro de la transacción tenant y no
+  hereda `companyId` ni permisos del workspace.
+- `GET/PATCH /platform/companies`, `GET /platform/companies/:id`,
+  `GET/POST/PATCH /platform/plans` y `GET /platform/audit` forman la consola.
+- `POST /platform/companies/:id/impersonate` (OWNER/ADMIN/SUPPORT) elige un
+  owner o un `userId` con membership activa y emite una sesión **solo lectura**.
+  El token lleva `impersonatedById` y la sesión guarda
+  `impersonationReadOnly=true`.
+- `impersonationGuard` bloquea escrituras con ese token; solo permite
+  `/auth/refresh` y `/platform/impersonation/end`.
+- `POST /platform/impersonation/end` revoca las sesiones de impersonación,
+  limpia la cookie y audita el fin. La sesión normal del admin se conserva.
+- Empresas `SUSPENDED/CANCELLED` no resuelven memberships para login, refresh,
+  switch ni invitaciones; al suspender/cancelar se revocan sus sesiones.
+- Los planes asignan `limits` (usuarios, bodegas, pedidos/mes) como metadata;
+  el enforcement y los pagos quedan para 1C.1.
+
 ### Permisos
 
 - `requirePermission('orders.read')` consulta los permisos de la **membership
@@ -182,6 +215,12 @@ Access token (15 min en memoria del frontend):
 - `GET/POST/DELETE /api/v1/invitations`
 - `GET /api/v1/auth/invitation/:token`
 - `POST /api/v1/auth/accept-invitation`
+- `GET/PATCH /api/v1/platform/companies`
+- `GET /api/v1/platform/companies/:id`
+- `POST /api/v1/platform/companies/:id/impersonate`
+- `POST /api/v1/platform/impersonation/end`
+- `GET/POST/PATCH /api/v1/platform/plans`
+- `GET /api/v1/platform/audit`
 
 ## 6. Migraciones y operación
 
@@ -190,6 +229,8 @@ Access token (15 min en memoria del frontend):
   TenantIntegration, PlatformAuditLog, sesiones/invitaciones.
 - `20261201190000_tenant_keys_children`: `companyId` en tablas hijas.
 - `20261201210000_enable_rls`: RLS, rol `unyx_app`, políticas.
+- `20261201223000_platform_console`: planes, `Company.planId` y campos de
+  impersonación en `Session`.
 - Backfill: `pnpm backfill:memberships` (idempotente).
 - RLS local: definir `APP_DB_PASSWORD`/`DATABASE_URL_APP` y ejecutar
   `pnpm rls:setup-role` después de migrar.
@@ -199,7 +240,7 @@ Access token (15 min en memoria del frontend):
 
 ## 7. Pendiente
 
-- Fase 1C: consola `PlatformAdmin`, impersonación auditada, billing.
+- Fase 1C.1: enforcement de límites de plan, pagos/cobros y facturas SaaS.
 - RLS para tablas de auth con lookup security-definer.
 - Jobs/workers con contexto tenant.
 - Limpieza final de `User.companyId`, `User.role`, `UserRole` cuando el cutover

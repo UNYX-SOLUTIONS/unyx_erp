@@ -38,13 +38,13 @@ const PERMISSION_CACHE_TTL_MS = 30 * 1000;
 const INVITATION_TTL_MS = 48 * 60 * 60 * 1000;
 
 const MEMBERSHIP_INCLUDE = {
-  company: true,
+  company: { include: { plan: true } },
   role: { select: { id: true, name: true } },
 } as const;
 
 type MembershipWithCompanyRole = Prisma.MembershipGetPayload<{
   include: {
-    company: true;
+    company: { include: { plan: true } };
     role: { select: { id: true; name: true } };
   };
 }>;
@@ -176,12 +176,17 @@ async function createWorkspaceCompany(
   input: { name: string; slugBase?: string }
 ): Promise<Company> {
   const slug = await resolveUniqueCompanySlug(tx, input.slugBase ?? input.name);
+  const starterPlan = await tx.plan.findUnique({
+    where: { code: 'STARTER' },
+    select: { id: true },
+  });
   return tx.company.create({
     data: {
       name: input.name.trim(),
       slug,
       status: 'TRIAL',
       trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+      planId: starterPlan?.id ?? null,
     },
   });
 }
@@ -245,13 +250,25 @@ function toSafeUser(user: User, membership?: MembershipWithCompanyRole): SafeUse
   };
 }
 
-function toCompanySummary(company: Company): CompanySummary {
+function toCompanySummary(company: MembershipWithCompanyRole['company']): CompanySummary {
   return {
     id: company.id,
     name: company.name,
     slug: company.slug,
     currency: company.currency,
     timezone: company.timezone,
+    status: company.status,
+    trialEndsAt: company.trialEndsAt,
+    plan: company.plan
+      ? {
+          id: company.plan.id,
+          code: company.plan.code,
+          name: company.plan.name,
+          priceMonthly: Number(company.plan.priceMonthly),
+          currency: company.plan.currency,
+          limits: company.plan.limits,
+        }
+      : null,
   };
 }
 
@@ -270,7 +287,11 @@ async function getActiveMemberships(userId: string): Promise<MembershipWithCompa
     where: {
       userId,
       status: 'ACTIVE',
-      company: { isActive: true, deletedAt: null },
+      company: {
+        isActive: true,
+        deletedAt: null,
+        status: { in: ['TRIAL', 'ACTIVE'] },
+      },
     },
     include: MEMBERSHIP_INCLUDE,
     orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }],
@@ -286,7 +307,11 @@ async function findMembershipForUser(
       id: membershipId,
       userId,
       status: 'ACTIVE',
-      company: { isActive: true, deletedAt: null },
+      company: {
+        isActive: true,
+        deletedAt: null,
+        status: { in: ['TRIAL', 'ACTIVE'] },
+      },
     },
     include: MEMBERSHIP_INCLUDE,
   });
@@ -373,19 +398,34 @@ async function resolveActiveMembership(
 
   const legacyCompany = await prisma.company.findUnique({
     where: { id: user.companyId },
-    select: { isActive: true, deletedAt: true },
+    select: { isActive: true, deletedAt: true, status: true },
   });
-  if (!legacyCompany?.isActive || legacyCompany.deletedAt) {
+  if (
+    !legacyCompany?.isActive ||
+    legacyCompany.deletedAt ||
+    (legacyCompany.status !== 'TRIAL' && legacyCompany.status !== 'ACTIVE')
+  ) {
     throw new ApiError(StatusCodes.UNAUTHORIZED, 'Empresa no disponible', 'COMPANY_NOT_FOUND');
   }
 
   return ensureLegacyMembership(user);
 }
 
+interface ImpersonationOptions {
+  platformAdminUserId: string;
+  readOnly: boolean;
+}
+
+interface BuildAuthResultOptions {
+  impersonation?: ImpersonationOptions;
+  memberships?: MembershipWithCompanyRole[];
+}
+
 async function issueTokens(
   user: User,
   membership: MembershipWithCompanyRole,
-  meta: AuthSessionMeta
+  meta: AuthSessionMeta,
+  impersonation?: ImpersonationOptions
 ): Promise<{ tokens: AuthTokens; refreshToken: string }> {
   const accessToken = signAccessToken({
     id: user.id,
@@ -395,6 +435,8 @@ async function issueTokens(
     isSuperAdmin: user.isSuperAdmin,
     membershipId: membership.id,
     isOwner: membership.isOwner,
+    impersonatedById: impersonation?.platformAdminUserId ?? null,
+    impersonationReadOnly: impersonation?.readOnly ?? false,
   });
   const refreshToken = signRefreshToken(user.id);
   await prisma.session.create({
@@ -405,6 +447,8 @@ async function issueTokens(
       refreshToken: hashToken(refreshToken),
       userAgent: meta.userAgent,
       ipAddress: meta.ipAddress,
+      impersonatedById: impersonation?.platformAdminUserId ?? null,
+      impersonationReadOnly: impersonation?.readOnly ?? false,
       expiresAt: getRefreshTokenExpiry(refreshToken),
     },
   });
@@ -414,11 +458,23 @@ async function issueTokens(
 async function buildAuthResult(
   user: User,
   membership: MembershipWithCompanyRole,
-  meta: AuthSessionMeta
+  meta: AuthSessionMeta,
+  options?: BuildAuthResultOptions
 ): Promise<AuthServiceResult> {
   const permissions = Array.from(await getMembershipPermissionCodes(membership.id));
-  const memberships = await getActiveMemberships(user.id);
-  const { tokens, refreshToken } = await issueTokens(user, membership, meta);
+  const memberships = options?.memberships ?? (await getActiveMemberships(user.id));
+  const platformAdmin = options?.impersonation
+    ? null
+    : await prisma.platformAdmin.findUnique({
+        where: { userId: user.id },
+        select: { id: true, level: true, isActive: true },
+      });
+  const { tokens, refreshToken } = await issueTokens(
+    user,
+    membership,
+    meta,
+    options?.impersonation
+  );
   return {
     response: {
       user: toSafeUser(user, membership),
@@ -427,9 +483,61 @@ async function buildAuthResult(
       memberships: memberships.map(toWorkspaceSummary),
       activeMembershipId: membership.id,
       tokens,
+      platformAdmin:
+        platformAdmin && platformAdmin.isActive
+          ? { id: platformAdmin.id, level: platformAdmin.level, isActive: true }
+          : null,
+      impersonation: options?.impersonation
+        ? {
+            platformAdminUserId: options.impersonation.platformAdminUserId,
+            readOnly: options.impersonation.readOnly,
+          }
+        : null,
     },
     refreshToken,
   };
+}
+
+export async function createImpersonationSession(
+  platformAdminUserId: string,
+  targetUserId: string,
+  companyId: string,
+  meta: AuthSessionMeta
+): Promise<AuthServiceResult> {
+  const user = await prisma.user.findUnique({ where: { id: targetUserId } });
+  if (!user || !user.isActive || user.deletedAt) {
+    throw new ApiError(
+      StatusCodes.NOT_FOUND,
+      'El usuario a impersonar no está disponible',
+      'IMPERSONATION_TARGET_UNAVAILABLE'
+    );
+  }
+
+  const membership = await prisma.membership.findFirst({
+    where: {
+      userId: targetUserId,
+      companyId,
+      status: 'ACTIVE',
+      company: {
+        isActive: true,
+        deletedAt: null,
+        status: { in: ['TRIAL', 'ACTIVE'] },
+      },
+    },
+    include: MEMBERSHIP_INCLUDE,
+  });
+  if (!membership) {
+    throw new ApiError(
+      StatusCodes.FORBIDDEN,
+      'El usuario no tiene acceso activo a este espacio de trabajo',
+      'IMPERSONATION_TARGET_FORBIDDEN'
+    );
+  }
+
+  return buildAuthResult(user, membership, meta, {
+    impersonation: { platformAdminUserId, readOnly: true },
+    memberships: [membership],
+  });
 }
 
 export async function register(
@@ -621,6 +729,25 @@ export async function refresh(
     ? await findMembershipForUser(user.id, session.membershipId)
     : await resolveActiveMembership(user, session.companyId ?? user.companyId);
 
+  let impersonation: ImpersonationOptions | undefined;
+  if (session.impersonatedById) {
+    const platformAdmin = await prisma.platformAdmin.findUnique({
+      where: { userId: session.impersonatedById },
+      select: { isActive: true },
+    });
+    if (!platformAdmin?.isActive) {
+      throw new ApiError(
+        StatusCodes.UNAUTHORIZED,
+        'La sesión de impersonación fue revocada',
+        'IMPERSONATION_REVOKED'
+      );
+    }
+    impersonation = {
+      platformAdminUserId: session.impersonatedById,
+      readOnly: session.impersonationReadOnly,
+    };
+  }
+
   const { count } = await prisma.session.updateMany({
     where: { id: session.id, revokedAt: null },
     data: { revokedAt: new Date() },
@@ -632,7 +759,10 @@ export async function refresh(
       'AUTH_SESSION_INVALID'
     );
   }
-  return buildAuthResult(user, membership, meta);
+  return buildAuthResult(user, membership, meta, {
+    impersonation,
+    memberships: impersonation ? [membership] : undefined,
+  });
 }
 
 export async function switchCompany(
@@ -651,7 +781,11 @@ export async function switchCompany(
       userId: user.id,
       companyId,
       status: 'ACTIVE',
-      company: { isActive: true, deletedAt: null },
+      company: {
+        isActive: true,
+        deletedAt: null,
+        status: { in: ['TRIAL', 'ACTIVE'] },
+      },
     },
     include: MEMBERSHIP_INCLUDE,
   });
@@ -693,8 +827,34 @@ export async function getMe(authUser: AuthUser): Promise<MeResponse> {
     ? await findMembershipForUser(user.id, authUser.membershipId)
     : await resolveActiveMembership(user, authUser.companyId);
 
+  const impersonation = authUser.impersonatedById
+    ? {
+        platformAdminUserId: authUser.impersonatedById,
+        readOnly: Boolean(authUser.impersonationReadOnly),
+      }
+    : null;
+  const platformAdmin = impersonation
+    ? null
+    : await prisma.platformAdmin.findUnique({
+        where: { userId: user.id },
+        select: { id: true, level: true, isActive: true },
+      });
+  if (impersonation) {
+    const admin = await prisma.platformAdmin.findUnique({
+      where: { userId: impersonation.platformAdminUserId },
+      select: { isActive: true },
+    });
+    if (!admin?.isActive) {
+      throw new ApiError(
+        StatusCodes.UNAUTHORIZED,
+        'La sesión de impersonación fue revocada',
+        'IMPERSONATION_REVOKED'
+      );
+    }
+  }
+
   const permissions = Array.from(await getMembershipPermissionCodes(membership.id));
-  const memberships = await getActiveMemberships(user.id);
+  const memberships = impersonation ? [membership] : await getActiveMemberships(user.id);
   return {
     user: toSafeUser(user, membership),
     company: toCompanySummary(membership.company),
@@ -702,15 +862,27 @@ export async function getMe(authUser: AuthUser): Promise<MeResponse> {
     role: deriveCompanyRole(membership),
     memberships: memberships.map(toWorkspaceSummary),
     activeMembershipId: membership.id,
+    platformAdmin:
+      platformAdmin && platformAdmin.isActive
+        ? { id: platformAdmin.id, level: platformAdmin.level, isActive: true }
+        : null,
+    impersonation,
   };
 }
 
 export async function getInvitationByToken(token: string): Promise<InvitationPublicInfo> {
   const invitation = await prisma.invitation.findUnique({
     where: { token },
-    include: { company: { select: { name: true, isActive: true, deletedAt: true } } },
+    include: {
+      company: { select: { name: true, isActive: true, deletedAt: true, status: true } },
+    },
   });
-  if (!invitation || !invitation.company.isActive || invitation.company.deletedAt) {
+  if (
+    !invitation ||
+    !invitation.company.isActive ||
+    invitation.company.deletedAt ||
+    (invitation.company.status !== 'TRIAL' && invitation.company.status !== 'ACTIVE')
+  ) {
     throw new ApiError(
       StatusCodes.NOT_FOUND,
       'La invitación no existe o fue revocada',
@@ -747,9 +919,16 @@ export async function acceptInvitation(
 ): Promise<AuthServiceResult> {
   const invitation = await prisma.invitation.findUnique({
     where: { token: input.token },
-    include: { company: { select: { isActive: true, deletedAt: true } } },
+    include: {
+      company: { select: { isActive: true, deletedAt: true, status: true } },
+    },
   });
-  if (!invitation || !invitation.company.isActive || invitation.company.deletedAt) {
+  if (
+    !invitation ||
+    !invitation.company.isActive ||
+    invitation.company.deletedAt ||
+    (invitation.company.status !== 'TRIAL' && invitation.company.status !== 'ACTIVE')
+  ) {
     throw new ApiError(
       StatusCodes.NOT_FOUND,
       'La invitación no existe o fue revocada',

@@ -60,10 +60,14 @@ async function main() {
   }
 
   const demoAdminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin123!';
+  const starterPlan = await prisma.plan.findUnique({
+    where: { code: 'STARTER' },
+    select: { id: true },
+  });
 
   const demoCompany = await prisma.company.upsert({
     where: { taxId: DEMO_COMPANY_TAX_ID },
-    update: {},
+    update: { planId: starterPlan?.id },
     create: {
       name: 'Unyx Demo',
       slug: 'unyx-demo',
@@ -73,6 +77,7 @@ async function main() {
       currency: 'USD',
       timezone: 'America/Guayaquil',
       locale: 'es-EC',
+      planId: starterPlan?.id ?? null,
     },
   });
 

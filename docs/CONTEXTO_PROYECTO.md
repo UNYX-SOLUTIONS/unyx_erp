@@ -41,8 +41,12 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
 - **Fase 1B.3 implementada**: invitaciones para emails con cuenta existente
   (aceptación autenticada sin duplicar `User`), página `/invite/[token]` con
   login `?next=`, y creación de workspaces nuevos desde una cuenta existente
-  (`POST /api/v1/auth/workspaces` + diálogo en `CompanySwitcher`). La consola
-  de plataforma/billing queda para Fase 1C.
+  (`POST /api/v1/auth/workspaces` + diálogo en `CompanySwitcher`).
+- **Fase 1C implementada**: consola `/platform` para `PlatformAdmin`, gestión de
+  empresas/planes, auditoría de plataforma e impersonación de solo lectura con
+  cookie separada y bloqueo de escrituras. `Company.planId` + tabla `plans`;
+  billing del workspace muestra plan/límites. Pendiente 1C.1: enforcement de
+  límites y pagos.
 
 ### Actualización 2026-11-18
 

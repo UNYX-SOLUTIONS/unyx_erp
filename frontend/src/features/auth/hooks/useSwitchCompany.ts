@@ -20,8 +20,19 @@ export function useSwitchCompany() {
         tokens,
         memberships,
         activeMembershipId,
+        platformAdmin,
+        impersonation,
       } = response.data;
-      setSession(user, company, permissions, tokens, memberships, activeMembershipId);
+      setSession(
+        user,
+        company,
+        permissions,
+        tokens,
+        memberships,
+        activeMembershipId,
+        platformAdmin,
+        impersonation
+      );
       queryClient.clear();
       router.push('/operations/dashboard');
     },

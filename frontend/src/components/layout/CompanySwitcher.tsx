@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 export function CompanySwitcher() {
-  const { company, memberships, activeMembershipId } = useCurrentUser();
+  const { company, memberships, activeMembershipId, impersonation } = useCurrentUser();
   const switchCompany = useSwitchCompany();
   const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false);
 
@@ -94,21 +94,30 @@ export function CompanySwitcher() {
               </DropdownMenuItem>
             );
           })}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={(event) => {
-              event.preventDefault();
-              setCreateWorkspaceOpen(true);
-            }}
-            className="flex items-center gap-2"
-          >
-            <Plus className="h-4 w-4 shrink-0 text-slate-400" />
-            <span className="text-sm">Crear espacio de trabajo</span>
-          </DropdownMenuItem>
+          {!impersonation && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault();
+                  setCreateWorkspaceOpen(true);
+                }}
+                className="flex items-center gap-2"
+              >
+                <Plus className="h-4 w-4 shrink-0 text-slate-400" />
+                <span className="text-sm">Crear espacio de trabajo</span>
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <CreateWorkspaceDialog open={createWorkspaceOpen} onOpenChange={setCreateWorkspaceOpen} />
+      {!impersonation && (
+        <CreateWorkspaceDialog
+          open={createWorkspaceOpen}
+          onOpenChange={setCreateWorkspaceOpen}
+        />
+      )}
     </div>
   );
 }

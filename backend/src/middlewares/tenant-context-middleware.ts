@@ -16,7 +16,10 @@ export function tenantContextMiddleware(
   res: Response,
   next: NextFunction
 ): void {
-  if (req.originalUrl.startsWith('/api/v1/auth')) {
+  if (
+    req.originalUrl.startsWith('/api/v1/auth') ||
+    req.originalUrl.startsWith('/api/v1/platform')
+  ) {
     next();
     return;
   }

@@ -4,6 +4,8 @@ import type {
   CompanySummary,
   AuthTokens,
   WorkspaceSummary,
+  PlatformAdminSummary,
+  ImpersonationInfo,
 } from '../types/auth-types';
 
 interface AuthState {
@@ -13,6 +15,8 @@ interface AuthState {
   memberships: WorkspaceSummary[];
   activeMembershipId: string | null;
   accessToken: string | null;
+  platformAdmin: PlatformAdminSummary | null;
+  impersonation: ImpersonationInfo | null;
   isHydrated: boolean;
   setSession: (
     user: SafeUser,
@@ -20,7 +24,9 @@ interface AuthState {
     permissions: string[],
     tokens: AuthTokens,
     memberships?: WorkspaceSummary[],
-    activeMembershipId?: string
+    activeMembershipId?: string,
+    platformAdmin?: PlatformAdminSummary | null,
+    impersonation?: ImpersonationInfo | null
   ) => void;
   setUser: (user: SafeUser, company: CompanySummary, permissions: string[]) => void;
   clearSession: () => void;
@@ -34,8 +40,19 @@ export const useAuthStore = create<AuthState>()((set) => ({
   memberships: [],
   activeMembershipId: null,
   accessToken: null,
+  platformAdmin: null,
+  impersonation: null,
   isHydrated: false,
-  setSession: (user, company, permissions, tokens, memberships = [], activeMembershipId) =>
+  setSession: (
+    user,
+    company,
+    permissions,
+    tokens,
+    memberships = [],
+    activeMembershipId,
+    platformAdmin = null,
+    impersonation = null
+  ) =>
     set({
       user,
       company,
@@ -47,6 +64,8 @@ export const useAuthStore = create<AuthState>()((set) => ({
         memberships.find((membership) => membership.id === company.id)?.membershipId ??
         memberships[0]?.membershipId ??
         null,
+      platformAdmin,
+      impersonation,
     }),
   setUser: (user, company, permissions) => set({ user, company, permissions }),
   clearSession: () =>
@@ -57,6 +76,8 @@ export const useAuthStore = create<AuthState>()((set) => ({
       memberships: [],
       activeMembershipId: null,
       accessToken: null,
+      platformAdmin: null,
+      impersonation: null,
     }),
   setHydrated: (isHydrated) => set({ isHydrated }),
 }));

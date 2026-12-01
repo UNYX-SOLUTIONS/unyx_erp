@@ -26,8 +26,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           tokens,
           memberships,
           activeMembershipId,
+          platformAdmin,
+          impersonation,
         } = response.data;
-        setSession(user, company, permissions, tokens, memberships, activeMembershipId);
+        setSession(
+          user,
+          company,
+          permissions,
+          tokens,
+          memberships,
+          activeMembershipId,
+          platformAdmin,
+          impersonation
+        );
       })
       .catch(() => {
         clearSession();

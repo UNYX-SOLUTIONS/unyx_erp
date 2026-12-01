@@ -14,9 +14,26 @@ export function useCreateWorkspace() {
   return useMutation({
     mutationFn: (input: CreateWorkspacePayload) => authApi.createWorkspace(input),
     onSuccess: (response) => {
-      const { user, company, permissions, tokens, memberships, activeMembershipId } =
-        response.data;
-      setSession(user, company, permissions, tokens, memberships, activeMembershipId);
+      const {
+        user,
+        company,
+        permissions,
+        tokens,
+        memberships,
+        activeMembershipId,
+        platformAdmin,
+        impersonation,
+      } = response.data;
+      setSession(
+        user,
+        company,
+        permissions,
+        tokens,
+        memberships,
+        activeMembershipId,
+        platformAdmin,
+        impersonation
+      );
       queryClient.clear();
       toast.success('Espacio de trabajo creado');
       router.push('/operations/dashboard');

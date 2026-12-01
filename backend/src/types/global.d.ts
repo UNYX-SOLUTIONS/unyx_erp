@@ -11,5 +11,7 @@ declare global {
     isSuperAdmin: boolean;
     membershipId: string | null;
     isOwner: boolean;
+    impersonatedById?: string | null;
+    impersonationReadOnly?: boolean;
   }
 }

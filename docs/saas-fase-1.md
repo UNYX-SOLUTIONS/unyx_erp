@@ -1,7 +1,7 @@
 # Fase 1 — Identidad, workspaces y membresías (estado)
 
-> **Estado:** Fase 1A, 1B.1, 1B.2 y 1B.3 implementadas el 2026-12-01. Fase 1C
-> (consola de plataforma, impersonación y billing) queda pendiente.
+> **Estado:** Fase 1A, 1B.1, 1B.2, 1B.3 y 1C implementadas el 2026-12-01. Queda
+> pendiente el enforcement de límites y la pasarela de pagos (Fase 1C.1).
 >
 > Objetivo de Fase 1: `User` global + `Membership` por workspace +
 > `PlatformAdmin`, con permisos por workspace, cambio de espacio de trabajo y
@@ -161,6 +161,54 @@ Frontend:
 - El flujo `/register?invite=<token>` se conserva para cuentas nuevas; si el
   email ya existe, muestra el CTA de login.
 
+### Fase 1C — Consola de plataforma, planes e impersonación
+
+Migración `20261201223000_platform_console`:
+
+- Nueva tabla `plans` (`code`, `name`, `description`, `priceMonthly`,
+  `currency`, `limits` JSON, `isActive`) con seed `STARTER`, `PRO` y
+  `ENTERPRISE`; las empresas existentes quedaron en `STARTER`.
+- `Company.planId` + relación `Plan` (`ON DELETE SET NULL`).
+- `Session.impersonatedById` e `impersonationReadOnly` para sesiones de
+  impersonación refrescables y auditables.
+
+Backend:
+
+- Guard `requirePlatformAdmin(levels)` consulta `PlatformAdmin` por `userId`;
+  no usa `isSuperAdmin` ni permisos de tenant.
+- Rutas `/api/v1/platform/*` no abren transacción tenant y no heredan
+  `companyId`/RBAC del workspace.
+- Consola: `GET/PATCH /platform/companies`, `GET /platform/companies/:id`,
+  `GET/POST/PATCH /platform/plans`, `GET /platform/audit`.
+- `POST /platform/companies/:id/impersonate` (OWNER/ADMIN/SUPPORT) crea una
+  sesión de impersonación **solo lectura** para un owner o miembro indicado.
+  Emite un access token con `impersonatedById`, guarda la sesión, usa una cookie
+  separada (`unyx_impersonation_token`, path `/api/v1`) y audita
+  `platform.impersonation.start`.
+- `POST /platform/impersonation/end` revoca las sesiones de impersonación
+  activas, limpia la cookie y audita `platform.impersonation.end`. La sesión
+  normal del `PlatformAdmin` se conserva; el frontend la restaura con
+  `/auth/refresh`.
+- El middleware `impersonationGuard` bloquea cualquier escritura con token de
+  impersonación, excepto `/auth/refresh` y `/platform/impersonation/end`.
+- Empresas `SUSPENDED/CANCELLED` ya no resuelven memberships para login,
+  refresh, switch ni invitaciones. Cambiar a esos estados revoca las sesiones
+  de la empresa.
+- Los límites de plan son metadata (`limits.maxUsers`, `maxWarehouses`,
+  `maxMonthlyOrders`); su enforcement y la pasarela de pago quedan para 1C.1.
+
+Frontend:
+
+- Consola `/platform`: empresas con filtros y paginación, detalle con estado,
+  plan, miembros, auditoría e inicio de impersonación.
+- `/platform/plans` permite crear planes y activar/desactivar; `/platform/audit`
+  lista eventos de plataforma con filtros.
+- `UserMenu` muestra **Consola de plataforma** solo para `PlatformAdmin`.
+- Banner fijo durante impersonación con opción de finalizar; se ocultan logout y
+  creación de workspaces para evitar escrituras.
+- `/operations/settings/billing` muestra plan, precio, fin de prueba, estado y
+  límites del workspace, con CTA a ventas.
+
 ## 2. Comportamiento resultante
 
 - Un usuario puede pertenecer a varias empresas.
@@ -174,11 +222,12 @@ Frontend:
 
 ## 3. Pendiente
 
-### Fase 1C — Plataforma
+### Fase 1C.1 — Enforcement y pagos
 
-- Guard y consola `PlatformAdmin` (empresas, planes, soporte).
-- Impersonación auditada y separada del permiso de tenant.
-- Billing/planes y límites por workspace.
+- Enforcement de límites por plan (usuarios, bodegas, pedidos/mes).
+- Pasarela de pagos/cobros y facturas de suscripción.
+- Auditoría de accesos a datos de tenant durante impersonación si el negocio lo
+  requiere (hoy se auditan inicio/fin, no cada lectura).
 
 ### Fase 2 — Dominio y Altosa
 
@@ -239,3 +288,6 @@ Frontend:
 - 1B.3: pendiente prueba manual integrada con dos cuentas reales (aceptar
   invitación existente, crear workspace y verificar aislamiento entre ambos);
   la compilación y el tipado están validados.
+- 1C: `pnpm type-check`, `pnpm lint` y `pnpm build` validados. Pendiente aplicar
+  la migración `20261201223000_platform_console` y probar en local el flujo
+  completo de consola, suspensión e impersonación con un `PlatformAdmin` real.

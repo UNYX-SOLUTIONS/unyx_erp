@@ -9,10 +9,12 @@ import {
   ChevronsUpDown,
   Copy,
   CreditCard,
+  Eye,
   Loader2,
   LogOut,
   Palette,
   Settings,
+  Shield,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn, getApiErrorMessage } from '@/lib/utils';
@@ -40,8 +42,15 @@ interface UserMenuProps {
 }
 
 export function UserMenu({ variant = 'topbar', collapsed = false }: UserMenuProps) {
-  const { user, company, memberships, activeMembershipId, activeMembership } =
-    useCurrentUser();
+  const {
+    user,
+    company,
+    memberships,
+    activeMembershipId,
+    activeMembership,
+    platformAdmin,
+    impersonation,
+  } = useCurrentUser();
   const logout = useLogout();
   const switchCompany = useSwitchCompany();
   const [open, setOpen] = useState(false);
@@ -194,18 +203,33 @@ export function UserMenu({ variant = 'topbar', collapsed = false }: UserMenuProp
             <ThemeOptions />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        <DropdownMenuItem
-          onClick={() => logout.mutate({})}
-          disabled={logout.isPending}
-          className="text-destructive focus:text-destructive dark:text-red-300"
-        >
-          {logout.isPending ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <LogOut className="mr-2 h-4 w-4" />
-          )}
-          Cerrar sesión
-        </DropdownMenuItem>
+        {platformAdmin && !impersonation && (
+          <DropdownMenuItem asChild>
+            <Link href="/platform">
+              <Shield className="mr-2 h-4 w-4" />
+              Consola de plataforma
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {impersonation ? (
+          <DropdownMenuItem disabled>
+            <Eye className="mr-2 h-4 w-4" />
+            Sesión de impersonación (solo lectura)
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem
+            onClick={() => logout.mutate({})}
+            disabled={logout.isPending}
+            className="text-destructive focus:text-destructive dark:text-red-300"
+          >
+            {logout.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <LogOut className="mr-2 h-4 w-4" />
+            )}
+            Cerrar sesión
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">

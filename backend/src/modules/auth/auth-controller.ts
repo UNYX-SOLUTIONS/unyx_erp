@@ -3,7 +3,14 @@ import { StatusCodes } from 'http-status-codes';
 import { ApiError } from '../../utils/api-error';
 import { sendSuccess } from '../../utils/api-response';
 import { asyncHandler } from '../../utils/async-handler';
-import { clearRefreshCookie, readRefreshToken, setRefreshCookie } from '../../utils/auth-cookies';
+import {
+  clearImpersonationCookie,
+  clearRefreshCookie,
+  readImpersonationToken,
+  readRefreshToken,
+  setImpersonationCookie,
+  setRefreshCookie,
+} from '../../utils/auth-cookies';
 import * as authService from './auth-service';
 import type { AuthServiceResult } from './auth-types';
 import type {
@@ -24,6 +31,7 @@ function sendAuthResult(
   result: AuthServiceResult,
   statusCode: number = StatusCodes.OK
 ): void {
+  clearImpersonationCookie(res);
   setRefreshCookie(res, result.refreshToken);
   sendSuccess(res, result.response, undefined, statusCode);
 }
@@ -39,6 +47,26 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const refresh = asyncHandler(async (req: Request, res: Response) => {
+  const impersonationToken = readImpersonationToken(req);
+  if (impersonationToken) {
+    try {
+      const data = await authService.refresh(
+        req.body as RefreshInput | undefined,
+        sessionMeta(req),
+        impersonationToken
+      );
+      setImpersonationCookie(res, data.refreshToken);
+      sendSuccess(res, data.response);
+      return;
+    } catch (error) {
+      if (error instanceof ApiError && error.statusCode === StatusCodes.UNAUTHORIZED) {
+        clearImpersonationCookie(res);
+      } else {
+        throw error;
+      }
+    }
+  }
+
   const data = await authService.refresh(
     req.body as RefreshInput | undefined,
     sessionMeta(req),
@@ -48,8 +76,12 @@ export const refresh = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const logout = asyncHandler(async (req: Request, res: Response) => {
-  await authService.logout(readRefreshToken(req));
+  await Promise.all([
+    authService.logout(readRefreshToken(req)),
+    authService.logout(readImpersonationToken(req)),
+  ]);
   clearRefreshCookie(res);
+  clearImpersonationCookie(res);
   sendSuccess(res, { message: 'Sesión cerrada' });
 });
 

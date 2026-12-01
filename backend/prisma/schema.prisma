@@ -26,11 +26,13 @@ model Company {
   trialEndsAt   DateTime?
   settings      Json?
   country       String        @default("EC")
+  planId        String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
+  plan               Plan?                @relation(fields: [planId], references: [id], onDelete: SetNull)
   branches           Branch[]
   warehouses         Warehouse[]
   users              User[]
@@ -69,7 +71,27 @@ model Company {
 
   @@index([taxId])
   @@index([isActive])
+  @@index([planId])
   @@map("companies")
+}
+
+model Plan {
+  id           String  @id @default(cuid())
+  code         String  @unique
+  name         String
+  description  String?
+  priceMonthly Decimal @default(0) @db.Decimal(10, 2)
+  currency     String  @default("USD")
+  limits       Json?
+  isActive     Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  companies Company[]
+
+  @@index([isActive])
+  @@map("plans")
 }
 
 model Branch {
@@ -264,16 +286,18 @@ model RolePermission {
 }
 
 model Session {
-  id           String    @id @default(cuid())
-  userId       String
-  companyId    String?
-  membershipId String?
-  refreshToken String    @unique
-  userAgent    String?
-  ipAddress    String?
-  expiresAt    DateTime
-  revokedAt    DateTime?
-  createdAt    DateTime  @default(now())
+  id                    String    @id @default(cuid())
+  userId                String
+  companyId             String?
+  membershipId          String?
+  refreshToken          String    @unique
+  userAgent             String?
+  ipAddress             String?
+  impersonatedById      String?
+  impersonationReadOnly Boolean   @default(false)
+  expiresAt             DateTime
+  revokedAt             DateTime?
+  createdAt             DateTime  @default(now())
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   company    Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
@@ -283,6 +307,7 @@ model Session {
   @@index([refreshToken])
   @@index([companyId])
   @@index([membershipId])
+  @@index([impersonatedById])
   @@map("sessions")
 }
 

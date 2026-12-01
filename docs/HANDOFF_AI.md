@@ -4,7 +4,7 @@
 >
 > **Ruta SaaS (Fase 0 aprobada, 2026-12-01).** Ver [`saas-fase-0.md`](./saas-fase-0.md). Altosa queda como integración dedicada del tenant Altosa; los nuevos tenants operan en el ERP. El modelo `User.companyId` actual es transitorio; el objetivo es `User` global + `Membership` + `PlatformAdmin`.
 >
-> **Fase 1A + 1B.1 + 1B.2 + 1B.3 implementadas (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa, permisos por membership, `companyId` en tablas hijas y RLS forzado por tenant con rol `unyx_app` + contexto transaccional. En producción son obligatorias `DATABASE_URL_APP` y `APP_DB_PASSWORD`. La Fase 1B.3 agrega invitaciones/aceptación de usuarios existentes y creación de workspaces nuevos. Solo queda pendiente Fase 1C (plataforma). Ver [`saas-fase-1.md`](./saas-fase-1.md).
+> **Fase 1A + 1B.1 + 1B.2 + 1B.3 + 1C implementadas (2026-12-01).** Membership + PlatformAdmin + TenantIntegration, auth con workspace activo, switch de empresa, permisos por membership, `companyId` en tablas hijas y RLS forzado por tenant con rol `unyx_app` + contexto transaccional. En producción son obligatorias `DATABASE_URL_APP` y `APP_DB_PASSWORD`. La Fase 1B.3 agrega invitaciones/aceptación de usuarios existentes y creación de workspaces; la Fase 1C agrega consola de plataforma, planes e impersonación auditada de solo lectura. Queda pendiente 1C.1 (enforcement de límites y pagos). Ver [`saas-fase-1.md`](./saas-fase-1.md).
 >
 > **Estado funcional actual (2026-12-01):** ERP multi-tenant (`Company` + `User` global + `Membership` + `PlatformAdmin`), permisos por workspace y RLS por `companyId`. Módulo de Pedidos en el ERP con flujo Lead → Contactos → Productos, lista y detalle reales; ver [`orders.md`](./orders.md). Altosa sigue dedicada al tenant Altosa; el catálogo/inventario nativo para tenants nuevos es Fase 2.
 
@@ -365,7 +365,7 @@ pnpm type-check && pnpm lint && pnpm build
 
 ## 11. Auth multi-tenant (ERP) — estado actual
 
-Desde el 2026-12-01 (Fases 1A/1B.3):
+Desde el 2026-12-01 (Fases 1A/1C):
 
 - `Company` es el workspace; `User` es identidad global; `Membership` une
   usuario + empresa + rol (`isOwner`, `status`). Un usuario puede pertenecer a
@@ -374,8 +374,8 @@ Desde el 2026-12-01 (Fases 1A/1B.3):
   incluye `companyId`, `membershipId`, `role`, `isOwner`, `isSuperAdmin`.
 - `POST /api/v1/auth/switch-company` valida la membership y rota la sesión.
 - Permisos por membership, no por todos los roles del usuario.
-- `isSuperAdmin` ya **no** omite permisos ni company scope. `PlatformAdmin`
-  existe como modelo, pero consola/impersonación quedan para Fase 1C.
+- `isSuperAdmin` ya **no** omite permisos ni company scope. `PlatformAdmin` es
+  un guard independiente por `userId` y solo accede al plano de plataforma.
 - RLS: tablas de negocio con `companyId`, rol `unyx_app` y contexto por request.
   Tablas de auth/identidad quedan fuera de RLS para login/refresh/switch.
 - `User.companyId`, `User.role` y `UserRole` siguen como legado de transición.
@@ -388,8 +388,15 @@ Desde el 2026-12-01 (Fases 1A/1B.3):
 - Workspaces (1B.3): `POST /api/v1/auth/workspaces` crea empresa `TRIAL`, roles
   y membership owner para la cuenta actual, y devuelve sesión con el workspace
   nuevo activo. UI en `CompanySwitcher`.
+- Plataforma (1C): `requirePlatformAdmin` + consola `/platform`; endpoints
+  `/api/v1/platform/companies`, `/plans`, `/audit` e impersonación.
+- Impersonación (1C): sesión separada en cookie `unyx_impersonation_token`,
+  token con `impersonatedById`, solo lectura y auditoría inicio/fin. Las
+  escrituras se bloquean con `impersonationGuard`.
+- Planes (1C): tabla `plans`, `Company.planId`, seed Starter/Pro/Enterprise y
+  asignación desde la consola. Límites como metadata; enforcement en 1C.1.
 - Endpoints: `/api/v1/auth/*` (incluye `/workspaces`), `/api/v1/users`,
-  `/api/v1/invitations`.
+  `/api/v1/invitations`, `/api/v1/platform/*`.
 - Detalle completo: `docs/auth-multi-tenant.md` y `docs/saas-fase-1.md`.
 
 Regla: **no leer `companyId` de parámetros/body del cliente**; siempre del
