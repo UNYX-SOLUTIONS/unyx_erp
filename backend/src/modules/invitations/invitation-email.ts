@@ -83,6 +83,7 @@ export async function sendInvitationEmail(
         `Enlace de invitación: ${params.inviteUrl}`,
         `La invitación expira el ${expires}.`,
         '',
+        `Si ya tienes una cuenta en Unyx ERP, inicia sesión con ${params.to} para aceptarla.`,
         'Si no esperabas esta invitación, puedes ignorar este correo.',
       ].join('\n'),
       html: `
@@ -96,6 +97,7 @@ export async function sendInvitationEmail(
             </a>
           </p>
           <p style="font-size:13px;color:#64748b">La invitación expira el ${expires}.</p>
+          <p style="font-size:13px;color:#64748b">Si ya tienes una cuenta en Unyx ERP, inicia sesión con <strong>${escapeHtml(params.to)}</strong> para aceptarla.</p>
           <p style="font-size:13px;color:#64748b">Si no esperabas esta invitación, puedes ignorar este correo.</p>
         </div>
       `,

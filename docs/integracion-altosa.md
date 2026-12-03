@@ -3,6 +3,10 @@
 > Actualizado 2026-11-18. Estado vigente y pendientes: `docs/HANDOFF_AI.md`.
 > Altosa PostgreSQL sigue siendo la fuente de verdad del catálogo. El ERP solo
 > habla con Altosa vía BFF.
+>
+> **Alcance SaaS (2026-12-01):** esta integración corresponde al tenant Altosa
+> (legado) y su IA. Los nuevos tenants del ERP no usan Altosa; ver
+> [`saas-fase-0.md`](./saas-fase-0.md).
 
 ## Flujo de datos
 
@@ -33,6 +37,9 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
   - `GET /health`
   - `GET /api/v1/products` — paginado (`page`, `pageSize`≤100, `search`, `categoryId`, `subcategoryId`, `active=all|true|false`, `withVariants`, `includeInactiveVariants`)
   - `GET /api/v1/products/:id` · `GET /api/v1/products/sku/:sku`
+  - `POST /api/v1/products/validate-order` — validación batch de SKU/cantidad para pedidos; devuelve producto/variante activos, precio sin/con IVA, IVA, stock y estado.
+  - `GET /api/v1/kommo/leads/search?query=&limit=` · `GET /api/v1/kommo/leads/:id` · `GET /api/v1/kommo/leads/:id/contacts` — búsqueda/validación de Leads y contactos Kommo (tenant Altosa).
+  - `POST /api/v1/kommo/leads/:id/status` — agrega una nota de estado del pedido en el Lead.
   - `GET /api/v1/categories` (visibles) · `GET /api/v1/categories?scope=admin` (administración) · `/catalogs?active` · `/locations?active` · `/warranties?active`
   - `POST/PATCH/DELETE /api/v1/categories` · `POST/PATCH/DELETE /api/v1/subcategories` (taxonomía; protegidas por API key; el BFF exige `products.update` en mutaciones)
   - `GET /api/v1/documents` — metadatos (sin `embedding`); `includeContent=true` para el texto
@@ -86,6 +93,8 @@ Regla de oro: **el frontend habla SOLO con el backend del ERP** (patrón BFF). E
 - Vars: `ALTOSA_API_URL` (VPS: `http://altosa-api:4100`; local: `http://localhost:4100` o el puerto elegido) y `ALTOSA_API_KEY` (misma clave que altosa_infrastructure/.env). Si falta la key, los endpoints responden `503 ALTOSA_NOT_CONFIGURED` (el resto del ERP sigue funcionando).
 - Cliente `altosa-client.ts`: fetch con timeout 10s (30s para el catálogo Meta y 60s para lotes de sincronización), errores mapeados (502/504/503).
 - BFF (requieren `authenticate` del ERP): `GET /api/v1/integrations/altosa/{products, products/:id, products/sku/:sku, categories, categories?scope=admin, catalogs, locations, warranties, documents, meta/catalog/search, meta/catalog/item}` y CRUD de `categories`/`subcategories`.
+- BFF Kommo para pedidos: `GET /api/v1/integrations/kommo/leads/search?query=&limit=` y `GET /api/v1/integrations/kommo/leads/:id/contacts`.
+- **Pedidos:** el BFF usa `POST /products/validate-order` y los endpoints de leads para congelar el snapshot; al cambiar estado llama a `POST /kommo/leads/:id/status` (best-effort). Aplica solo al tenant Altosa. Detalle: [`orders.md`](./orders.md). Los nuevos tenants no deben usar Altosa (Fase 2).
 - Errores típicos: `502 ALTOSA_API_ERROR`, `502 ALTOSA_UNREACHABLE`, `504 ALTOSA_TIMEOUT`.
 
 ### 3. Productos: Contifico → Altosa → ERP

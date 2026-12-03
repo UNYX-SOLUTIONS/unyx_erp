@@ -39,7 +39,9 @@ services:
       NODE_ENV: production
       PORT: 4000
       DATABASE_URL: postgresql://${POSTGRES_USER:-unyx}:${POSTGRES_PASSWORD:-unyx_pass}@postgres:5432/${POSTGRES_DB:-unyx_erp}?schema=public
+      DATABASE_URL_APP: ${DATABASE_URL_APP:-}
       DATABASE_URL_ALTOSA: postgresql://${POSTGRES_USER:-unyx}:${POSTGRES_PASSWORD:-unyx_pass}@postgres:5432/${POSTGRES_DB:-unyx_erp}?schema=public
+      RLS_ALLOW_OWNER: "true"
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-unyx_access_secret_change_me}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-unyx_refresh_secret_change_me}
       JWT_ACCESS_EXPIRES: 15m

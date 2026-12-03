@@ -22,9 +22,14 @@ export interface RegisterPayload {
 
 export interface AcceptInvitationPayload {
   token: string;
-  firstName: string;
-  lastName: string;
-  password: string;
+  firstName?: string;
+  lastName?: string;
+  password?: string;
+}
+
+export interface CreateWorkspacePayload {
+  companyName: string;
+  companySlug?: string;
 }
 
 export const authApi = {
@@ -68,6 +73,22 @@ export const authApi = {
 
   me: async () => {
     const response = await apiClient.get<ApiResponse<MeResponse>>('/api/v1/auth/me');
+    return response.data;
+  },
+
+  switchCompany: async (companyId: string) => {
+    const response = await apiClient.post<ApiResponse<AuthResponse>>(
+      '/api/v1/auth/switch-company',
+      { companyId }
+    );
+    return response.data;
+  },
+
+  createWorkspace: async (input: CreateWorkspacePayload) => {
+    const response = await apiClient.post<ApiResponse<AuthResponse>>(
+      '/api/v1/auth/workspaces',
+      input
+    );
     return response.data;
   },
 };

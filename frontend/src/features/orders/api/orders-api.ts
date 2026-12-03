@@ -13,6 +13,7 @@ import type {
   OrderListParams,
   OrderStatusSearchResponse,
   OrderSummaryDto,
+  UpdateOrderStatusPayload,
 } from '../types/order-api.types';
 
 const ORDERS_BASE = '/api/v1/orders';
@@ -136,6 +137,17 @@ export async function getOrder(idOrNumber: string): Promise<OrderDetailDto> {
 
 export async function createOrder(payload: CreateOrderPayload): Promise<OrderDetailDto> {
   const { data } = await apiClient.post<ApiResponse<OrderDetailDto>>(ORDERS_BASE, payload);
+  return data.data;
+}
+
+export async function updateOrderStatus(
+  idOrNumber: string,
+  payload: UpdateOrderStatusPayload
+): Promise<OrderDetailDto> {
+  const { data } = await apiClient.patch<ApiResponse<OrderDetailDto>>(
+    `${ORDERS_BASE}/${encodeURIComponent(idOrNumber)}/status`,
+    payload
+  );
   return data.data;
 }
 

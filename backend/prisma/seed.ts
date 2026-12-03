@@ -60,10 +60,14 @@ async function main() {
   }
 
   const demoAdminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin123!';
+  const demoPlan = await prisma.plan.findUnique({
+    where: { code: 'ENTERPRISE' },
+    select: { id: true },
+  });
 
   const demoCompany = await prisma.company.upsert({
     where: { taxId: DEMO_COMPANY_TAX_ID },
-    update: {},
+    update: { planId: demoPlan?.id },
     create: {
       name: 'Unyx Demo',
       slug: 'unyx-demo',
@@ -73,6 +77,7 @@ async function main() {
       currency: 'USD',
       timezone: 'America/Guayaquil',
       locale: 'es-EC',
+      planId: demoPlan?.id ?? null,
     },
   });
 
@@ -100,7 +105,37 @@ async function main() {
       update: {},
       create: { userId: adminUser.id, roleId: adminRole.id },
     });
+    await prisma.membership.upsert({
+      where: { userId_companyId: { userId: adminUser.id, companyId: demoCompany.id } },
+      update: { roleId: adminRole.id, isOwner: true, status: 'ACTIVE' },
+      create: {
+        userId: adminUser.id,
+        companyId: demoCompany.id,
+        roleId: adminRole.id,
+        isOwner: true,
+        status: 'ACTIVE',
+      },
+    });
   }
+
+  await prisma.platformAdmin.upsert({
+    where: { userId: adminUser.id },
+    update: { level: 'ADMIN', isActive: true },
+    create: { userId: adminUser.id, level: 'ADMIN' },
+  });
+
+  await prisma.tenantIntegration.upsert({
+    where: {
+      companyId_provider: { companyId: demoCompany.id, provider: 'ALTOSA' },
+    },
+    update: { mode: 'EXTERNAL_DEDICATED', isEnabled: true },
+    create: {
+      companyId: demoCompany.id,
+      provider: 'ALTOSA',
+      mode: 'EXTERNAL_DEDICATED',
+      isEnabled: true,
+    },
+  });
 
   console.log(
     `Seed completado: ${permissionCount} permisos, ${roles.length} roles, admin ${DEMO_ADMIN_EMAIL}`

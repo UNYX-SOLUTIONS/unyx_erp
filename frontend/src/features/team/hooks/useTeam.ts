@@ -28,6 +28,14 @@ export function useInviteMember() {
     mutationFn: (input: CreateInvitationPayload) => teamApi.createInvitation(input),
     onSuccess: (response) => {
       void queryClient.invalidateQueries({ queryKey: INVITATIONS_KEY });
+      if (response.data.existingAccount) {
+        toast.success(
+          response.data.emailDelivered
+            ? 'Invitación enviada. El usuario ya tiene cuenta y podrá aceptarla al iniciar sesión.'
+            : 'Invitación creada. El usuario ya tiene cuenta y podrá aceptarla al iniciar sesión.'
+        );
+        return;
+      }
       toast.success(
         response.data.emailDelivered
           ? 'Invitación enviada por correo'

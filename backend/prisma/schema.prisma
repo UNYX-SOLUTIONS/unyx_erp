@@ -8,48 +8,95 @@ datasource db {
 }
 
 model Company {
-  id            String  @id @default(cuid())
-  name          String
-  slug          String  @unique
-  legalName     String?
-  taxId         String? @unique
-  email         String?
-  phone         String?
-  address       String?
-  logoUrl       String?
-  currency      String  @default("USD")
-  timezone      String  @default("America/Guayaquil")
-  locale        String  @default("es-EC")
-  isActive      Boolean @default(true)
-  orderSequence Int     @default(0)
+  id              String        @id @default(cuid())
+  name            String
+  slug            String        @unique
+  legalName       String?
+  taxId           String?       @unique
+  email           String?
+  phone           String?
+  address         String?
+  logoUrl         String?
+  currency        String        @default("USD")
+  timezone        String        @default("America/Guayaquil")
+  locale          String        @default("es-EC")
+  isActive        Boolean       @default(true)
+  orderSequence   Int           @default(0)
+  invoiceSequence Int           @default(0)
+  status          CompanyStatus @default(ACTIVE)
+  trialEndsAt     DateTime?
+  settings        Json?
+  country         String        @default("EC")
+  planId          String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
+  plan               Plan?                @relation(fields: [planId], references: [id], onDelete: SetNull)
+  platformInvoices   PlatformInvoice[]
+  subscription       CompanySubscription?
+  billingPayments    BillingPayment[]
   branches           Branch[]
   warehouses         Warehouse[]
   users              User[]
+  memberships        Membership[]
+  sessions           Session[]
   invitations        Invitation[]
+  tenantIntegrations TenantIntegration[]
   roles              Role[]
   products           Product[]
+  productVariants    ProductVariant[]
+  stocks             Stock[]
+  stockMovements     StockMovement[]
   kbProducts         KbProduct[]
+  kbProductVariants  KbProductVariant[]
   categories         Category[]
   customers          Customer[]
   suppliers          Supplier[]
   sales              Sale[]
+  saleItems          SaleItem[]
+  payments           Payment[]
+  invoices           Invoice[]
   orders             Order[]
   orderItems         OrderItem[]
   orderStatusHistory OrderStatusHistory[]
   purchases          PurchaseOrder[]
+  purchaseOrderItems PurchaseOrderItem[]
+  goodsReceipts      GoodsReceipt[]
   accounts           Account[]
+  journalLines       JournalLine[]
   departments        Department[]
+  positions          Position[]
   employees          Employee[]
+  attendances        Attendance[]
+  payrolls           Payroll[]
   auditLogs          AuditLog[]
 
   @@index([taxId])
   @@index([isActive])
+  @@index([planId])
   @@map("companies")
+}
+
+model Plan {
+  id           String  @id @default(cuid())
+  code         String  @unique
+  name         String
+  description  String?
+  priceMonthly Decimal @default(0) @db.Decimal(10, 2)
+  currency     String  @default("USD")
+  limits       Json?
+  isActive     Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  companies        Company[]
+  platformInvoices PlatformInvoice[]
+
+  @@index([isActive])
+  @@map("plans")
 }
 
 model Branch {
@@ -110,6 +157,63 @@ enum CompanyRole {
   MEMBER
 }
 
+enum CompanyStatus {
+  TRIAL
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum PlatformAdminLevel {
+  OWNER
+  ADMIN
+  SUPPORT
+  BILLING
+}
+
+enum PlatformInvoiceStatus {
+  OPEN
+  PAID
+  VOID
+  OVERDUE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  PAUSED
+  CANCELED
+}
+
+enum BillingPaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum IntegrationProvider {
+  ALTOSA
+  KOMMO
+  CONTIFICO
+  META
+  N8N
+}
+
+enum IntegrationMode {
+  ERP_NATIVE
+  EXTERNAL_DEDICATED
+  EXTERNAL_CONNECTOR
+}
+
 model User {
   id             String      @id @default(cuid())
   companyId      String
@@ -133,11 +237,13 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branch    Branch?    @relation(fields: [branchId], references: [id])
-  roles     UserRole[]
-  sessions  Session[]
-  auditLogs AuditLog[]
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch?        @relation(fields: [branchId], references: [id])
+  roles         UserRole[]
+  memberships   Membership[]
+  sessions      Session[]
+  platformAdmin PlatformAdmin?
+  auditLogs     AuditLog[]
 
   @@index([companyId])
   @@index([email])
@@ -156,9 +262,12 @@ model Role {
 
   company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   users       UserRole[]
+  memberships Membership[]
+  invitations Invitation[]
   permissions RolePermission[]
 
   @@unique([companyId, name])
+  @@unique([id, companyId])
   @@index([companyId])
   @@map("roles")
 }
@@ -204,19 +313,28 @@ model RolePermission {
 }
 
 model Session {
-  id           String    @id @default(cuid())
-  userId       String
-  refreshToken String    @unique
-  userAgent    String?
-  ipAddress    String?
-  expiresAt    DateTime
-  revokedAt    DateTime?
-  createdAt    DateTime  @default(now())
+  id                    String    @id @default(cuid())
+  userId                String
+  companyId             String?
+  membershipId          String?
+  refreshToken          String    @unique
+  userAgent             String?
+  ipAddress             String?
+  impersonatedById      String?
+  impersonationReadOnly Boolean   @default(false)
+  expiresAt             DateTime
+  revokedAt             DateTime?
+  createdAt             DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company    Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  membership Membership? @relation(fields: [membershipId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([refreshToken])
+  @@index([companyId])
+  @@index([membershipId])
+  @@index([impersonatedById])
   @@map("sessions")
 }
 
@@ -225,15 +343,18 @@ model Invitation {
   companyId String
   email     String
   role      CompanyRole @default(MEMBER)
+  roleId    String?
   token     String      @unique
   expiresAt DateTime
   createdAt DateTime    @default(now())
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  roleRef Role?   @relation(fields: [roleId], references: [id], onDelete: SetNull)
 
   @@unique([companyId, email])
   @@index([companyId])
   @@index([email])
+  @@index([roleId])
   @@map("invitations")
 }
 
@@ -257,6 +378,172 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model Membership {
+  id          String           @id @default(cuid())
+  userId      String
+  companyId   String
+  roleId      String
+  isOwner     Boolean          @default(false)
+  status      MembershipStatus @default(ACTIVE)
+  invitedById String?
+  joinedAt    DateTime         @default(now())
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role     Role      @relation(fields: [roleId, companyId], references: [id, companyId])
+  sessions Session[]
+
+  @@unique([userId, companyId])
+  @@index([companyId, status])
+  @@index([userId, status])
+  @@index([roleId])
+  @@map("memberships")
+}
+
+model PlatformAdmin {
+  id          String             @id @default(cuid())
+  userId      String             @unique
+  level       PlatformAdminLevel
+  isActive    Boolean            @default(true)
+  createdById String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("platform_admins")
+}
+
+model TenantIntegration {
+  id        String              @id @default(cuid())
+  companyId String
+  provider  IntegrationProvider
+  mode      IntegrationMode     @default(ERP_NATIVE)
+  isEnabled Boolean             @default(true)
+  config    Json?
+  secretRef String?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, provider])
+  @@index([companyId, isEnabled])
+  @@map("tenant_integrations")
+}
+
+model PlatformInvoice {
+  id              String                @id @default(cuid())
+  companyId       String
+  planId          String?
+  number          String                @unique
+  status          PlatformInvoiceStatus @default(OPEN)
+  currency        String                @default("USD")
+  amount          Decimal               @db.Decimal(10, 2)
+  taxAmount       Decimal               @default(0) @db.Decimal(10, 2)
+  total           Decimal               @db.Decimal(10, 2)
+  periodStart     DateTime
+  periodEnd       DateTime
+  dueAt           DateTime?
+  paidAt          DateTime?
+  notes           String?
+  createdByUserId String?
+  dunningStage    Int                   @default(0)
+  lastReminderAt  DateTime?
+  nextRetryAt     DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  plan     Plan?            @relation(fields: [planId], references: [id], onDelete: SetNull)
+  payments BillingPayment[]
+
+  @@index([companyId, status])
+  @@index([createdAt])
+  @@index([status, dueAt])
+  @@map("platform_invoices")
+}
+
+model CompanySubscription {
+  id                     String             @id @default(cuid())
+  companyId              String             @unique
+  status                 SubscriptionStatus @default(TRIALING)
+  currentPeriodStart     DateTime
+  currentPeriodEnd       DateTime
+  trialEndsAt            DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  canceledAt             DateTime?
+  provider               String             @default("MANUAL")
+  externalCustomerId     String?
+  externalSubscriptionId String?
+  dunningStage           Int                @default(0)
+  lastPaymentAt          DateTime?
+  graceUntil             DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([status, currentPeriodEnd])
+  @@map("company_subscriptions")
+}
+
+model BillingPayment {
+  id         String               @id @default(cuid())
+  companyId  String
+  invoiceId  String?
+  provider   String
+  externalId String
+  status     BillingPaymentStatus @default(SUCCEEDED)
+  amount     Decimal              @db.Decimal(10, 2)
+  currency   String               @default("USD")
+  paidAt     DateTime
+  rawPayload Json?
+  createdAt  DateTime             @default(now())
+
+  company Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoice PlatformInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, externalId])
+  @@index([companyId, paidAt])
+  @@map("billing_payments")
+}
+
+model BillingWebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String
+  type        String
+  payload     Json
+  processedAt DateTime?
+  error       String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([provider, eventId])
+  @@index([createdAt])
+  @@map("billing_webhook_events")
+}
+
+model PlatformAuditLog {
+  id              String   @id @default(cuid())
+  platformAdminId String
+  action          String
+  entity          String
+  entityId        String?
+  targetCompanyId String?
+  metadata        Json?
+  ipAddress       String?
+  userAgent       String?
+  createdAt       DateTime @default(now())
+
+  @@index([platformAdminId])
+  @@index([targetCompanyId])
+  @@index([createdAt])
+  @@map("platform_audit_logs")
 }
 
 model Category {
@@ -366,6 +653,7 @@ model Product {
 
 model ProductVariant {
   id         String  @id @default(cuid())
+  companyId  String
   productId  String
   sku        String
   name       String
@@ -378,17 +666,20 @@ model ProductVariant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   stocks    Stock[]
   movements StockMovement[]
 
   @@unique([productId, sku])
   @@index([productId])
+  @@index([companyId])
   @@map("product_variants")
 }
 
 model Stock {
   id          String   @id @default(cuid())
+  companyId   String
   productId   String
   variantId   String?
   warehouseId String
@@ -396,12 +687,14 @@ model Stock {
   reserved    Decimal  @default(0) @db.Decimal(14, 4)
   updatedAt   DateTime @updatedAt
 
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   variant   ProductVariant? @relation(fields: [variantId], references: [id])
   warehouse Warehouse       @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
 
   @@unique([productId, variantId, warehouseId])
   @@index([warehouseId])
+  @@index([companyId])
   @@map("stocks")
 }
 
@@ -415,6 +708,7 @@ enum MovementType {
 
 model StockMovement {
   id            String       @id @default(cuid())
+  companyId     String
   productId     String
   variantId     String?
   warehouseId   String
@@ -428,6 +722,7 @@ model StockMovement {
   createdById   String?
   createdAt     DateTime     @default(now())
 
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   product   Product         @relation(fields: [productId], references: [id])
   variant   ProductVariant? @relation(fields: [variantId], references: [id])
   warehouse Warehouse       @relation(fields: [warehouseId], references: [id])
@@ -435,6 +730,7 @@ model StockMovement {
   @@index([productId])
   @@index([warehouseId])
   @@index([createdAt])
+  @@index([companyId])
   @@map("stock_movements")
 }
 
@@ -534,6 +830,7 @@ model PurchaseOrder {
 
 model PurchaseOrderItem {
   id              String  @id @default(cuid())
+  companyId       String
   purchaseOrderId String
   productId       String
   warehouseId     String?
@@ -548,17 +845,20 @@ model PurchaseOrderItem {
   subtotal        Decimal @db.Decimal(14, 2)
   total           Decimal @db.Decimal(14, 2)
 
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product       Product       @relation(fields: [productId], references: [id])
   warehouse     Warehouse?    @relation(fields: [warehouseId], references: [id])
   tax           Tax?          @relation(fields: [taxId], references: [id])
 
   @@index([purchaseOrderId])
+  @@index([companyId])
   @@map("purchase_order_items")
 }
 
 model GoodsReceipt {
   id              String   @id @default(cuid())
+  companyId       String
   purchaseOrderId String
   number          String
   receivedAt      DateTime @default(now())
@@ -567,9 +867,11 @@ model GoodsReceipt {
 
   createdAt DateTime @default(now())
 
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
 
   @@index([purchaseOrderId])
+  @@index([companyId])
   @@map("goods_receipts")
 }
 
@@ -628,6 +930,7 @@ model Sale {
 
 model SaleItem {
   id          String  @id @default(cuid())
+  companyId   String
   saleId      String
   productId   String
   warehouseId String?
@@ -641,17 +944,20 @@ model SaleItem {
   subtotal    Decimal @db.Decimal(14, 2)
   total       Decimal @db.Decimal(14, 2)
 
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   sale      Sale       @relation(fields: [saleId], references: [id], onDelete: Cascade)
   product   Product    @relation(fields: [productId], references: [id])
   warehouse Warehouse? @relation(fields: [warehouseId], references: [id])
   tax       Tax?       @relation(fields: [taxId], references: [id])
 
   @@index([saleId])
+  @@index([companyId])
   @@map("sale_items")
 }
 
 model Payment {
   id          String        @id @default(cuid())
+  companyId   String
   saleId      String
   method      PaymentMethod
   amount      Decimal       @db.Decimal(14, 2)
@@ -662,14 +968,17 @@ model Payment {
 
   createdAt DateTime @default(now())
 
-  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@index([saleId])
+  @@index([companyId])
   @@map("payments")
 }
 
 model Invoice {
   id            String    @id @default(cuid())
+  companyId     String
   saleId        String
   number        String
   authorization String?
@@ -682,10 +991,12 @@ model Invoice {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@unique([saleId, number])
   @@index([saleId])
+  @@index([companyId])
   @@map("invoices")
 }
 
@@ -869,17 +1180,20 @@ model JournalEntry {
 
 model JournalLine {
   id             String  @id @default(cuid())
+  companyId      String
   journalEntryId String
   accountId      String
   debit          Decimal @default(0) @db.Decimal(14, 2)
   credit         Decimal @default(0) @db.Decimal(14, 2)
   description    String?
 
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
   account      Account      @relation(fields: [accountId], references: [id])
 
   @@index([journalEntryId])
   @@index([accountId])
+  @@index([companyId])
   @@map("journal_lines")
 }
 
@@ -900,15 +1214,18 @@ model Department {
 
 model Position {
   id           String  @id @default(cuid())
+  companyId    String
   departmentId String
   name         String
   description  String?
   baseSalary   Decimal @default(0) @db.Decimal(14, 2)
   isActive     Boolean @default(true)
 
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   employees  Employee[]
 
+  @@index([companyId])
   @@map("positions")
 }
 
@@ -953,6 +1270,7 @@ model Employee {
 
 model Attendance {
   id          String    @id @default(cuid())
+  companyId   String
   employeeId  String
   date        DateTime
   checkIn     DateTime?
@@ -960,14 +1278,17 @@ model Attendance {
   hoursWorked Decimal?  @db.Decimal(6, 2)
   notes       String?
 
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@unique([employeeId, date])
+  @@index([companyId])
   @@map("attendances")
 }
 
 model Payroll {
   id          String    @id @default(cuid())
+  companyId   String
   employeeId  String
   periodStart DateTime
   periodEnd   DateTime
@@ -980,9 +1301,11 @@ model Payroll {
 
   createdAt DateTime @default(now())
 
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@index([employeeId])
+  @@index([companyId])
   @@map("payrolls")
 }
 
@@ -1063,8 +1386,9 @@ model KbProduct {
 
 model KbProductVariant {
   id               String   @id @default(cuid())
+  companyId        String
   productId        String
-  sku              String   @unique
+  sku              String
   name             String
   color            String?
   colorHex         String?
@@ -1081,9 +1405,12 @@ model KbProductVariant {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
+  company Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   product KbProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, sku])
   @@index([productId])
+  @@index([companyId])
   @@index([isActive, deletedAt])
   @@map("kb_product_variants")
 }

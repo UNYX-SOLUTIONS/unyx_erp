@@ -3,6 +3,8 @@
 'use client';
 
 import {
+  CheckCircle2,
+  Clock3,
   Contact,
   Copy,
   FileDown,
@@ -27,7 +29,7 @@ import type {
   OrderItemDto,
   OrderTotalsDto,
 } from '../../types/order-api.types';
-import { formatOrderMoney } from '../../utils/format';
+import { formatOrderDateTime, formatOrderMoney } from '../../utils/format';
 
 interface Props {
   order: OrderDetailDto;
@@ -293,15 +295,9 @@ export function OrderCommercialDetail({ order }: Props) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onClick={() =>
-                  toast('Descargar PDF', {
-                    description: 'La descarga del pedido se conectará al backend próximamente.',
-                  })
-                }
-              >
+              <DropdownMenuItem onClick={() => window.print()}>
                 <FileDown className="mr-2 h-4 w-4" />
-                Descargar PDF
+                Imprimir / Guardar PDF
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleCopyId}>
                 <Copy className="mr-2 h-4 w-4" />
@@ -373,11 +369,38 @@ export function OrderCommercialDetail({ order }: Props) {
             <p className="text-[11px] text-gray-500 dark:text-slate-400">
               Asesor: {order.responsibleName ?? '—'}
             </p>
+            <p className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-gray-500 dark:text-slate-400">
+              {order.kommoSyncedAt ? (
+                <>
+                  <CheckCircle2 className="h-3 w-3 text-green-500" />
+                  Kommo sincronizado · {formatOrderDateTime(order.kommoSyncedAt)}
+                </>
+              ) : (
+                <>
+                  <Clock3 className="h-3 w-3 text-amber-500" />
+                  Kommo pendiente de sincronizar
+                </>
+              )}
+            </p>
           </div>
         </div>
 
         <ProductsTable items={order.items} />
         <DeliveryConditions delivery={order.delivery} />
+
+        {order.notes && (
+          <div className="flex items-start gap-2 rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-800/30">
+            <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400 dark:text-slate-500" />
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
+                Notas del pedido
+              </p>
+              <p className="mt-0.5 whitespace-pre-line text-[11px] text-gray-700 dark:text-slate-300">
+                {order.notes}
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="grid gap-4 border-t border-gray-100 pt-4 dark:border-slate-800 md:grid-cols-2">
           <div>

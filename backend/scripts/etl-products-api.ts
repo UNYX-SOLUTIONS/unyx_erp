@@ -320,14 +320,14 @@ async function runEtl(): Promise<void> {
       };
 
       const existingVariant = await prisma.kbProductVariant.findUnique({
-        where: { sku: variantSku },
+        where: { companyId_sku: { companyId, sku: variantSku } },
       });
 
       if (!existingVariant) {
         counters.variantsCreated += 1;
         if (!DRY_RUN && parentId) {
           await prisma.kbProductVariant.create({
-            data: { productId: parentId, sku: variantSku, ...variantData },
+            data: { companyId, productId: parentId, sku: variantSku, ...variantData },
           });
         }
       } else if (FORCE) {

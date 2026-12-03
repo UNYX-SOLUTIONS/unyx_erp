@@ -15,3 +15,17 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
     next(new ApiError(StatusCodes.UNAUTHORIZED, 'Token inválido o expirado', 'AUTH_TOKEN_INVALID'));
   }
 }
+
+export function optionalAuthenticate(req: Request, _res: Response, next: NextFunction): void {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Bearer ')) {
+    next();
+    return;
+  }
+  try {
+    req.user = verifyAccessToken(header.slice('Bearer '.length));
+    next();
+  } catch {
+    next(new ApiError(StatusCodes.UNAUTHORIZED, 'Token inválido o expirado', 'AUTH_TOKEN_INVALID'));
+  }
+}

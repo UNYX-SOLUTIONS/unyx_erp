@@ -18,6 +18,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { cn, getApiErrorMessage } from '@/lib/utils';
+import { toSafeInternalPath } from '@/lib/safe-redirect';
 import { loginSchema, type LoginInput } from '../schemas/auth-schema';
 import { useLogin } from '../hooks/useLogin';
 
@@ -37,7 +38,12 @@ export function LoginForm() {
     login.mutate(values, {
       onSuccess: () => {
         toast.success('Bienvenido');
-        router.push('/operations/dashboard');
+        const next = toSafeInternalPath(
+          typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('next')
+            : null
+        );
+        router.replace(next ?? '/operations/dashboard');
       },
       onError: (error) => {
         const hasResponse = Boolean((error as AxiosError | undefined)?.response);

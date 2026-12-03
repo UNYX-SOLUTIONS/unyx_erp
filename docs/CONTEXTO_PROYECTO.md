@@ -2,13 +2,56 @@
 
 Documento de contexto para continuar el desarrollo, especialmente el frontend del ERP.
 
-> **Estado vigente: 2026-11-18.** Para retomar el proyecto, leer primero
+> **Estado vigente: 2026-12-01.** Para retomar el proyecto, leer primero
 > [`docs/HANDOFF_AI.md`](./HANDOFF_AI.md). Este documento conserva contexto
 > histórico; algunas cifras y afirmaciones de las secciones 4, 11 y 17 son de
 > antes de la importación WooCommerce, del cambio a Contifico v2 y del rediseño
-> de estados (activo/inactivo/anulado). No usar esas cifras sin recalcularlas.
+> de estados (activo/inactivo/anulado). Las descripciones antiguas de auth y
+> del alcance de Altosa quedan superadas por `saas-fase-1.md` y `orders.md`.
+> No usar esas cifras sin recalcularlas.
 
-Última actualización de este documento: 2026-11-18.
+Última actualización de este documento: 2026-12-01.
+
+### Actualización 2026-12-01
+
+- **Fase 0 SaaS aprobada**: `User` global + `Membership` por workspace +
+  `PlatformAdmin`; roles por workspace; PostgreSQL compartido + `companyId` +
+  RLS; sin sharding inicial. Ver [`docs/saas-fase-0.md`](./saas-fase-0.md).
+- **Altosa**: queda como integración dedicada del tenant Altosa (caso legado).
+  El objetivo es que los nuevos tenants operen con catálogo, inventario y
+  pedidos en el ERP, sin compartir Altosa ni su API key. El catálogo/inventario
+  nativo para nuevos tenants es Fase 2; mientras tanto el buscador de productos
+  del pedido sigue usando Altosa.
+- **Fase 1A implementada**: `Membership`, `PlatformAdmin`, `TenantIntegration`,
+  auth con workspace activo, switch de empresa y permisos por membership. Ver
+  [`docs/saas-fase-1.md`](./saas-fase-1.md). El código conserva
+  `User.companyId/role` como legado durante la transición.
+- **Fase 1B.1 implementada**: `companyId` + índice + FK en tablas hijas
+  (`ProductVariant`, `Stock`, `StockMovement`, `PurchaseOrderItem`,
+  `GoodsReceipt`, `SaleItem`, `Payment`, `Invoice`, `JournalLine`, `Position`,
+  `Attendance`, `Payroll`, `KbProductVariant`) con backfill desde el padre.
+- **Fase 1B.2 implementada**: RLS `FORCE` por `companyId`, rol `unyx_app`,
+  contexto transaccional `SET LOCAL app.company_id` y proxy Prisma por request.
+  Producción exige `DATABASE_URL_APP` y `APP_DB_PASSWORD`.
+- **Módulo de pedidos implementado**: pedidos en `unyx-postgres`, creación
+  Lead → Contactos → Productos con validación de precio/stock en Altosa,
+  state machine `DRAFT…CANCELLED`, historial, transición a `RESERVED`,
+  write-through best-effort a Kommo y pantallas reales de lista/panel/detalle.
+  Se eliminaron los mocks de pedidos. Ver [`docs/orders.md`](./orders.md).
+- **Fase 1B.3 implementada**: invitaciones para emails con cuenta existente
+  (aceptación autenticada sin duplicar `User`), página `/invite/[token]` con
+  login `?next=`, y creación de workspaces nuevos desde una cuenta existente
+  (`POST /api/v1/auth/workspaces` + diálogo en `CompanySwitcher`).
+- **Fase 1C implementada**: consola `/platform` para `PlatformAdmin`, gestión de
+  empresas/planes, auditoría de plataforma e impersonación de solo lectura con
+  cookie separada y bloqueo de escrituras. `Company.planId` + tabla `plans`;
+  billing del workspace muestra plan/límites.
+- **Fase 1C.1 implementada**: límites `maxUsers` y `maxMonthlyOrders` aplicados
+  en invitaciones/aceptación y pedidos; `PlatformInvoice` para facturas de
+  suscripción manuales, visibles para el Owner.
+- **Fase 1C.2 implementada**: `CompanySubscription`, cobro recurrente, dunning
+  con recordatorios y webhook HMAC de conciliación de pagos. Pendiente 1C.3:
+  conectar el proveedor real de pago y enforcement de bodegas.
 
 ### Actualización 2026-11-18
 
@@ -70,10 +113,11 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
 - **Categorías de Contifico**: al crear una categoría nueva se marca como
   `tipo_producto=PROD` y se hereda `cuenta_venta` de una categoría existente
   para que quede habilitada para facturación.
-- **Auth multi-tenant (SaaS)**: el ERP ahora modela `Company` como tenant y
-  `User.companyId` aísla todas las queries. `User.role` es
-  `OWNER | ADMIN | MEMBER`; existe `Invitation` con token UUID de 48 h. El
-  registro público crea empresa + OWNER, y OWNER/ADMIN invitan al equipo desde
+- **Auth multi-tenant (SaaS, modelo inicial)**: el ERP modela `Company` como
+  tenant y `User.companyId` aislaba las queries en el modelo inicial.
+  `User.role` es `OWNER | ADMIN | MEMBER`; existe `Invitation` con token UUID de
+  48 h. El registro público crea empresa + OWNER, y OWNER/ADMIN invitan al
+  equipo desde
   `Ajustes → Usuarios` o vía `/register?invite=TOKEN`. El access token JWT vive
   en memoria y el refresh token en cookie httpOnly. Ver
   [`docs/auth-multi-tenant.md`](./auth-multi-tenant.md).

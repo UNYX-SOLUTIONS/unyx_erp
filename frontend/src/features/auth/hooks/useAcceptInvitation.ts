@@ -6,9 +6,9 @@ import { useAuthStore } from '../stores/auth-store';
 
 interface AcceptInvitationMutationInput {
   token: string;
-  firstName: string;
-  lastName: string;
-  password: string;
+  firstName?: string;
+  lastName?: string;
+  password?: string;
 }
 
 export function useAcceptInvitation() {
@@ -18,9 +18,27 @@ export function useAcceptInvitation() {
   return useMutation({
     mutationFn: (input: AcceptInvitationMutationInput) => authApi.acceptInvitation(input),
     onSuccess: (response) => {
-      const { user, company, permissions, tokens } = response.data;
-      setSession(user, company, permissions, tokens);
-      void queryClient.invalidateQueries({ queryKey: ['current-user'] });
+      const {
+        user,
+        company,
+        permissions,
+        tokens,
+        memberships,
+        activeMembershipId,
+        platformAdmin,
+        impersonation,
+      } = response.data;
+      setSession(
+        user,
+        company,
+        permissions,
+        tokens,
+        memberships,
+        activeMembershipId,
+        platformAdmin,
+        impersonation
+      );
+      queryClient.clear();
     },
   });
 }

@@ -7,6 +7,13 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1),
+  // Rol de aplicación con RLS. Si se omite, el runtime usa DATABASE_URL.
+  DATABASE_URL_APP: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  // Escape hatch solo para tests locales que corren con NODE_ENV=production.
+  RLS_ALLOW_OWNER: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   JWT_ACCESS_SECRET: z.string().min(16),
   JWT_REFRESH_SECRET: z.string().min(16),
   JWT_ACCESS_EXPIRES: z.string().default('15m'),
@@ -48,6 +55,13 @@ const envSchema = z.object({
   META_FEED_CACHE_TTL_SECONDS: z.preprocess(
     emptyToUndefined,
     z.coerce.number().int().min(60).max(86_400).default(900)
+  ),
+  BILLING_DUE_DAYS: z.coerce.number().int().min(0).max(90).default(7),
+  BILLING_REMINDER_DAYS: z.coerce.number().int().min(1).max(30).default(3),
+  BILLING_SUSPEND_AFTER_DAYS: z.coerce.number().int().min(0).max(365).default(0),
+  BILLING_WEBHOOK_SECRET: z.preprocess(
+    emptyToUndefined,
+    z.string().min(16).optional()
   ),
 });
 

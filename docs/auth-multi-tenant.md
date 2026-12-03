@@ -1,203 +1,286 @@
 # Autenticación y autorización multi-tenant (ERP Unyx)
 
-> Estado: 2026-11-09. Vive **solo** en la base PostgreSQL del ERP (`unyx-postgres`).
-> No toca la base de Altosa ni el catálogo del cliente.
+> **Estado: 2026-12-03 (Fases 1A/1C.2).** Vive **solo** en la base PostgreSQL
+> del ERP (`unyx-postgres`). No toca la base de Altosa ni el catálogo del
+> cliente.
+>
+> Modelo anterior (`User.companyId` como única empresa) queda como legado de
+> transición. Contexto y fases: [`saas-fase-0.md`](./saas-fase-0.md) y
+> [`saas-fase-1.md`](./saas-fase-1.md).
 
-## 1. Modelo
+## 1. Modelo actual
 
 ```text
-Company (tenant)
-  id, name, slug @unique, timestamps
-  └── User[] (companyId)
-  └── Invitation[] (companyId)
+Company (workspace/tenant)
+  id, name, slug @unique, status, trialEndsAt, settings, country, planId
+  └── Membership[]
+  └── Invitation[]
+  └── Role[]
+  └── Plan?
 
-User
-  id, companyId, email @unique, passwordHash
-  firstName, lastName
-  role: CompanyRole (OWNER | ADMIN | MEMBER)
-  isActive, emailVerified, timestamps
+Plan
+  id, code @unique, name, description, priceMonthly, currency, limits, isActive
+
+PlatformInvoice
+  id, companyId, planId?, number @unique, status, amount, taxAmount, total
+  periodStart, periodEnd, dueAt, paidAt, notes, createdByUserId
+  dunningStage, lastReminderAt, nextRetryAt
+
+CompanySubscription
+  companyId @unique, status, currentPeriodStart/End, trialEndsAt
+  cancelAtPeriodEnd, canceledAt, provider, externalCustomerId/SubscriptionId
+  dunningStage, lastPaymentAt, graceUntil
+
+BillingPayment
+  companyId, invoiceId?, provider, externalId, status, amount, currency, paidAt
+
+BillingWebhookEvent
+  provider + eventId @unique, type, payload, processedAt, error
+
+User (identidad global)
+  id, email @unique, username @unique, passwordHash
+  firstName, lastName, role* (legacy), companyId* (legacy)
+  isSuperAdmin* (legacy), isActive, emailVerified
+  └── Membership[]
+  └── Session[]
+  └── PlatformAdmin?
+
+Membership
+  id, userId, companyId, roleId, isOwner, status, invitedById, joinedAt
+  @@unique([userId, companyId])
+
+Role / Permission / RolePermission
+  Rol RBAC por empresa; Permission es catálogo global.
+
+PlatformAdmin
+  id, userId @unique, level (OWNER|ADMIN|SUPPORT|BILLING), isActive
+
+Session
+  id, userId, companyId, membershipId, refreshToken hash, expiresAt, revokedAt
+  impersonatedById?, impersonationReadOnly
 
 Invitation
-  id, companyId, email, role
-  token @unique, expiresAt (48 h), createdAt
+  id, companyId, email, role (legacy), roleId, token, expiresAt
   @@unique([companyId, email])
 ```
 
 Notas:
 
-- El enum se llama `CompanyRole` porque el modelo RBAC existente ya usa el nombre
-  `Role` (roles configurables por empresa: Admin, Manager, Seller, Viewer).
-  `User.role` es la capa SaaS; `UserRole`/`RolePermission` sigue siendo la capa
-  de permisos granulares.
-- `User.email` es único global. Un email no puede pertenecer a dos empresas.
-- `Company.slug` se genera automáticamente desde el nombre si el registro no
-  envía uno. Se usa para URLs/subdominios y es único.
-- Las invitaciones se borran al aceptarlas o revocarlas. No son usuarios.
-- Al crear un usuario se asigna un rol RBAC por defecto:
-  `OWNER → Admin`, `ADMIN → Manager`, `MEMBER → Seller`.
-- `isSuperAdmin` sigue existiendo para soporte interno y omite el filtro de
-  empresa; los OWNER normales se crean con `isSuperAdmin=false`.
+- `User` es global; un usuario puede pertenecer a varias empresas mediante
+  `Membership`.
+- `Membership.roleId` es el rol RBAC de ese workspace; `isOwner` separa
+  ownership de permisos operativos.
+- `User.companyId`, `User.role` y `UserRole` se conservan como legado durante la
+  transición; el runtime autoriza por membership.
+- `isSuperAdmin` se conserva por compatibilidad, pero **ya no omite RBAC ni
+  company scope**. `PlatformAdmin` no hereda permisos de tenant; para ver datos
+  de un workspace debe iniciar una impersonación explícita y auditada.
+- `Company.slug` es único global; se genera desde el nombre si no se envía.
+- `User.email` global permite varias memberships; ya no está limitado a una
+  empresa.
 
-## 2. Flujos
+## 2. JWT y sesión
 
-### Registro inicial (crear empresa)
-
-`POST /api/v1/auth/register`
+Access token (15 min en memoria del frontend):
 
 ```json
 {
-  "companyName": "Mi Empresa",
-  "firstName": "Ana",
-  "lastName": "Pérez",
-  "email": "ana@miempresa.com",
-  "password": "Secreta123"
+  "sub": "userId",
+  "companyId": "activeCompanyId",
+  "membershipId": "membershipId",
+  "branchId": null,
+  "role": "OWNER|ADMIN|MEMBER",
+  "isOwner": true,
+  "isSuperAdmin": false,
+  "impersonatedById": null,
+  "impersonationReadOnly": false
 }
 ```
 
-Crea `Company` + `User` con `role=OWNER` en una transacción, siembra los roles
-RBAC de la empresa, emite access token (body) y refresh token (cookie httpOnly).
+- `companyId` y `membershipId` corresponden al workspace activo.
+- Los permisos **no** viajan en el JWT; se resuelven por membership en el
+  backend con caché corta.
+- Refresh token en cookie `httpOnly` (`unyx_refresh_token`, path
+  `/api/v1/auth`). La sesión guarda `companyId`/`membershipId`; refresh valida
+  que la membership siga activa.
+- `POST /api/v1/auth/switch-company` verifica la membership, revoca la sesión
+  actual y emite tokens nuevos para el workspace elegido.
+- UI: `CompanySwitcher` del sidebar y el menú de usuario listan `memberships` y
+  permiten cambiar de workspace. El menú muestra **Consola de plataforma** si el
+  usuario tiene `PlatformAdmin`.
+- Impersonación: cookie separada `unyx_impersonation_token` (path `/api/v1`).
+  `/auth/refresh` la prioriza sobre la cookie normal; si la sesión de
+  impersonación ya no es válida, limpia la cookie y vuelve a la sesión normal del
+  `PlatformAdmin`.
+- Nunca se acepta `companyId` desde body/query; siempre del token.
 
-### Invitar usuario
+## 3. Flujos
 
-`POST /api/v1/invitations` (JWT; `OWNER` o `ADMIN`)
+### Registro
 
-```json
-{ "email": "carlos@miempresa.com", "role": "MEMBER" }
-```
+`POST /api/v1/auth/register` crea, en una transacción:
 
-- Valida que el email no pertenezca ya a un usuario.
-- Si ya existe una invitación pendiente para ese email en la empresa, la
-  actualiza (nuevo token y nueva expiración de 48 h).
-- Genera token UUID y envía el correo con
-  `${APP_PUBLIC_URL}/register?invite=<token>`. Si SMTP no está configurado,
-  registra el enlace en logs y lo devuelve en `invitation.inviteUrl` para que el
-  administrador lo comparta manualmente.
-- Un `ADMIN` no puede invitar con rol `OWNER`; solo un `OWNER`.
+1. `Company` (`TRIAL`, trialEndsAt 14 días).
+2. `User` global (`OWNER` legado).
+3. Roles RBAC de la empresa (`seedCompanyRoles`).
+4. `Membership` owner con rol Admin.
+5. `UserRole` legado para compatibilidad.
 
-### Aceptar invitación
+### Login
 
-`GET /api/v1/auth/invitation/:token` (público) devuelve empresa, email y rol.
+`POST /api/v1/auth/login`:
 
-`POST /api/v1/auth/accept-invitation` (público)
+- Un usuario con una membership activa entra directo.
+- Un usuario con varias recibe `memberships[]` y `activeMembershipId`; el
+  frontend puede cambiar con el selector de workspace.
+- La empresa debe estar activa y la membership `ACTIVE`.
 
-```json
-{
-  "token": "<uuid>",
-  "firstName": "Carlos",
-  "lastName": "Ruiz",
-  "password": "Secreta123"
-}
-```
+### Refresh / logout
 
-Valida token y expiración, crea el usuario con el `companyId` y `role` de la
-invitación, borra la invitación y devuelve tokens + sesión iniciada.
+- `POST /api/v1/auth/refresh` rota la sesión y conserva el workspace activo.
+- Sesiones antiguas sin `membershipId` resuelven la membership primaria del
+  usuario (lazy) y emiten tokens nuevos.
+- `POST /api/v1/auth/logout` revoca la sesión.
 
-### Login / refresh / logout
+### Invitaciones
 
-- `POST /api/v1/auth/login` con `{ "identifier": "email@x.com", "password": "..." }`.
-- `POST /api/v1/auth/refresh` lee el refresh token de la cookie httpOnly
-  (`unyx_refresh_token`, path `/api/v1/auth`, SameSite=Lax). Rota la sesión.
-- `POST /api/v1/auth/logout` revoca la sesión y limpia la cookie.
-- `GET /api/v1/auth/me` devuelve usuario, empresa, rol y permisos RBAC.
-- El access token se mantiene solo en memoria en el frontend; al recargar, el
-  `AuthProvider` recupera la sesión con `/auth/refresh` usando la cookie.
+- `POST /api/v1/invitations` crea una invitación con `role` legado y `roleId`.
+  Acepta emails de cuentas existentes; bloquea auto-invitación, miembros activos
+  del workspace y cuentas inactivas.
+- `GET /api/v1/auth/invitation/:token` devuelve `accountExists` además de
+  empresa, email, rol y expiración.
+- `POST /api/v1/auth/accept-invitation` (autenticación opcional):
+  - Cuenta nueva: requiere nombre, apellido y contraseña; crea `User` +
+    membership.
+  - Cuenta existente: exige sesión iniciada con el mismo email de la
+    invitación; crea o reactiva la membership sin duplicar `User` y emite una
+    sesión con ese workspace activo. Sin sesión responde `AUTH_LOGIN_REQUIRED`.
+- Los links de correo siguen usando `/register?invite=<token>` (compatibilidad
+  de despliegue); `/invite/<token>` atiende la aceptación con sesión y el
+  retorno del login para cuentas existentes.
+- La aceptación elimina la invitación (no se conserva `acceptedAt`).
 
-## 3. Autorización y aislamiento
+### Crear espacio de trabajo
 
-- `authenticate` verifica el JWT e inyecta `req.user = { id, companyId, role,
-  branchId, isSuperAdmin }`.
-- `requireRole('OWNER','ADMIN')` protege la gestión de usuarios e invitaciones.
-- `requirePermission('products.update')` sigue protegiendo los permisos
-  granulares existentes.
-- **Toda query de datos del ERP usa `companyId` del token, nunca de un parámetro
-  del cliente.** El módulo de productos y el staging local de Altosa ya fueron
-  migrados a este patrón.
-- Rutas afectadas:
-  - `GET /api/v1/users` → solo usuarios de la empresa del token.
-  - `GET /api/v1/invitations` → solo invitaciones de la empresa del token.
-  - `DELETE /api/v1/invitations/:id` → borra solo si `id + companyId` coinciden.
-  - `products`/`variants` → `companyId` del JWT en todas las lecturas/escrituras.
+- `POST /api/v1/auth/workspaces` (JWT) crea `Company` en `TRIAL`, siembra los
+  roles RBAC y crea la membership owner del usuario. Devuelve una sesión nueva
+  con el workspace creado como activo y audita `workspace.create`.
+- No modifica `User.companyId`/`User.role` legados; el workspace nuevo se
+  resuelve por `Membership`.
+- UI: **Crear espacio de trabajo** en el `CompanySwitcher`; el frontend limpia
+  la caché de queries y navega al dashboard del nuevo workspace.
 
-> **Alcance actual**: el catálogo Altosa sigue siendo una integración por
-> despliegue. El aislamiento multi-tenant cubre las tablas propias del ERP
-> (usuarios, invitaciones, staging local, auditoría). Si en el futuro varias
-> empresas comparten un mismo Altosa, habrá que agregar un scope de catálogo
-> por tenant en esa integración.
+### Plataforma, planes e impersonación
 
-## 4. Variables de entorno
+- `requirePlatformAdmin(levels)` consulta `PlatformAdmin` por `userId` en cada
+  request; no usa `isSuperAdmin` ni RBAC de tenant.
+- `/api/v1/platform/*` no se ejecuta dentro de la transacción tenant y no
+  hereda `companyId` ni permisos del workspace.
+- `GET/PATCH /platform/companies`, `GET /platform/companies/:id`,
+  `GET/POST/PATCH /platform/plans` y `GET /platform/audit` forman la consola.
+- `POST /platform/companies/:id/impersonate` (OWNER/ADMIN/SUPPORT) elige un
+  owner o un `userId` con membership activa y emite una sesión **solo lectura**.
+  El token lleva `impersonatedById` y la sesión guarda
+  `impersonationReadOnly=true`.
+- `impersonationGuard` bloquea escrituras con ese token; solo permite
+  `/auth/refresh` y `/platform/impersonation/end`.
+- `POST /platform/impersonation/end` revoca las sesiones de impersonación,
+  limpia la cookie y audita el fin. La sesión normal del admin se conserva.
+- Empresas `SUSPENDED/CANCELLED` no resuelven memberships para login, refresh,
+  switch ni invitaciones; al suspender/cancelar se revocan sus sesiones.
+- Los planes aplican `maxUsers` (invitación/aceptación) y
+  `maxMonthlyOrders` (creación de pedidos) con advisory lock por empresa.
+  `maxWarehouses` queda definido a la espera del endpoint de bodegas.
+- Facturación: la consola emite facturas de suscripción manuales
+  (`PlatformInvoice`) y el Owner del tenant las consulta en
+  `/api/v1/billing/invoices`.
+- Suscripciones (1C.2): `CompanySubscription` gobierna periodo/estado; el Owner
+  puede cancelar/reactivar renovación. `pnpm billing:run` o
+  `POST /platform/billing/run` generan facturas recurrentes y ejecutan dunning.
+- Webhook (1C.2): `POST /api/v1/billing/webhooks/:provider` valida HMAC
+  (`BILLING_WEBHOOK_SECRET`) e idempotencia por `provider + eventId`; concilia
+  pagos por número/ID de factura. El proveedor real se conecta en 1C.3.
 
-ERP (`backend/.env` local o `.env.production` en VPS):
+### Permisos
 
-```env
-APP_PUBLIC_URL=http://localhost:3000   # URL del frontend para el link de invitación
-COOKIE_SECURE=false                    # true obligatorio con HTTPS en producción
+- `requirePermission('orders.read')` consulta los permisos de la **membership
+  activa**, no de todos los roles del usuario.
+- Tokens antiguos sin `membershipId` usan el fallback legado filtrado por la
+  empresa activa.
+- `requireRole` usa el rol derivado del workspace; `isSuperAdmin` no bypassa.
 
-# Opcional: si falta, la invitación queda en logs y se devuelve inviteUrl
-SMTP_HOST=smtp.example.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=
-SMTP_PASS=
-SMTP_FROM=Unyx ERP <no-reply@unyxsolutions.com>
-```
+## 4. RLS y rol de aplicación
 
-Los tokens de Meta/Contifico/Kommo siguen viviendo solo en Altosa.
+- Tablas de negocio con `companyId`: `ENABLE + FORCE ROW LEVEL SECURITY` y
+  política `tenant_isolation` (`companyId = current_setting('app.company_id',
+  true)`).
+- `tenant-context-middleware` abre una transacción por request autenticado de
+  negocio, ejecuta `SET LOCAL app.company_id`, y confirma antes de enviar la
+  respuesta. Si el status es 4xx/5xx, revierte.
+- El runtime usa `DATABASE_URL_APP` (usuario `unyx_app`). Sin esa variable en
+  producción el backend falla a propósito.
+- `DATABASE_URL` (owner) se usa para Prisma Migrate, seed, ETL y scripts.
+- `APP_DB_PASSWORD` + `pnpm rls:setup-role` configuran el password del rol de
+  aplicación.
+- Tablas de identidad/auth (`companies`, `users`, `memberships`, `roles`,
+  `permissions`, `sessions`, `invitations`) **no** tienen RLS para permitir
+  login/refresh/switch. Su aislamiento es de aplicación hasta diseñar un lookup
+  security-definer.
+- `AuditLog` y `MetaCatalogFeed` quedan fuera de RLS en esta fase.
 
-## 5. Migración
+## 5. Endpoints
 
-`backend/prisma/migrations/20261109213000_multi_tenant_auth/migration.sql`:
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/refresh`
+- `POST /api/v1/auth/logout`
+- `POST /api/v1/auth/switch-company`
+- `POST /api/v1/auth/workspaces`
+- `GET /api/v1/auth/me`
+- `GET /api/v1/users`
+- `GET/POST/DELETE /api/v1/invitations`
+- `GET /api/v1/auth/invitation/:token`
+- `POST /api/v1/auth/accept-invitation`
+- `GET/PATCH /api/v1/platform/companies`
+- `GET /api/v1/platform/companies/:id`
+- `POST /api/v1/platform/companies/:id/impersonate`
+- `POST /api/v1/platform/impersonation/end`
+- `GET/POST/PATCH /api/v1/platform/plans`
+- `GET /api/v1/platform/audit`
+- `GET/POST /api/v1/platform/companies/:id/invoices`
+- `PATCH /api/v1/platform/invoices/:id`
+- `GET /api/v1/billing/invoices` (Owner del tenant)
+- `GET/PATCH /api/v1/billing/subscription` (Owner del tenant)
+- `GET/PATCH /api/v1/platform/companies/:id/subscription`
+- `POST /api/v1/platform/billing/run`
+- `POST /api/v1/billing/webhooks/:provider` (público, HMAC)
 
-- crea el enum `CompanyRole`;
-- agrega `companies.slug` con backfill y unicidad;
-- agrega `users.role` y asigna `OWNER` a superadmins y al usuario más antiguo de
-  cada empresa sin OWNER;
-- crea `invitations` con FK a `companies` y expiración.
+## 6. Migraciones y operación
 
-El contenedor del backend ejecuta `prisma migrate deploy` al iniciar
-(`backend/Dockerfile`). No hay migración en Altosa.
+- `20261109213000_multi_tenant_auth`: base de Company/User/Role/Invitation.
+- `20261201160000_memberships_platform`: Membership, PlatformAdmin,
+  TenantIntegration, PlatformAuditLog, sesiones/invitaciones.
+- `20261201190000_tenant_keys_children`: `companyId` en tablas hijas.
+- `20261201210000_enable_rls`: RLS, rol `unyx_app`, políticas.
+- `20261201223000_platform_console`: planes, `Company.planId` y campos de
+  impersonación en `Session`.
+- `20261201233000_billing_invoices`: `Company.invoiceSequence` y
+  `PlatformInvoice` para facturación SaaS manual.
+- `20261203190000_billing_subscriptions`: suscripciones, pagos, eventos webhook
+  y campos de dunning.
+- Backfill: `pnpm backfill:memberships` (idempotente).
+- RLS local: definir `APP_DB_PASSWORD`/`DATABASE_URL_APP` y ejecutar
+  `pnpm rls:setup-role` después de migrar.
+- Producción: `.env.production` requiere `DATABASE_URL_APP` y
+  `APP_DB_PASSWORD`; `deploy-prod.sh` aplica migraciones y configura el rol
+  antes de arrancar el backend.
 
-## 6. Endpoints nuevos
+## 7. Pendiente
 
-| Método | Ruta | Auth | Uso |
-|---|---|---|---|
-| POST | `/api/v1/auth/register` | público | Crear empresa + OWNER |
-| POST | `/api/v1/auth/login` | público | Login |
-| POST | `/api/v1/auth/refresh` | cookie | Renovar access token |
-| POST | `/api/v1/auth/logout` | cookie | Cerrar sesión |
-| GET | `/api/v1/auth/me` | JWT | Usuario + empresa + permisos |
-| GET | `/api/v1/auth/invitation/:token` | público | Datos de la invitación |
-| POST | `/api/v1/auth/accept-invitation` | público | Crear usuario invitado |
-| GET | `/api/v1/users` | JWT OWNER/ADMIN | Miembros de la empresa |
-| GET | `/api/v1/invitations` | JWT OWNER/ADMIN | Invitaciones de la empresa |
-| POST | `/api/v1/invitations` | JWT OWNER/ADMIN | Invitar |
-| DELETE | `/api/v1/invitations/:id` | JWT OWNER/ADMIN | Revocar |
-
-## 7. Frontend
-
-- `/login`: login por email/contraseña.
-- `/register`: crea empresa. Con `?invite=<token>` muestra el flujo de aceptación.
-- `Ajustes → Usuarios` (`/operations/settings/users`): miembros, invitación con
-  rol, enlaces pendientes y revocación. Solo visible para OWNER/ADMIN.
-- El access token no se persiste en `localStorage`; el refresh token vive en
-  cookie httpOnly y no es accesible desde JavaScript.
-
-## 8. Verificación rápida
-
-```bash
-# Backend
-cd backend
-pnpm type-check && pnpm build
-
-# Frontend
-cd frontend
-pnpm type-check && pnpm lint && pnpm build
-
-# Prueba manual
-curl -i -c cookies.txt -H "Content-Type: application/json" \
-  -d '{"companyName":"Demo","firstName":"Ana","lastName":"Perez","email":"ana@demo.com","password":"Secreta123"}' \
-  http://localhost:4001/api/v1/auth/register
-```
-
-Comprobar que la respuesta no contiene `refreshToken`, que la cookie
-`unyx_refresh_token` es `HttpOnly`, y que `GET /api/v1/users` con el access token
-solo devuelve usuarios de la empresa creada.
+- Fase 1C.3: conectar el proveedor real de pagos al webhook normalizado y
+  definir checkout/link de pago.
+- Enforcement de `maxWarehouses` cuando exista el endpoint de bodegas.
+- RLS para tablas de auth con lookup security-definer.
+- Jobs/workers con contexto tenant.
+- Limpieza final de `User.companyId`, `User.role`, `UserRole` cuando el cutover
+  esté validado.

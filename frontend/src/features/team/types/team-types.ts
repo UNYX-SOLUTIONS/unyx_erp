@@ -26,6 +26,7 @@ export interface PendingInvitation {
 export interface CreateInvitationResult {
   invitation: PendingInvitation;
   emailDelivered: boolean;
+  existingAccount: boolean;
 }
 
 export interface CreateInvitationPayload {

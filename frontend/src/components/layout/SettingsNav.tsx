@@ -47,10 +47,18 @@ export function SettingsNav() {
   const pathname = usePathname();
   const { user } = useCurrentUser();
   const canManageUsers = user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.isSuperAdmin;
-  const restrictedGroups = new Set(['Gestión de usuarios', 'Integraciones']);
-  const groups = SETTINGS_NAV.filter(
-    (group) => canManageUsers || !restrictedGroups.has(group.title)
-  );
+  const canManageBilling = user?.role === 'OWNER';
+  const restrictedGroups = new Set([
+    'Gestión de usuarios',
+    'Integraciones',
+    'Facturación',
+  ]);
+  const groups = SETTINGS_NAV.filter((group) => {
+    if (group.title === 'Facturación') {
+      return canManageBilling;
+    }
+    return canManageUsers || !restrictedGroups.has(group.title);
+  });
 
   return (
     <aside className="lg:sticky lg:top-20 lg:w-56 lg:shrink-0 lg:self-start">

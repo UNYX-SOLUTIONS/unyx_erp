@@ -97,13 +97,17 @@ function buildVariantData(input: {
 
 async function generateVariantSku(
   client: Prisma.TransactionClient,
+  companyId: string,
   parentSku: string,
   startIndex: number
 ): Promise<string> {
   let index = startIndex;
   for (;;) {
     const candidate = `${parentSku}-V${index}`;
-    const existing = await client.kbProductVariant.findUnique({ where: { sku: candidate } });
+    const existing = await client.kbProductVariant.findFirst({
+      where: { companyId, sku: candidate },
+      select: { id: true },
+    });
     if (!existing) {
       return candidate;
     }
@@ -232,9 +236,11 @@ export async function createProduct(
 
     if (input.variants?.length) {
       for (const [index, variant] of input.variants.entries()) {
-        const sku = variant.sku ?? (await generateVariantSku(tx, created.sku, index + 1));
+        const sku =
+          variant.sku ?? (await generateVariantSku(tx, companyId, created.sku, index + 1));
         await tx.kbProductVariant.create({
           data: {
+            companyId,
             productId: created.id,
             ...buildVariantData({
               ...variant,
@@ -249,6 +255,7 @@ export async function createProduct(
       // panel de detalle y Altosa muestren SKU/precio/stock.
       await tx.kbProductVariant.create({
         data: {
+          companyId,
           productId: created.id,
           sku: created.sku,
           name: 'Estándar',
@@ -384,7 +391,7 @@ export async function deleteProduct(actor: AuthUser, id: string): Promise<Produc
   const now = new Date();
   const product = await prisma.$transaction(async (tx) => {
     await tx.kbProductVariant.updateMany({
-      where: { productId: id, deletedAt: null },
+      where: { productId: id, companyId, deletedAt: null },
       data: { deletedAt: now },
     });
     return tx.kbProduct.update({ where: { id }, data: { deletedAt: now } });
@@ -410,7 +417,7 @@ export async function listVariants(actor: AuthUser, productId: string): Promise<
     throw new ApiError(StatusCodes.NOT_FOUND, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
   }
   const variants = await prisma.kbProductVariant.findMany({
-    where: { productId, deletedAt: null },
+    where: { productId, companyId: actor.companyId, deletedAt: null },
     orderBy: { sortOrder: 'asc' },
   });
   return variants.map(toVariantDto);
@@ -431,7 +438,10 @@ export async function addVariant(
   }
 
   if (input.sku) {
-    const duplicate = await prisma.kbProductVariant.findUnique({ where: { sku: input.sku } });
+    const duplicate = await prisma.kbProductVariant.findFirst({
+      where: { companyId, sku: input.sku },
+      select: { id: true },
+    });
     if (duplicate) {
       throw new ApiError(
         StatusCodes.CONFLICT,
@@ -442,9 +452,12 @@ export async function addVariant(
   }
 
   const variant = await prisma.$transaction(async (tx) => {
-    const sku = input.sku ?? (await generateVariantSku(tx, product.sku, product._count.variants + 1));
+    const sku =
+      input.sku ??
+      (await generateVariantSku(tx, companyId, product.sku, product._count.variants + 1));
     return tx.kbProductVariant.create({
       data: {
+        companyId,
         productId,
         ...buildVariantData({
           ...input,
@@ -479,6 +492,7 @@ export async function updateVariant(
     where: {
       id: variantId,
       productId,
+      companyId,
       deletedAt: null,
       product: { companyId, deletedAt: null },
     },
@@ -489,7 +503,10 @@ export async function updateVariant(
   }
 
   if (input.sku && input.sku !== existing.sku) {
-    const duplicate = await prisma.kbProductVariant.findUnique({ where: { sku: input.sku } });
+    const duplicate = await prisma.kbProductVariant.findFirst({
+      where: { companyId, sku: input.sku },
+      select: { id: true },
+    });
     if (duplicate) {
       throw new ApiError(
         StatusCodes.CONFLICT,
@@ -539,6 +556,7 @@ export async function deleteVariant(
     where: {
       id: variantId,
       productId,
+      companyId,
       deletedAt: null,
       product: { companyId, deletedAt: null },
     },
