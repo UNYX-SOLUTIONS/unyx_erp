@@ -22,7 +22,8 @@
     "backfill:memberships": "tsx scripts/backfill-memberships.ts",
     "rls:setup-role": "tsx scripts/setup-rls-role.ts",
     "backfill:altosa-mappings": "tsx scripts/backfill-altosa-mappings.ts",
-    "billing:run": "tsx scripts/billing-run.ts"
+    "billing:run": "tsx scripts/billing-run.ts",
+    "billing:run:prod": "node dist/scripts/billing-run.js"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

@@ -315,6 +315,11 @@ export async function updateCompany(
           data: {
             status: subscriptionStatus,
             canceledAt: input.status === 'CANCELLED' ? new Date() : null,
+            ...(input.status === 'CANCELLED'
+              ? { cancelAtPeriodEnd: true }
+              : input.status === 'ACTIVE' || input.status === 'TRIAL'
+                ? { cancelAtPeriodEnd: false }
+                : {}),
           },
         });
       }

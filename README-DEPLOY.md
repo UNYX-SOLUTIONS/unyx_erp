@@ -374,6 +374,28 @@ Para copiarlos fuera del VPS: `pscp -i clave.ppk usuario@IP:/backups/unyx_*.sql 
 
 ---
 
+## 5.1 Facturación recurrente (1C.2)
+
+El ciclo genera facturas de suscripción vencidas y ejecuta dunning. Programar
+diario en el host:
+
+```bash
+# crontab -e
+0 6 * * * cd /opt/unyx-erp && docker compose -f docker-compose.prod.yml exec -T unyx-backend node dist/scripts/billing-run.js >> /var/log/unyx-billing.log 2>&1
+```
+
+Variables relevantes en `.env.production`:
+
+- `BILLING_DUE_DAYS` (default 7) y `BILLING_REMINDER_DAYS` (default 3).
+- `BILLING_SUSPEND_AFTER_DAYS=0` deja la suspensión automática apagada.
+- `BILLING_WEBHOOK_SECRET` habilita
+  `POST /api/v1/billing/webhooks/:provider` (HMAC `x-unyx-signature`). Sin este
+  secreto el webhook responde 503.
+- No hay pasarela real conectada todavía (Fase 1C.3); el webhook permite
+  conciliar pagos desde n8n o el proveedor que se elija.
+
+---
+
 ## 6. Troubleshooting
 
 | Síntoma | Causa probable | Solución |

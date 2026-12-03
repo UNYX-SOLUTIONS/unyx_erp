@@ -34,7 +34,9 @@ siempre por el `companyId` del JWT.
   (OWNER/ADMIN/BILLING): administración de estado, periodo e IDs externos.
 - `POST /api/v1/platform/billing/run` (OWNER/ADMIN/BILLING): ejecuta el ciclo
   manualmente.
-- `pnpm billing:run`: mismo ciclo para cron. Recomendado: diario.
+- `pnpm billing:run` (desarrollo) / `pnpm billing:run:prod` (usa
+  `dist/scripts/billing-run.js`): mismo ciclo para cron. Recomendado: diario.
+  En el contenedor de producción: `node dist/scripts/billing-run.js`.
 
 Ciclo (`billing-run-service`):
 

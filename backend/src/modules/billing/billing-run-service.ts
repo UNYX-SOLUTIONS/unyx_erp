@@ -280,8 +280,13 @@ export async function runDunning(now: Date = new Date()): Promise<DunningSummary
       select: { id: true, companyId: true, dueAt: true },
       take: 500,
     });
+    const suspendedCompanyIds = new Set<string>();
 
     for (const invoice of invoicesToSuspend) {
+      if (suspendedCompanyIds.has(invoice.companyId)) {
+        continue;
+      }
+      suspendedCompanyIds.add(invoice.companyId);
       try {
         const daysOverdue = invoice.dueAt
           ? dayjs(now).diff(invoice.dueAt, 'day')

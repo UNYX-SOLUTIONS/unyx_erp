@@ -198,8 +198,9 @@ Backend:
 - Empresas `SUSPENDED/CANCELLED` ya no resuelven memberships para login,
   refresh, switch ni invitaciones. Cambiar a esos estados revoca las sesiones
   de la empresa.
-- Los límites de plan son metadata (`limits.maxUsers`, `maxWarehouses`,
-  `maxMonthlyOrders`); su enforcement y la pasarela de pago quedan para 1C.1.
+- Los límites de plan (`limits.maxUsers`, `maxWarehouses`,
+  `maxMonthlyOrders`) se aplican en 1C.1 para usuarios/pedidos; `maxWarehouses`
+  espera el endpoint de bodegas. La pasarela de pago se aborda en 1C.2/1C.3.
 
 Frontend:
 
