@@ -38,6 +38,53 @@ export const invoiceIdParamSchema = z.object({
   id: z.string().trim().min(1).max(100),
 });
 
+export const updatePlatformSubscriptionSchema = z
+  .object({
+    status: z.enum(['TRIALING', 'ACTIVE', 'PAST_DUE', 'PAUSED', 'CANCELED']).optional(),
+    currentPeriodStart: z.coerce.date().optional(),
+    currentPeriodEnd: z.coerce.date().optional(),
+    cancelAtPeriodEnd: z.boolean().optional(),
+    provider: z.string().trim().min(2).max(40).optional(),
+    externalCustomerId: z.string().trim().max(200).nullable().optional(),
+    externalSubscriptionId: z.string().trim().max(200).nullable().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Debes indicar al menos un campo',
+  });
+
+export const tenantSubscriptionUpdateSchema = z.object({
+  cancelAtPeriodEnd: z.boolean(),
+});
+
+export const billingWebhookEventSchema = z
+  .object({
+    eventId: z.string().trim().min(1).max(200),
+    type: z.enum(['payment.succeeded', 'payment.failed']),
+    invoiceId: z.string().trim().min(1).max(100).optional(),
+    invoiceNumber: z.string().trim().min(1).max(150).optional(),
+    externalPaymentId: z.string().trim().min(1).max(200),
+    amount: z.coerce.number().min(0).max(1_000_000).optional(),
+    currency: z.string().trim().toUpperCase().length(3).optional(),
+    paidAt: z.coerce.date().optional(),
+    failureReason: z.string().trim().max(500).optional(),
+  })
+  .refine((value) => Boolean(value.invoiceId || value.invoiceNumber), {
+    message: 'invoiceId o invoiceNumber es requerido',
+  });
+
+export const billingWebhookProviderSchema = z.object({
+  provider: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(2)
+    .max(40)
+    .regex(/^[a-z0-9_-]+$/),
+});
+
 export type InvoiceListQuery = z.infer<typeof invoiceListQuerySchema>;
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type UpdateInvoiceInput = z.infer<typeof updateInvoiceSchema>;
+export type UpdateSubscriptionInput = z.infer<typeof updatePlatformSubscriptionSchema>;
+export type TenantSubscriptionUpdateInput = z.infer<typeof tenantSubscriptionUpdateSchema>;
+export type BillingWebhookEventInput = z.infer<typeof billingWebhookEventSchema>;

@@ -48,8 +48,10 @@ Documento de contexto para continuar el desarrollo, especialmente el frontend de
   billing del workspace muestra plan/límites.
 - **Fase 1C.1 implementada**: límites `maxUsers` y `maxMonthlyOrders` aplicados
   en invitaciones/aceptación y pedidos; `PlatformInvoice` para facturas de
-  suscripción manuales, visibles para el Owner. Pendiente 1C.2: pasarela de
-  pagos y enforcement de bodegas.
+  suscripción manuales, visibles para el Owner.
+- **Fase 1C.2 implementada**: `CompanySubscription`, cobro recurrente, dunning
+  con recordatorios y webhook HMAC de conciliación de pagos. Pendiente 1C.3:
+  conectar el proveedor real de pago y enforcement de bodegas.
 
 ### Actualización 2026-11-18
 

@@ -1,8 +1,9 @@
 # Fase 1 — Identidad, workspaces y membresías (estado)
 
-> **Estado:** Fase 1A, 1B.1, 1B.2, 1B.3, 1C y 1C.1 (límites + facturación
-> manual) implementadas el 2026-12-01. Queda pendiente la pasarela de pagos
-> (Fase 1C.2).
+> **Estado:** Fase 1A, 1B.1, 1B.2, 1B.3, 1C, 1C.1 (límites + facturación
+> manual) y 1C.2 (suscripciones, recurrencia, dunning y webhook de conciliación)
+> implementadas al 2026-12-03. El conector con la pasarela real queda pendiente
+> de definir proveedor/credenciales (Fase 1C.3).
 >
 > Objetivo de Fase 1: `User` global + `Membership` por workspace +
 > `PlatformAdmin`, con permisos por workspace, cambio de espacio de trabajo y
@@ -249,8 +250,54 @@ Facturación manual:
 - `GET /api/v1/billing/invoices` (OWNER del tenant) lista las facturas del
   workspace; la página `/operations/settings/billing` muestra plan, límites y
   facturas, y oculta el acceso a roles distintos de Owner.
-- El cobro se registra manualmente (OPEN/PAID/VOID/OVERDUE). La pasarela de
-  pagos, conciliación automática y dunning quedan para 1C.2.
+- El cobro se registra manualmente (OPEN/PAID/VOID/OVERDUE) y genera un
+  `BillingPayment` MANUAL; la conciliación automática y dunning se detallan en
+  1C.2.
+
+### Fase 1C.2 — Suscripciones, recurrencia, dunning y webhook de pagos
+
+Migración `20261203190000_billing_subscriptions`:
+
+- `CompanySubscription` (uno por empresa): estado, periodo actual, trial,
+  cancelación al final del periodo, proveedor/IDs externos, dunning y último
+  pago.
+- `BillingPayment`: pagos normalizados (`provider + externalId` único) ligados
+  a factura y empresa.
+- `BillingWebhookEvent`: idempotencia por `provider + eventId`.
+- `PlatformInvoice`: `dunningStage`, `lastReminderAt`, `nextRetryAt` e índice
+  `status + dueAt`.
+- Backfill: empresas con plan reciben suscripción mensual (`TRIALING`/`ACTIVE`/
+  `PAUSED`/`CANCELED` según estado).
+
+Backend:
+
+- `GET/PATCH /api/v1/billing/subscription` (Owner) consulta y cancela/reactiva
+  la renovación al final del periodo.
+- `GET/PATCH /api/v1/platform/companies/:id/subscription`
+  (OWNER/ADMIN/BILLING) administra estado, periodo y IDs externos.
+- `POST /api/v1/platform/billing/run` y `pnpm billing:run` ejecutan el ciclo:
+  genera facturas recurrentes de suscripciones vencidas (`TRIALING/ACTIVE`),
+  cancela las marcadas `cancelAtPeriodEnd`, marca facturas vencidas como
+  `OVERDUE` y envía hasta 3 recordatorios por email.
+- Variables: `BILLING_DUE_DAYS` (default 7), `BILLING_REMINDER_DAYS` (default 3)
+  y `BILLING_SUSPEND_AFTER_DAYS` (default 0 = suspensión automática apagada).
+- Webhook público `POST /api/v1/billing/webhooks/:provider` con HMAC SHA-256
+  (`x-unyx-signature`, secreto `BILLING_WEBHOOK_SECRET`), eventos normalizados
+  `payment.succeeded`/`payment.failed`, validación de factura/monto e
+  idempotencia. Un pago exitoso marca la factura `PAID`, registra
+  `BillingPayment` y reactiva la suscripción.
+- El webhook no entra al contexto tenant; resuelve la factura por ID/número y
+  escribe auditoría de empresa. La pasarela concreta solo debe firmar y enviar
+  ese contrato normalizado.
+
+Frontend:
+
+- `Facturación` muestra estado de suscripción, periodo, último pago y permite
+  cancelar/reactivar la renovación (Owner).
+- La consola de plataforma muestra la suscripción por empresa y permite
+  ejecutar el ciclo de facturación manualmente.
+- Las facturas siguen mostrando estado y dunning; el cobro real se concilia por
+  webhook.
 
 ## 2. Comportamiento resultante
 
@@ -265,9 +312,12 @@ Facturación manual:
 
 ## 3. Pendiente
 
-### Fase 1C.2 — Pasarela de pagos
+### Fase 1C.3 — Conector de pasarela real
 
-- Pasarela de pagos, conciliación automática, cobros recurrentes y dunning.
+- Elegir proveedor (Payphone, Kushki, Datafast, Stripe u otro), credenciales y
+  checkout hospedado/enlace de pago.
+- Configurar el adaptador que firma y envía los eventos al webhook normalizado
+  existente; agregar conciliación de reembolsos si aplica.
 - Enforcement de `maxWarehouses` cuando exista el endpoint de creación.
 - Auditoría de accesos a datos de tenant durante impersonación si el negocio lo
   requiere (hoy se auditan inicio/fin, no cada lectura).
@@ -314,7 +364,7 @@ Facturación manual:
 ## 5. Verificación realizada
 
 - Migraciones de Fase 1A/1B aplicadas sobre PostgreSQL 17 desechable; `No
-  difference detected`. Las migraciones de 1C y 1C.1 quedan pendientes de
+  difference detected`. Las migraciones de 1C, 1C.1 y 1C.2 quedan pendientes de
   aplicar en local.
 - Backfill de memberships probado sobre usuarios/roles existentes.
 - Creación lazy de membership al iniciar sesión.
@@ -338,3 +388,7 @@ Facturación manual:
 - 1C.1: compilación/tipado validados. Pendiente aplicar
   `20261201233000_billing_invoices` y probar límites concurrentes, facturación
   manual y acceso Owner a `/billing/invoices`.
+- 1C.2: compilación/tipado validados. Pendiente aplicar
+  `20261203190000_billing_subscriptions`, probar recurrencia/dunning con reloj
+  controlado y validar el webhook con un payload firmado. El proveedor real de
+  pago aún no está definido.

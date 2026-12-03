@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import type { Prisma } from '@prisma/client';
 import { StatusCodes } from 'http-status-codes';
 import { sendSuccess } from '../../utils/api-response';
 import { asyncHandler } from '../../utils/async-handler';
@@ -6,10 +7,14 @@ import { ApiError } from '../../utils/api-error';
 import { clearImpersonationCookie, setImpersonationCookie } from '../../utils/auth-cookies';
 import * as platformService from './platform-service';
 import * as billingService from '../billing/billing-service';
+import * as subscriptionService from '../billing/billing-subscription-service';
+import { runBillingCycle } from '../billing/billing-run-service';
+import { writePlatformAudit } from './platform-audit';
 import type {
   CreateInvoiceInput,
   InvoiceListQuery,
   UpdateInvoiceInput,
+  UpdateSubscriptionInput,
 } from '../billing/billing-schema';
 import type {
   CreatePlanInput,
@@ -118,6 +123,40 @@ export const updateInvoice = asyncHandler(async (req: Request, res: Response) =>
     sessionMeta(req)
   );
   sendSuccess(res, invoice);
+});
+
+export const getCompanySubscription = asyncHandler(async (req: Request, res: Response) => {
+  const subscription = await subscriptionService.getSubscriptionView(
+    req.params.id as string
+  );
+  sendSuccess(res, subscription);
+});
+
+export const updateCompanySubscription = asyncHandler(
+  async (req: Request, res: Response) => {
+    const platformAdmin = requirePlatformAdminContext(req);
+    const subscription = await subscriptionService.updatePlatformSubscription(
+      platformAdmin,
+      req.params.id as string,
+      req.body as UpdateSubscriptionInput,
+      sessionMeta(req)
+    );
+    sendSuccess(res, subscription);
+  }
+);
+
+export const runBilling = asyncHandler(async (req: Request, res: Response) => {
+  const platformAdmin = requirePlatformAdminContext(req);
+  const summary = await runBillingCycle();
+  await writePlatformAudit({
+    platformAdmin,
+    action: 'platform.billing.run',
+    entity: 'BillingRun',
+    metadata: summary as unknown as Prisma.InputJsonValue,
+    ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
+  });
+  sendSuccess(res, summary);
 });
 
 export const startImpersonation = asyncHandler(async (req: Request, res: Response) => {

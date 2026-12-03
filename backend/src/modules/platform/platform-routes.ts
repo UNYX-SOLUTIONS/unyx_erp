@@ -7,6 +7,7 @@ import {
   invoiceIdParamSchema,
   invoiceListQuerySchema,
   updateInvoiceSchema,
+  updatePlatformSubscriptionSchema,
 } from '../billing/billing-schema';
 import * as platformController from './platform-controller';
 import {
@@ -79,6 +80,27 @@ platformRoutes.patch(
   validate(invoiceIdParamSchema, 'params'),
   validate(updateInvoiceSchema),
   platformController.updateInvoice
+);
+
+platformRoutes.get(
+  '/companies/:id/subscription',
+  requirePlatformAdmin('OWNER', 'ADMIN', 'BILLING'),
+  validate(companyIdParamSchema, 'params'),
+  platformController.getCompanySubscription
+);
+
+platformRoutes.patch(
+  '/companies/:id/subscription',
+  requirePlatformAdmin('OWNER', 'ADMIN', 'BILLING'),
+  validate(companyIdParamSchema, 'params'),
+  validate(updatePlatformSubscriptionSchema),
+  platformController.updateCompanySubscription
+);
+
+platformRoutes.post(
+  '/billing/run',
+  requirePlatformAdmin('OWNER', 'ADMIN', 'BILLING'),
+  platformController.runBilling
 );
 
 platformRoutes.get(

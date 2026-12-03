@@ -35,6 +35,8 @@ model Company {
 
   plan               Plan?                @relation(fields: [planId], references: [id], onDelete: SetNull)
   platformInvoices   PlatformInvoice[]
+  subscription       CompanySubscription?
+  billingPayments    BillingPayment[]
   branches           Branch[]
   warehouses         Warehouse[]
   users              User[]
@@ -181,6 +183,21 @@ enum PlatformInvoiceStatus {
   PAID
   VOID
   OVERDUE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  PAUSED
+  CANCELED
+}
+
+enum BillingPaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
 }
 
 enum IntegrationProvider {
@@ -435,15 +452,80 @@ model PlatformInvoice {
   paidAt          DateTime?
   notes           String?
   createdByUserId String?
+  dunningStage    Int                   @default(0)
+  lastReminderAt  DateTime?
+  nextRetryAt     DateTime?
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  plan    Plan?   @relation(fields: [planId], references: [id], onDelete: SetNull)
+  company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  plan     Plan?            @relation(fields: [planId], references: [id], onDelete: SetNull)
+  payments BillingPayment[]
 
   @@index([companyId, status])
   @@index([createdAt])
+  @@index([status, dueAt])
   @@map("platform_invoices")
+}
+
+model CompanySubscription {
+  id                     String             @id @default(cuid())
+  companyId              String             @unique
+  status                 SubscriptionStatus @default(TRIALING)
+  currentPeriodStart     DateTime
+  currentPeriodEnd       DateTime
+  trialEndsAt            DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  canceledAt             DateTime?
+  provider               String             @default("MANUAL")
+  externalCustomerId     String?
+  externalSubscriptionId String?
+  dunningStage           Int                @default(0)
+  lastPaymentAt          DateTime?
+  graceUntil             DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([status, currentPeriodEnd])
+  @@map("company_subscriptions")
+}
+
+model BillingPayment {
+  id         String               @id @default(cuid())
+  companyId  String
+  invoiceId  String?
+  provider   String
+  externalId String
+  status     BillingPaymentStatus @default(SUCCEEDED)
+  amount     Decimal              @db.Decimal(10, 2)
+  currency   String               @default("USD")
+  paidAt     DateTime
+  rawPayload Json?
+  createdAt  DateTime             @default(now())
+
+  company Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoice PlatformInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, externalId])
+  @@index([companyId, paidAt])
+  @@map("billing_payments")
+}
+
+model BillingWebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String
+  type        String
+  payload     Json
+  processedAt DateTime?
+  error       String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([provider, eventId])
+  @@index([createdAt])
+  @@map("billing_webhook_events")
 }
 
 model PlatformAuditLog {

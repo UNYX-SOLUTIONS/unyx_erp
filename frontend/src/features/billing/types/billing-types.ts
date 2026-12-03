@@ -1,4 +1,34 @@
 export type SubscriptionInvoiceStatus = 'OPEN' | 'PAID' | 'VOID' | 'OVERDUE';
+export type SubscriptionStatus =
+  | 'TRIALING'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'PAUSED'
+  | 'CANCELED';
+
+export interface CompanySubscription {
+  id: string;
+  companyId: string;
+  status: SubscriptionStatus;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  trialEndsAt: string | null;
+  cancelAtPeriodEnd: boolean;
+  canceledAt: string | null;
+  provider: string;
+  externalCustomerId: string | null;
+  externalSubscriptionId: string | null;
+  dunningStage: number;
+  lastPaymentAt: string | null;
+  graceUntil: string | null;
+  plan: {
+    id: string;
+    code: string;
+    name: string;
+    priceMonthly: number;
+    currency: string;
+  } | null;
+}
 
 export interface SubscriptionInvoice {
   id: string;

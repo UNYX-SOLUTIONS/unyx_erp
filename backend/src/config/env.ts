@@ -56,6 +56,13 @@ const envSchema = z.object({
     emptyToUndefined,
     z.coerce.number().int().min(60).max(86_400).default(900)
   ),
+  BILLING_DUE_DAYS: z.coerce.number().int().min(0).max(90).default(7),
+  BILLING_REMINDER_DAYS: z.coerce.number().int().min(1).max(30).default(3),
+  BILLING_SUSPEND_AFTER_DAYS: z.coerce.number().int().min(0).max(365).default(0),
+  BILLING_WEBHOOK_SECRET: z.preprocess(
+    emptyToUndefined,
+    z.string().min(16).optional()
+  ),
 });
 
 const parsed = envSchema.safeParse(process.env);

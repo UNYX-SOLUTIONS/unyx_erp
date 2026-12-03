@@ -3,7 +3,16 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Building2, Eye, FileText, Loader2, Shield, Users } from 'lucide-react';
+import {
+  ArrowLeft,
+  Building2,
+  CreditCard,
+  Eye,
+  FileText,
+  Loader2,
+  Shield,
+  Users,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,14 +36,17 @@ import {
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import type { CompanyStatus } from '@/features/auth/types/auth-types';
 import { InvoiceStatusBadge } from '@/features/billing/components/InvoiceStatusBadge';
+import { SubscriptionStatusBadge } from '@/features/billing/components/SubscriptionStatusBadge';
 import { CompanyStatusBadge } from '@/features/platform/components/PlatformBadges';
 import {
   useCompanyInvoices,
+  useCompanySubscription,
   useCreateCompanyInvoice,
   usePlatformCompany,
   usePlatformPlans,
   useStartImpersonation,
   useUpdateCompany,
+  useUpdateCompanySubscription,
   useUpdateInvoice,
 } from '@/features/platform/hooks/usePlatform';
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/formatters';
@@ -57,12 +69,15 @@ export default function PlatformCompanyDetailPage() {
     { limit: 20 },
     canViewInvoices
   );
+  const subscriptionQuery = useCompanySubscription(companyId, canViewInvoices);
+  const updateSubscription = useUpdateCompanySubscription(companyId);
   const createInvoice = useCreateCompanyInvoice(companyId);
   const updateInvoice = useUpdateInvoice();
 
   const company = companyQuery.data?.data;
   const plans = plansQuery.data?.data ?? [];
   const invoices = invoicesQuery.data?.data ?? [];
+  const subscription = subscriptionQuery.data?.data ?? null;
 
   const [status, setStatus] = useState<CompanyStatus>('ACTIVE');
   const [planId, setPlanId] = useState<string>('none');
@@ -317,6 +332,70 @@ export default function PlatformCompanyDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      {canViewInvoices && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <CreditCard className="h-5 w-5" />
+              Suscripción
+            </CardTitle>
+            <CardDescription>
+              Estado de cobro recurrente y periodo facturado del workspace.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {subscriptionQuery.isLoading ? (
+              <p className="text-sm text-slate-500">Cargando suscripción...</p>
+            ) : !subscription ? (
+              <p className="text-sm text-slate-500">
+                Sin suscripción. Asigna un plan para habilitar la facturación recurrente.
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <SubscriptionStatusBadge status={subscription.status} />
+                    <span className="text-sm text-slate-600">
+                      {formatDate(subscription.currentPeriodStart)} —{' '}
+                      {formatDate(subscription.currentPeriodEnd)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    {subscription.cancelAtPeriodEnd
+                      ? 'Renovación cancelada al final del periodo.'
+                      : `Próxima renovación: ${formatDate(subscription.currentPeriodEnd)}`}
+                  </p>
+                  {subscription.lastPaymentAt && (
+                    <p className="text-xs text-slate-500">
+                      Último pago: {formatDateTime(subscription.lastPaymentAt)}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    updateSubscription.isPending || subscription.status === 'CANCELED'
+                  }
+                  onClick={() =>
+                    updateSubscription.mutate({
+                      cancelAtPeriodEnd: !subscription.cancelAtPeriodEnd,
+                    })
+                  }
+                >
+                  {updateSubscription.isPending && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
+                  {subscription.cancelAtPeriodEnd
+                    ? 'Reactivar renovación'
+                    : 'Cancelar al final del periodo'}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

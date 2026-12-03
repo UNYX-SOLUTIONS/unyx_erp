@@ -1,6 +1,6 @@
 # Autenticación y autorización multi-tenant (ERP Unyx)
 
-> **Estado: 2026-12-01 (Fases 1A/1C.1).** Vive **solo** en la base PostgreSQL
+> **Estado: 2026-12-03 (Fases 1A/1C.2).** Vive **solo** en la base PostgreSQL
 > del ERP (`unyx-postgres`). No toca la base de Altosa ni el catálogo del
 > cliente.
 >
@@ -24,6 +24,18 @@ Plan
 PlatformInvoice
   id, companyId, planId?, number @unique, status, amount, taxAmount, total
   periodStart, periodEnd, dueAt, paidAt, notes, createdByUserId
+  dunningStage, lastReminderAt, nextRetryAt
+
+CompanySubscription
+  companyId @unique, status, currentPeriodStart/End, trialEndsAt
+  cancelAtPeriodEnd, canceledAt, provider, externalCustomerId/SubscriptionId
+  dunningStage, lastPaymentAt, graceUntil
+
+BillingPayment
+  companyId, invoiceId?, provider, externalId, status, amount, currency, paidAt
+
+BillingWebhookEvent
+  provider + eventId @unique, type, payload, processedAt, error
 
 User (identidad global)
   id, email @unique, username @unique, passwordHash
@@ -181,7 +193,13 @@ Access token (15 min en memoria del frontend):
   `maxWarehouses` queda definido a la espera del endpoint de bodegas.
 - Facturación: la consola emite facturas de suscripción manuales
   (`PlatformInvoice`) y el Owner del tenant las consulta en
-  `/api/v1/billing/invoices`. La pasarela de pagos queda para 1C.2.
+  `/api/v1/billing/invoices`.
+- Suscripciones (1C.2): `CompanySubscription` gobierna periodo/estado; el Owner
+  puede cancelar/reactivar renovación. `pnpm billing:run` o
+  `POST /platform/billing/run` generan facturas recurrentes y ejecutan dunning.
+- Webhook (1C.2): `POST /api/v1/billing/webhooks/:provider` valida HMAC
+  (`BILLING_WEBHOOK_SECRET`) e idempotencia por `provider + eventId`; concilia
+  pagos por número/ID de factura. El proveedor real se conecta en 1C.3.
 
 ### Permisos
 
@@ -232,6 +250,10 @@ Access token (15 min en memoria del frontend):
 - `GET/POST /api/v1/platform/companies/:id/invoices`
 - `PATCH /api/v1/platform/invoices/:id`
 - `GET /api/v1/billing/invoices` (Owner del tenant)
+- `GET/PATCH /api/v1/billing/subscription` (Owner del tenant)
+- `GET/PATCH /api/v1/platform/companies/:id/subscription`
+- `POST /api/v1/platform/billing/run`
+- `POST /api/v1/billing/webhooks/:provider` (público, HMAC)
 
 ## 6. Migraciones y operación
 
@@ -244,6 +266,8 @@ Access token (15 min en memoria del frontend):
   impersonación en `Session`.
 - `20261201233000_billing_invoices`: `Company.invoiceSequence` y
   `PlatformInvoice` para facturación SaaS manual.
+- `20261203190000_billing_subscriptions`: suscripciones, pagos, eventos webhook
+  y campos de dunning.
 - Backfill: `pnpm backfill:memberships` (idempotente).
 - RLS local: definir `APP_DB_PASSWORD`/`DATABASE_URL_APP` y ejecutar
   `pnpm rls:setup-role` después de migrar.
@@ -253,7 +277,8 @@ Access token (15 min en memoria del frontend):
 
 ## 7. Pendiente
 
-- Fase 1C.2: pasarela de pagos, cobros recurrentes y conciliación automática.
+- Fase 1C.3: conectar el proveedor real de pagos al webhook normalizado y
+  definir checkout/link de pago.
 - Enforcement de `maxWarehouses` cuando exista el endpoint de bodegas.
 - RLS para tablas de auth con lookup security-definer.
 - Jobs/workers con contexto tenant.

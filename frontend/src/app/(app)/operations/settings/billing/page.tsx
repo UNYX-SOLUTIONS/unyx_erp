@@ -15,7 +15,12 @@ import {
 } from '@/components/ui/table';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { InvoiceStatusBadge } from '@/features/billing/components/InvoiceStatusBadge';
-import { useTenantInvoices } from '@/features/billing/hooks/useBilling';
+import { SubscriptionStatusBadge } from '@/features/billing/components/SubscriptionStatusBadge';
+import {
+  useTenantInvoices,
+  useTenantSubscription,
+  useUpdateTenantSubscription,
+} from '@/features/billing/hooks/useBilling';
 import { CompanyStatusBadge } from '@/features/platform/components/PlatformBadges';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/formatters';
 import { getApiErrorMessage } from '@/lib/utils';
@@ -32,6 +37,9 @@ export default function BillingSettingsPage() {
   const plan = company?.plan ?? null;
   const invoicesQuery = useTenantInvoices({ limit: 50 }, canViewBilling);
   const invoices = invoicesQuery.data?.data ?? [];
+  const subscriptionQuery = useTenantSubscription(canViewBilling);
+  const subscription = subscriptionQuery.data?.data ?? null;
+  const updateSubscription = useUpdateTenantSubscription();
 
   if (!canViewBilling) {
     return (
@@ -118,6 +126,49 @@ export default function BillingSettingsPage() {
                 <p className="text-sm text-slate-500">Este plan no define límites.</p>
               )}
             </div>
+
+            {subscription && (
+              <div className="space-y-3 rounded-lg border border-slate-200 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium text-slate-900">Suscripción</p>
+                    <p className="text-xs text-slate-500">
+                      Periodo actual: {formatDate(subscription.currentPeriodStart)} —{' '}
+                      {formatDate(subscription.currentPeriodEnd)}
+                    </p>
+                  </div>
+                  <SubscriptionStatusBadge status={subscription.status} />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>
+                    {subscription.cancelAtPeriodEnd
+                      ? 'La renovación está cancelada; el acceso se mantiene hasta el fin del periodo.'
+                      : `Próxima renovación: ${formatDate(subscription.currentPeriodEnd)}`}
+                  </span>
+                  {subscription.lastPaymentAt && (
+                    <span>Último pago: {formatDateTime(subscription.lastPaymentAt)}</span>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={updateSubscription.isPending || subscription.status === 'CANCELED'}
+                  onClick={() =>
+                    updateSubscription.mutate({
+                      cancelAtPeriodEnd: !subscription.cancelAtPeriodEnd,
+                    })
+                  }
+                >
+                  {updateSubscription.isPending && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
+                  {subscription.cancelAtPeriodEnd
+                    ? 'Reactivar renovación'
+                    : 'Cancelar al final del periodo'}
+                </Button>
+              </div>
+            )}
 
             {company?.status === 'SUSPENDED' && (
               <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

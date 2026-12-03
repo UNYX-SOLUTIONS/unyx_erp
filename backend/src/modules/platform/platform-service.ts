@@ -6,6 +6,7 @@ import { ApiError } from '../../utils/api-error';
 import { buildPaginationMeta, getPagination } from '../../utils/pagination';
 import type { AuthServiceResult, AuthSessionMeta } from '../auth/auth-types';
 import { createImpersonationSession } from '../auth/auth-service';
+import { ensureCompanySubscription } from '../billing/billing-subscription-service';
 import { writePlatformAudit } from './platform-audit';
 import type {
   CreatePlanInput,
@@ -297,6 +298,26 @@ export async function updateCompany(
         where: { companyId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+    }
+    if (input.status !== undefined) {
+      const subscription = await ensureCompanySubscription(tx, companyId);
+      if (subscription) {
+        const subscriptionStatus =
+          input.status === 'TRIAL'
+            ? 'TRIALING'
+            : input.status === 'SUSPENDED'
+              ? 'PAUSED'
+              : input.status === 'CANCELLED'
+                ? 'CANCELED'
+                : 'ACTIVE';
+        await tx.companySubscription.update({
+          where: { companyId },
+          data: {
+            status: subscriptionStatus,
+            canceledAt: input.status === 'CANCELLED' ? new Date() : null,
+          },
+        });
+      }
     }
     return result;
   });

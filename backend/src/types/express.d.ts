@@ -7,6 +7,7 @@ declare global {
     interface Request {
       user?: AuthUser;
       platformAdmin?: PlatformAdmin;
+      rawBody?: Buffer;
     }
   }
 }

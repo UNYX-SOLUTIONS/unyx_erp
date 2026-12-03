@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Building2, ChevronLeft, ChevronRight, Loader2, Search } from 'lucide-react';
+import { Building2, ChevronLeft, ChevronRight, Loader2, Play, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -21,9 +21,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import type { CompanyStatus } from '@/features/auth/types/auth-types';
 import { CompanyStatusBadge } from '@/features/platform/components/PlatformBadges';
-import { usePlatformCompanies } from '@/features/platform/hooks/usePlatform';
+import {
+  usePlatformCompanies,
+  useRunBilling,
+} from '@/features/platform/hooks/usePlatform';
 import { formatDate, formatNumber } from '@/lib/formatters';
 import { getApiErrorMessage } from '@/lib/utils';
 
@@ -33,6 +37,12 @@ export default function PlatformCompaniesPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'ALL' | CompanyStatus>('ALL');
   const [page, setPage] = useState(1);
+  const { platformAdmin } = useCurrentUser();
+  const runBilling = useRunBilling();
+  const canRunBilling =
+    platformAdmin?.level === 'OWNER' ||
+    platformAdmin?.level === 'ADMIN' ||
+    platformAdmin?.level === 'BILLING';
 
   const companiesQuery = usePlatformCompanies({
     search: search.trim() || undefined,
@@ -46,11 +56,27 @@ export default function PlatformCompaniesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Empresas</h1>
-        <p className="text-sm text-slate-500">
-          Workspaces creados en la plataforma, su estado, plan y uso de asientos.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Empresas</h1>
+          <p className="text-sm text-slate-500">
+            Workspaces creados en la plataforma, su estado, plan y uso de asientos.
+          </p>
+        </div>
+        {canRunBilling && (
+          <Button
+            variant="outline"
+            disabled={runBilling.isPending}
+            onClick={() => runBilling.mutate()}
+          >
+            {runBilling.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Play className="mr-2 h-4 w-4" />
+            )}
+            Ejecutar facturación
+          </Button>
+        )}
       </div>
 
       <Card>

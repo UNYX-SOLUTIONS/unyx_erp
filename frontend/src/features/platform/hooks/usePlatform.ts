@@ -9,6 +9,7 @@ import { getApiErrorMessage } from '@/lib/utils';
 import type {
   CreateInvoicePayload,
   InvoiceListParams,
+  SubscriptionStatus,
   UpdateInvoicePayload,
 } from '@/features/billing/types/billing-types';
 import { platformApi } from '../api/platform-api';
@@ -143,6 +144,53 @@ export function useUpdateInvoice() {
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'No se pudo actualizar la factura'));
+    },
+  });
+}
+
+export function useCompanySubscription(companyId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['platform', 'company', companyId, 'subscription'],
+    queryFn: () => platformApi.getCompanySubscription(companyId),
+    enabled: Boolean(companyId) && enabled,
+  });
+}
+
+export function useUpdateCompanySubscription(companyId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      status?: SubscriptionStatus;
+      cancelAtPeriodEnd?: boolean;
+      currentPeriodStart?: string;
+      currentPeriodEnd?: string;
+    }) => platformApi.updateCompanySubscription(companyId, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['platform', 'company', companyId, 'subscription'],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['platform', 'company', companyId] });
+      toast.success('Suscripción actualizada');
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'No se pudo actualizar la suscripción'));
+    },
+  });
+}
+
+export function useRunBilling() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => platformApi.runBilling(),
+    onSuccess: (response) => {
+      void queryClient.invalidateQueries({ queryKey: ['platform'] });
+      const { recurring, dunning } = response.data;
+      toast.success(
+        `Facturación ejecutada: ${recurring.invoicesCreated} facturas, ${dunning.remindersSent} recordatorios`
+      );
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'No se pudo ejecutar la facturación'));
     },
   });
 }

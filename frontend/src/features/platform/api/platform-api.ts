@@ -2,9 +2,11 @@ import { apiClient } from '@/lib/api-client';
 import type { ApiResponse } from '@/types/api-types';
 import type { AuthResponse } from '@/features/auth/types/auth-types';
 import type {
+  CompanySubscription,
   CreateInvoicePayload,
   InvoiceListParams,
   SubscriptionInvoice,
+  SubscriptionStatus,
   UpdateInvoicePayload,
 } from '@/features/billing/types/billing-types';
 import type {
@@ -88,6 +90,52 @@ export const platformApi = {
       `/api/v1/platform/invoices/${invoiceId}`,
       input
     );
+    return response.data;
+  },
+
+  getCompanySubscription: async (companyId: string) => {
+    const response = await apiClient.get<ApiResponse<CompanySubscription | null>>(
+      `/api/v1/platform/companies/${companyId}/subscription`
+    );
+    return response.data;
+  },
+
+  updateCompanySubscription: async (
+    companyId: string,
+    input: {
+      status?: SubscriptionStatus;
+      currentPeriodStart?: string;
+      currentPeriodEnd?: string;
+      cancelAtPeriodEnd?: boolean;
+      provider?: string;
+      externalCustomerId?: string | null;
+      externalSubscriptionId?: string | null;
+    }
+  ) => {
+    const response = await apiClient.patch<ApiResponse<CompanySubscription>>(
+      `/api/v1/platform/companies/${companyId}/subscription`,
+      input
+    );
+    return response.data;
+  },
+
+  runBilling: async () => {
+    const response = await apiClient.post<
+      ApiResponse<{
+        recurring: {
+          processed: number;
+          invoicesCreated: number;
+          subscriptionsCanceled: number;
+          errors: Array<{ companyId: string; message: string }>;
+        };
+        dunning: {
+          processed: number;
+          remindersSent: number;
+          companiesSuspended: number;
+          errors: Array<{ invoiceId: string; message: string }>;
+        };
+      }>
+    >('/api/v1/platform/billing/run');
     return response.data;
   },
 
