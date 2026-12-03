@@ -152,8 +152,17 @@ Kommo:
   3. Buscar productos Altosa con stock, elegir variante/cantidad.
   4. Crear el pedido; se invalida la lista y se resetean filtros.
 - **Detalle** `/operations/orders/[id]`:
-  - Datos reales: header, cliente, contactos, origen, ítems, totales, entrega.
+  - Datos reales: header, cliente, contactos, origen, ítems, totales, entrega,
+    notas y estado de sincronización con Kommo.
   - Stepper y actividad desde `statusHistory`.
+  - Acciones reales por estado con permiso `orders.update`: enviar a
+    negociación, reservar, volver a borrador, iniciar preparación, marcar
+    despachado, marcar en ruta, confirmar entrega y cancelar (con motivo).
+    Cada acción llama a `PATCH /api/v1/orders/:id/status` y refresca el detalle.
+  - Al reservar, si Altosa reporta cambio de precio/IVA se muestra un diálogo
+    con el comparativo por SKU y totales; el usuario debe aceptar para
+    reintentar con `acceptPriceChanges=true`.
+  - Imprimir/Guardar PDF usa el diálogo del navegador.
   - Se eliminaron las secciones mock de pago, logística e incidencias: no
     existe todavía modelo backend para ellas.
   - Se eliminaron `MOCK_ORDERS`, `order-detail.mock.ts`, el wizard anterior de

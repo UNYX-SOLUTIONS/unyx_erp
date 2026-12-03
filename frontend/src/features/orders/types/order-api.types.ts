@@ -159,6 +159,27 @@ export interface SelectedOrderItem {
   quantity: number;
 }
 
+export interface UpdateOrderStatusPayload {
+  status: OrderStatus;
+  comment?: string;
+  acceptPriceChanges?: boolean;
+}
+
+export interface OrderPriceChangeItem {
+  itemId: string;
+  sku: string;
+  previousUnitPrice: number;
+  unitPrice: number;
+  previousTaxRate: number;
+  taxRate: number;
+}
+
+export interface OrderPriceChangedDetails {
+  items: OrderPriceChangeItem[];
+  currentTotal: number;
+  proposedTotal: number;
+}
+
 export interface OrderListParams {
   page?: number;
   limit?: number;

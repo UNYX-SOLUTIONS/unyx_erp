@@ -10,6 +10,7 @@ import { getOrderErrorMessage } from '../utils/errors';
 import { OrderCommercialDetail } from '../components/detail/OrderCommercialDetail';
 import { OrderDetailHeader } from '../components/detail/OrderDetailHeader';
 import { OrderProgressPanel } from '../components/detail/OrderProgressPanel';
+import { OrderStatusActions } from '../components/detail/OrderStatusActions';
 import { buildOrderActivity, buildOrderProgressSteps } from '../utils/order-detail-view';
 
 interface Props {
@@ -62,6 +63,7 @@ export function OrderDetailPage({ orderId }: Props) {
   return (
     <div className="space-y-4">
       <OrderDetailHeader order={order} />
+      <OrderStatusActions order={order} />
       <OrderProgressPanel steps={steps} activity={activity} />
       <OrderCommercialDetail order={order} />
     </div>

@@ -72,3 +72,18 @@ export function useCreateOrder() {
     },
   });
 }
+
+export function useUpdateOrderStatus(idOrNumber: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: Parameters<typeof ordersApi.updateOrderStatus>[1]) =>
+      ordersApi.updateOrderStatus(idOrNumber, payload),
+    onSuccess: (order) => {
+      queryClient.setQueryData(ORDER_QUERY_KEYS.detail(idOrNumber), order);
+      queryClient.setQueryData(ORDER_QUERY_KEYS.detail(order.number), order);
+      queryClient.setQueryData(ORDER_QUERY_KEYS.detail(order.id), order);
+      void queryClient.invalidateQueries({ queryKey: ['orders', 'list'] });
+    },
+  });
+}

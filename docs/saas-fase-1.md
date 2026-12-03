@@ -345,9 +345,9 @@ Frontend:
 5. `pnpm dev`.
 6. Verificar login, `GET /auth/me`, selector de workspace y permisos.
 
-> La base local `localhost:5435/unyx_erp` estaba detenida al cerrar esta fase;
-> por eso las migraciones no se aplicaron localmente. Al levantarla, ejecutar
-> los pasos 2 y 3 y, si se quiere RLS, el paso 4.
+> La base local `localhost:5435/unyx_erp` quedó con las migraciones aplicadas y
+> el backfill ejecutado el 2026-12-03. Para RLS local falta definir
+> `APP_DB_PASSWORD`/`DATABASE_URL_APP` y ejecutar el paso 4.
 
 ### Producción
 
@@ -365,8 +365,9 @@ Frontend:
 ## 5. Verificación realizada
 
 - Migraciones de Fase 1A/1B aplicadas sobre PostgreSQL 17 desechable; `No
-  difference detected`. Las migraciones de 1C, 1C.1 y 1C.2 quedan pendientes de
-  aplicar en local.
+  difference detected`. Las migraciones de 1C, 1C.1 y 1C.2 se aplicaron en local
+  el 2026-12-03 sobre `localhost:5435/unyx_erp`; `pnpm prisma migrate status`
+  reporta el esquema al día.
 - Backfill de memberships probado sobre usuarios/roles existentes.
 - Creación lazy de membership al iniciar sesión.
 - Login con dos workspaces; switch entre ambos.
@@ -383,13 +384,13 @@ Frontend:
 - 1B.3: pendiente prueba manual integrada con dos cuentas reales (aceptar
   invitación existente, crear workspace y verificar aislamiento entre ambos);
   la compilación y el tipado están validados.
-- 1C: `pnpm type-check`, `pnpm lint` y `pnpm build` validados. Pendiente aplicar
-  la migración `20261201223000_platform_console` y probar en local el flujo
+- 1C: `pnpm type-check`, `pnpm lint` y `pnpm build` validados. Migración
+  `20261201223000_platform_console` aplicada en local; pendiente probar el flujo
   completo de consola, suspensión e impersonación con un `PlatformAdmin` real.
-- 1C.1: compilación/tipado validados. Pendiente aplicar
-  `20261201233000_billing_invoices` y probar límites concurrentes, facturación
-  manual y acceso Owner a `/billing/invoices`.
-- 1C.2: compilación/tipado validados. Pendiente aplicar
-  `20261203190000_billing_subscriptions`, probar recurrencia/dunning con reloj
-  controlado y validar el webhook con un payload firmado. El proveedor real de
-  pago aún no está definido.
+- 1C.1: compilación/tipado validados. Migración
+  `20261201233000_billing_invoices` aplicada en local; pendiente probar límites
+  concurrentes, facturación manual y acceso Owner a `/billing/invoices`.
+- 1C.2: compilación/tipado validados. Migración
+  `20261203190000_billing_subscriptions` aplicada en local; pendiente probar
+  recurrencia/dunning con reloj controlado y validar el webhook con un payload
+  firmado. El proveedor real de pago aún no está definido.
