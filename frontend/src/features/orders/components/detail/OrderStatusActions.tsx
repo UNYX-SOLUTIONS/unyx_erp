@@ -160,6 +160,14 @@ export function OrderStatusActions({ order }: Props) {
   const canUpdate = can('orders.update');
   const isTerminal = order.status === 'DELIVERED' || order.status === 'CANCELLED';
 
+  if (order.archivedAt) {
+    return (
+      <div className="rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+        Este pedido está archivado. Restáuralo desde el listado para volver a operarlo.
+      </div>
+    );
+  }
+
   if (!canUpdate || (actions.length === 0 && !isTerminal)) {
     return null;
   }

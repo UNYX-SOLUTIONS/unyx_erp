@@ -158,9 +158,11 @@ Kommo:
   4. Crear el pedido; se invalida la lista y se resetean filtros.
 - **Listado** `/operations/orders`: muestra responsable, grupo de estado
   (comercial, bodega, logística o finalizado), avance de preparación, fecha
-  relativa y menú de acciones por fila. El tamaño de página es 10. El tab
-  **Archivados** consulta `archived=true`; desde el menú se archiva con
-  confirmación o se restaura sin cambiar el estado del pedido.
+  relativa y menú de acciones por fila. El tamaño de página es 10. El menú
+  permite ver el detalle, abrir el lead en Kommo, copiar el enlace, archivar,
+  restaurar y cancelar (con motivo) según permisos y estado. El tab
+  **Archivados** consulta `archived=true`; archivar no cambia el estado ni el
+  historial del pedido.
 - **Detalle** `/operations/orders/[id]`:
   - Datos reales: header, cliente, contactos, origen, ítems, totales, entrega,
     notas y estado de sincronización con Kommo.
