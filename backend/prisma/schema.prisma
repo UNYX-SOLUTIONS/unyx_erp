@@ -125,29 +125,49 @@ model Branch {
   @@map("branches")
 }
 
+enum WarehouseStatus {
+  ACTIVE
+  MAINTENANCE
+  INACTIVE
+}
+
 model Warehouse {
-  id        String  @id @default(cuid())
-  companyId String
-  branchId  String
-  code      String
-  name      String
-  address   String?
-  isActive  Boolean @default(true)
+  id                String          @id @default(cuid())
+  companyId         String
+  branchId          String
+  responsibleUserId String?
+  code              String
+  name              String
+  description       String?
+  city              String?
+  address           String?
+  phone             String?
+  email             String?
+  capacityM2        Decimal         @default(0) @db.Decimal(12, 2)
+  occupiedM2        Decimal         @default(0) @db.Decimal(12, 2)
+  zonesCount        Int             @default(0)
+  status            WarehouseStatus @default(ACTIVE)
+  isDefault         Boolean         @default(false)
+  isActive          Boolean         @default(true)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branch        Branch              @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  stocks        Stock[]
-  movements     StockMovement[]
-  saleItems     SaleItem[]
-  purchaseItems PurchaseOrderItem[]
+  company         Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch          Branch              @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  responsibleUser User?               @relation("WarehouseResponsibleUser", fields: [responsibleUserId], references: [id], onDelete: SetNull)
+  stocks          Stock[]
+  movements       StockMovement[]
+  saleItems       SaleItem[]
+  purchaseItems   PurchaseOrderItem[]
 
   @@unique([companyId, code])
   @@index([companyId])
   @@index([branchId])
+  @@index([responsibleUserId])
+  @@index([status])
+  @@index([city])
   @@map("warehouses")
 }
 
@@ -237,9 +257,10 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branch        Branch?        @relation(fields: [branchId], references: [id])
-  roles         UserRole[]
+  company           Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch            Branch?        @relation(fields: [branchId], references: [id])
+  managedWarehouses Warehouse[]    @relation("WarehouseResponsibleUser")
+  roles             UserRole[]
   memberships   Membership[]
   sessions      Session[]
   platformAdmin PlatformAdmin?
