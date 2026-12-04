@@ -4,6 +4,7 @@ import { requirePermission } from '../../middlewares/rbac-middleware';
 import { validate } from '../../middlewares/validate-middleware';
 import * as ordersController from './orders-controller';
 import {
+  archiveOrderSchema,
   createOrderSchema,
   listOrdersQuerySchema,
   orderIdParamSchema,
@@ -34,6 +35,14 @@ ordersRoutes.patch(
   validate(orderIdParamSchema, 'params'),
   validate(updateOrderStatusSchema),
   ordersController.updateStatus
+);
+
+ordersRoutes.patch(
+  '/:id/archive',
+  requirePermission('orders.update'),
+  validate(orderIdParamSchema, 'params'),
+  validate(archiveOrderSchema),
+  ordersController.archive
 );
 
 ordersRoutes.get(

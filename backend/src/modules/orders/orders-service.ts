@@ -104,6 +104,7 @@ function parseOrderContacts(value: Prisma.JsonValue | null): OrderContactDto[] {
         name: record.name,
         phone: typeof record.phone === 'string' ? record.phone : null,
         email: typeof record.email === 'string' ? record.email : null,
+        company: typeof record.company === 'string' ? record.company : null,
         isMain: record.isMain === true,
       },
     ];
@@ -290,6 +291,7 @@ function toOrderSummaryDto(order: Order, itemCount: number): OrderSummaryDto {
     total: Number(order.total),
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
+    archivedAt: order.archivedAt ? order.archivedAt.toISOString() : null,
   };
 }
 
@@ -639,6 +641,7 @@ export async function listOrders(
   const where: Prisma.OrderWhereInput = {
     companyId: actor.companyId,
     deletedAt: null,
+    archivedAt: filters.archived === true ? { not: null } : null,
     ...(filters.status?.length ? { status: { in: filters.status } } : {}),
     ...(filters.leadId ? { leadId: filters.leadId } : {}),
     ...(filters.customerId ? { customerId: filters.customerId } : {}),
@@ -679,6 +682,50 @@ export async function listOrders(
     ),
     meta: buildPaginationMeta(total, { skip, take, page, limit }),
   };
+}
+
+export async function setOrderArchived(
+  actor: AuthUser,
+  idOrNumber: string,
+  archived: boolean
+): Promise<OrderDetailDto> {
+  const identifier = idOrNumber.replace(/^#/, '').trim();
+
+  const order = await prisma.order.findFirst({
+    where: {
+      companyId: actor.companyId,
+      deletedAt: null,
+      OR: [{ id: identifier }, { number: identifier.toUpperCase() }],
+    },
+    select: { id: true, number: true, archivedAt: true },
+  });
+
+  if (!order) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Pedido no encontrado', 'ORDER_NOT_FOUND');
+  }
+
+  const currentlyArchived = order.archivedAt !== null;
+  if (currentlyArchived === archived) {
+    return getOrderById(actor, order.id);
+  }
+
+  const archivedAt = archived ? new Date() : null;
+  await prisma.order.update({
+    where: { id: order.id },
+    data: { archivedAt },
+  });
+
+  await writeAudit({
+    companyId: actor.companyId,
+    userId: actor.id,
+    action: archived ? 'order.archive' : 'order.unarchive',
+    entity: 'Order',
+    entityId: order.id,
+    oldValues: { archivedAt: order.archivedAt ? order.archivedAt.toISOString() : null },
+    newValues: { archivedAt: archivedAt ? archivedAt.toISOString() : null },
+  });
+
+  return getOrderById(actor, order.id);
 }
 
 export async function getOrderById(actor: AuthUser, idOrNumber: string): Promise<OrderDetailDto> {

@@ -17,28 +17,50 @@ export type OrderTabFilter =
   | 'RESERVED'
   | 'IN_PROGRESS'
   | 'DELIVERED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'ARCHIVED';
+
+export type OrderStatusGroup = 'COMERCIAL' | 'BODEGA' | 'LOGÍSTICA' | 'FINALIZADO';
 
 export interface OrderStatusMeta {
   label: string;
   color: 'gray' | 'blue' | 'yellow' | 'orange' | 'green' | 'red' | 'purple';
   tab: OrderTabFilter;
+  group: OrderStatusGroup;
+  progress?: number;
 }
 
 export const ORDER_STATUS_META: Record<OrderStatus, OrderStatusMeta> = {
-  DRAFT: { label: 'Borrador', color: 'gray', tab: 'DRAFT' },
-  NEGOTIATION: { label: 'En negociación', color: 'blue', tab: 'NEGOTIATION' },
-  RESERVED: { label: 'Reservado', color: 'purple', tab: 'RESERVED' },
-  PICKING: { label: 'En preparación', color: 'yellow', tab: 'IN_PROGRESS' },
-  DISPATCHED: { label: 'Despachado', color: 'blue', tab: 'IN_PROGRESS' },
-  IN_TRANSIT: { label: 'En ruta', color: 'blue', tab: 'IN_PROGRESS' },
-  DELIVERED: { label: 'Entregado', color: 'green', tab: 'DELIVERED' },
-  CANCELLED: { label: 'Cancelado', color: 'red', tab: 'CANCELLED' },
+  DRAFT: { label: 'Borrador', color: 'gray', tab: 'DRAFT', group: 'COMERCIAL' },
+  NEGOTIATION: {
+    label: 'En negociación',
+    color: 'blue',
+    tab: 'NEGOTIATION',
+    group: 'COMERCIAL',
+  },
+  RESERVED: { label: 'Reservado', color: 'purple', tab: 'RESERVED', group: 'COMERCIAL' },
+  PICKING: {
+    label: 'En preparación',
+    color: 'yellow',
+    tab: 'IN_PROGRESS',
+    group: 'BODEGA',
+    progress: 60,
+  },
+  DISPATCHED: {
+    label: 'Listo para despacho',
+    color: 'blue',
+    tab: 'IN_PROGRESS',
+    group: 'BODEGA',
+  },
+  IN_TRANSIT: { label: 'En ruta', color: 'blue', tab: 'IN_PROGRESS', group: 'LOGÍSTICA' },
+  DELIVERED: { label: 'Entregado', color: 'green', tab: 'DELIVERED', group: 'FINALIZADO' },
+  CANCELLED: { label: 'Cancelado', color: 'red', tab: 'CANCELLED', group: 'FINALIZADO' },
 };
 
 export interface OrderTabMeta {
   id: OrderTabFilter;
   label: string;
+  icon?: 'archive';
 }
 
 export const ORDER_TABS: OrderTabMeta[] = [
@@ -49,6 +71,7 @@ export const ORDER_TABS: OrderTabMeta[] = [
   { id: 'IN_PROGRESS', label: 'En proceso' },
   { id: 'DELIVERED', label: 'Entregados' },
   { id: 'CANCELLED', label: 'Cancelados' },
+  { id: 'ARCHIVED', label: 'Archivados', icon: 'archive' },
 ];
 
 export const ORDER_TAB_STATUSES: Record<OrderTabFilter, OrderStatus[] | undefined> = {
@@ -59,6 +82,7 @@ export const ORDER_TAB_STATUSES: Record<OrderTabFilter, OrderStatus[] | undefine
   IN_PROGRESS: ['PICKING', 'DISPATCHED', 'IN_TRANSIT'],
   DELIVERED: ['DELIVERED'],
   CANCELLED: ['CANCELLED'],
+  ARCHIVED: undefined,
 };
 
 export type OrderProgressState = 'done' | 'active' | 'pending';

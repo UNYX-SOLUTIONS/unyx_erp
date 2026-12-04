@@ -1,5 +1,16 @@
 // frontend/src/features/orders/components/OrderStatusBadge.tsx
 
+import {
+  CheckCircle2,
+  FileText,
+  Handshake,
+  LockKeyhole,
+  Package,
+  PackageCheck,
+  Truck,
+  XCircle,
+  type LucideIcon,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ORDER_STATUS_META, type OrderStatus } from '../types/order.types';
 
@@ -24,10 +35,22 @@ const COLOR_CLASSES: Record<string, string> = {
     'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30',
 };
 
+const STATUS_ICONS: Record<OrderStatus, LucideIcon> = {
+  DRAFT: FileText,
+  NEGOTIATION: Handshake,
+  RESERVED: LockKeyhole,
+  PICKING: Package,
+  DISPATCHED: PackageCheck,
+  IN_TRANSIT: Truck,
+  DELIVERED: CheckCircle2,
+  CANCELLED: XCircle,
+};
+
 export function OrderStatusBadge({ status, detail, className, dot }: Props) {
   const meta = ORDER_STATUS_META[status];
   const colorClass = COLOR_CLASSES[meta.color];
   const text = detail ? `${meta.label} - ${detail}` : meta.label;
+  const Icon = STATUS_ICONS[status];
 
   return (
     <span
@@ -37,7 +60,11 @@ export function OrderStatusBadge({ status, detail, className, dot }: Props) {
         className
       )}
     >
-      {dot && <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />}
+      {dot ? (
+        <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
+      ) : (
+        <Icon className="h-3 w-3 shrink-0" />
+      )}
       {text}
     </span>
   );

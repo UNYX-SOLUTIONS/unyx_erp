@@ -81,6 +81,7 @@ const orderContactSchema = z.object({
   name: z.string().trim().min(1).max(200),
   phone: z.string().trim().max(30).optional().or(z.literal('')),
   email: z.string().trim().toLowerCase().email('Email inválido').optional().or(z.literal('')),
+  company: z.string().trim().max(200).optional().or(z.literal('')),
   isMain: z.boolean().optional().default(false),
 });
 
@@ -141,6 +142,10 @@ export const updateOrderStatusSchema = z.object({
   acceptPriceChanges: z.boolean().optional().default(false),
 });
 
+export const archiveOrderSchema = z.object({
+  archived: z.boolean().default(true),
+});
+
 export const listOrdersQuerySchema = z.object({
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
@@ -149,6 +154,10 @@ export const listOrdersQuerySchema = z.object({
   customerId: z.string().trim().min(1).max(100).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
+  archived: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
   status: z
     .string()
     .trim()

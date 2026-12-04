@@ -2,21 +2,147 @@
 
 'use client';
 
-import { ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Archive,
+  ArchiveRestore,
+  Ban,
+  Eye,
+  ExternalLink,
+  Link2,
+  MoreHorizontal,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { kommoLeadUrl } from '@/config/integrations';
+import { cn } from '@/lib/utils';
+import { usePermission } from '@/hooks/usePermission';
+import { useArchiveOrder } from '../hooks/useOrders';
 import type { OrderSummaryDto } from '../types/order-api.types';
-import { formatOrderDateTime, formatOrderMoney } from '../utils/format';
+import { ORDER_STATUS_META, type OrderStatus } from '../types/order.types';
+import { getOrderErrorMessage } from '../utils/errors';
+import { formatOrderListDate, formatOrderMoney } from '../utils/format';
+import { OrderArchiveDialog } from './OrderArchiveDialog';
+import { OrderCancelDialog } from './OrderCancelDialog';
 import { OrderStatusBadge } from './OrderStatusBadge';
 
 interface Props {
   orders: OrderSummaryDto[];
   isLoading?: boolean;
   onView: (order: OrderSummaryDto) => void;
+  emptyMessage?: string;
 }
 
-export function OrdersTable({ orders, isLoading, onView }: Props) {
+const CANCELLABLE_STATUSES: OrderStatus[] = ['DRAFT', 'NEGOTIATION', 'RESERVED', 'PICKING'];
+
+const AVATAR_TONES = [
+  'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
+  'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300',
+  'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+  'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+  'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
+];
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return '—';
+  }
+  return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase();
+}
+
+function getAvatarTone(name: string): string {
+  const code = name.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return AVATAR_TONES[code % AVATAR_TONES.length] ?? AVATAR_TONES[0];
+}
+
+function ResponsibleCell({ name }: { name: string | null }) {
+  if (!name) {
+    return <span className="text-sm text-gray-400 dark:text-slate-500">—</span>;
+  }
+
   return (
-    <div className="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-      <table className="w-full">
+    <div className="flex items-center gap-2">
+      <span
+        className={cn(
+          'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold',
+          getAvatarTone(name)
+        )}
+      >
+        {getInitials(name)}
+      </span>
+      <span className="truncate text-sm text-gray-700 dark:text-slate-300">{name}</span>
+    </div>
+  );
+}
+
+function OrderListStatus({ status }: { status: OrderStatus }) {
+  const meta = ORDER_STATUS_META[status];
+
+  return (
+    <div className="min-w-[130px]">
+      <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+        {meta.group}
+      </p>
+      <OrderStatusBadge status={status} className="mt-1" />
+      {meta.progress !== undefined && (
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <div className="h-1 w-full max-w-[90px] overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
+            <div
+              className="h-full rounded-full bg-blue-500"
+              style={{ width: `${meta.progress}%` }}
+            />
+          </div>
+          <span className="text-[10px] font-medium text-gray-500 dark:text-slate-400">
+            {meta.progress}%
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function OrdersTable({ orders, isLoading, onView, emptyMessage }: Props) {
+  const { can } = usePermission();
+  const archiveMutation = useArchiveOrder();
+  const [archiveTarget, setArchiveTarget] = useState<OrderSummaryDto | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<OrderSummaryDto | null>(null);
+  const canUpdate = can('orders.update');
+
+  const handleCopyLink = (order: OrderSummaryDto) => {
+    const link = `${window.location.origin}/operations/orders/${encodeURIComponent(order.number)}`;
+    void navigator.clipboard
+      .writeText(link)
+      .then(() => toast.success('Enlace del pedido copiado.'))
+      .catch(() => toast.error('No se pudo copiar el enlace.'));
+  };
+
+  const handleOpenLead = (order: OrderSummaryDto) => {
+    window.open(kommoLeadUrl(order.leadId), '_blank', 'noopener,noreferrer');
+  };
+
+  const handleUnarchive = (order: OrderSummaryDto) => {
+    archiveMutation.mutate(
+      { idOrNumber: order.id, archived: false },
+      {
+        onSuccess: () => toast.success(`Pedido ${order.number} restaurado.`),
+        onError: (error) =>
+          toast.error(getOrderErrorMessage(error, 'No se pudo restaurar el pedido.')),
+      }
+    );
+  };
+
+  return (
+    <>
+      <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+      <table className="w-full min-w-[820px]">
         <thead className="border-b border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800/50">
           <tr>
             <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">
@@ -24,6 +150,9 @@ export function OrdersTable({ orders, isLoading, onView }: Props) {
             </th>
             <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">
               Cliente
+            </th>
+            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">
+              Responsable
             </th>
             <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">
               Fecha
@@ -34,9 +163,7 @@ export function OrdersTable({ orders, isLoading, onView }: Props) {
             <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">
               Estado
             </th>
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">
-              Acción
-            </th>
+            <th className="w-12 px-4 py-3" />
           </tr>
         </thead>
         <tbody>
@@ -46,7 +173,7 @@ export function OrdersTable({ orders, isLoading, onView }: Props) {
                 key={`loading-${index}`}
                 className="border-b border-gray-100 dark:border-slate-800"
               >
-                <td colSpan={6} className="px-4 py-3">
+                <td colSpan={7} className="px-4 py-3">
                   <div className="h-4 animate-pulse rounded bg-gray-100 dark:bg-slate-800" />
                 </td>
               </tr>
@@ -54,9 +181,9 @@ export function OrdersTable({ orders, isLoading, onView }: Props) {
 
           {!isLoading && orders.length === 0 && (
             <tr>
-              <td colSpan={6} className="px-4 py-12 text-center">
+              <td colSpan={7} className="px-4 py-12 text-center">
                 <p className="text-sm text-gray-500 dark:text-slate-400">
-                  No hay pedidos para los filtros seleccionados.
+                  {emptyMessage ?? 'No hay pedidos para los filtros seleccionados.'}
                 </p>
               </td>
             </tr>
@@ -69,7 +196,7 @@ export function OrdersTable({ orders, isLoading, onView }: Props) {
                 className="cursor-pointer border-b border-gray-100 transition-colors hover:bg-gray-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
                 onClick={() => onView(order)}
               >
-                <td className="px-4 py-3">
+                <td className="whitespace-nowrap px-4 py-3">
                   <span className="text-sm font-medium text-blue-600 dark:text-blue-400">
                     #{order.number}
                   </span>
@@ -85,34 +212,112 @@ export function OrdersTable({ orders, isLoading, onView }: Props) {
                   </div>
                 </td>
                 <td className="px-4 py-3">
+                  <ResponsibleCell name={order.responsibleName} />
+                </td>
+                <td className="whitespace-nowrap px-4 py-3">
                   <span className="text-sm text-gray-700 dark:text-slate-300">
-                    {formatOrderDateTime(order.createdAt)}
+                    {formatOrderListDate(order.createdAt)}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="whitespace-nowrap px-4 py-3 text-right">
                   <span className="text-sm font-medium text-gray-900 dark:text-slate-100">
                     {formatOrderMoney(order.total)}
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  <OrderStatusBadge status={order.status} />
+                  <OrderListStatus status={order.status} />
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <button
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onView(order);
-                    }}
-                    className="inline-flex items-center gap-1 text-sm font-medium text-blue-600 transition-colors hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-                  >
-                    Ver pedido
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Acciones de ${order.number}`}
+                        onClick={(event) => event.stopPropagation()}
+                        className="rounded-md p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <DropdownMenuLabel>Acciones del pedido</DropdownMenuLabel>
+                      <DropdownMenuItem onClick={() => onView(order)}>
+                        <Eye className="mr-2 h-4 w-4" />
+                        Ver detalle
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleOpenLead(order)}>
+                        <ExternalLink className="mr-2 h-4 w-4" />
+                        Abrir lead en Kommo
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleCopyLink(order)}>
+                        <Link2 className="mr-2 h-4 w-4" />
+                        Copiar enlace
+                      </DropdownMenuItem>
+                      {canUpdate && (
+                        <>
+                          <DropdownMenuSeparator />
+                          {order.archivedAt ? (
+                            <DropdownMenuItem
+                              onClick={() => handleUnarchive(order)}
+                              disabled={archiveMutation.isPending}
+                            >
+                              <ArchiveRestore className="mr-2 h-4 w-4" />
+                              Desarchivar pedido
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem
+                              onClick={() => setArchiveTarget(order)}
+                              disabled={archiveMutation.isPending}
+                            >
+                              <Archive className="mr-2 h-4 w-4" />
+                              Archivar pedido
+                            </DropdownMenuItem>
+                          )}
+                          {!order.archivedAt && CANCELLABLE_STATUSES.includes(order.status) && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => setCancelTarget(order)}
+                                className="text-red-600 focus:text-red-600 dark:text-red-400 dark:focus:text-red-400"
+                              >
+                                <Ban className="mr-2 h-4 w-4" />
+                                Cancelar pedido
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </td>
               </tr>
             ))}
         </tbody>
-      </table>
-    </div>
+        </table>
+      </div>
+
+      <OrderArchiveDialog
+        order={archiveTarget}
+        open={Boolean(archiveTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setArchiveTarget(null);
+          }
+        }}
+      />
+
+      <OrderCancelDialog
+        order={cancelTarget}
+        open={Boolean(cancelTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCancelTarget(null);
+          }
+        }}
+      />
+    </>
   );
 }

@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Loader2, ShoppingCart } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import type {
   OrderCatalogProduct,
   OrderCatalogVariant,
   OrderDetailDto,
+  SelectedOrderContact,
   SelectedOrderItem,
 } from '../../types/order-api.types';
 import { ContactsStep } from './ContactsStep';
@@ -26,29 +27,41 @@ interface Props {
   onCreated?: (order: OrderDetailDto) => void;
 }
 
+function splitContactName(contact: KommoLeadContact): { firstName: string; lastName: string } {
+  if (contact.firstName || contact.lastName) {
+    return { firstName: contact.firstName ?? '', lastName: contact.lastName ?? '' };
+  }
+  const parts = contact.name.trim().split(/\s+/).filter(Boolean);
+  return {
+    firstName: parts[0] ?? contact.name,
+    lastName: parts.slice(1).join(' '),
+  };
+}
+
+function toSelectedContact(contact: KommoLeadContact): SelectedOrderContact {
+  const { firstName, lastName } = splitContactName(contact);
+  return {
+    id: contact.id,
+    firstName,
+    lastName,
+    name: `${firstName} ${lastName}`.trim() || contact.name,
+    phone: contact.phone,
+    email: contact.email,
+    company: null,
+    isMain: contact.isMain,
+  };
+}
+
 export function NewOrderWizard({ onClose, onCreated }: Props) {
   const [step, setStep] = useState<NewOrderStepId>(1);
   const [maxReachedStep, setMaxReachedStep] = useState<NewOrderStepId>(1);
   const [leadQuery, setLeadQuery] = useState('');
   const [selectedLead, setSelectedLead] = useState<KommoLeadSearchItem | null>(null);
-  const [selectedContacts, setSelectedContacts] = useState<KommoLeadContact[]>([]);
+  const [selectedContacts, setSelectedContacts] = useState<SelectedOrderContact[]>([]);
   const [items, setItems] = useState<SelectedOrderItem[]>([]);
-  const initializedLeadRef = useRef<number | null>(null);
 
   const contactsQuery = useLeadContacts(selectedLead?.id);
   const createOrder = useCreateOrder();
-
-  useEffect(() => {
-    if (!selectedLead || !contactsQuery.data) {
-      return;
-    }
-    if (initializedLeadRef.current === selectedLead.id) {
-      return;
-    }
-    initializedLeadRef.current = selectedLead.id;
-    const mainContacts = contactsQuery.data.filter((contact) => contact.isMain);
-    setSelectedContacts(mainContacts.length > 0 ? mainContacts : contactsQuery.data.slice(0, 1));
-  }, [contactsQuery.data, selectedLead]);
 
   const primaryContact =
     selectedContacts.find((contact) => contact.isMain) ?? selectedContacts[0] ?? null;
@@ -60,16 +73,14 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
     setSelectedLead(null);
     setSelectedContacts([]);
     setItems([]);
-    initializedLeadRef.current = null;
   };
 
   const handleSelectLead = (lead: KommoLeadSearchItem) => {
     setSelectedLead(lead);
     setSelectedContacts([]);
     setItems([]);
-    setMaxReachedStep(2);
-    setStep(2);
-    initializedLeadRef.current = null;
+    setMaxReachedStep(1);
+    setStep(1);
   };
 
   const handleClearLead = () => {
@@ -77,14 +88,31 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
     setSelectedContacts([]);
     setItems([]);
     setMaxReachedStep(1);
-    initializedLeadRef.current = null;
   };
 
   const toggleContact = (contact: KommoLeadContact) => {
     setSelectedContacts((current) =>
       current.some((item) => item.id === contact.id)
         ? current.filter((item) => item.id !== contact.id)
-        : [...current, contact]
+        : [...current, toSelectedContact(contact)]
+    );
+  };
+
+  const updateContact = (
+    contactId: number,
+    patch: Partial<Pick<SelectedOrderContact, 'firstName' | 'lastName' | 'email' | 'company'>>
+  ) => {
+    setSelectedContacts((current) =>
+      current.map((contact) => {
+        if (contact.id !== contactId) {
+          return contact;
+        }
+        const next = { ...contact, ...patch };
+        return {
+          ...next,
+          name: `${next.firstName} ${next.lastName}`.trim() || contact.name,
+        };
+      })
     );
   };
 
@@ -165,6 +193,7 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
           name: contact.name,
           ...(contact.phone ? { phone: contact.phone } : {}),
           ...(contact.email ? { email: contact.email } : {}),
+          ...(contact.company ? { company: contact.company } : {}),
           isMain: contact.id === primary?.id,
         })),
         channel: 'Kommo CRM',
@@ -240,6 +269,7 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
             isError={contactsQuery.isError}
             error={contactsQuery.error}
             onToggle={toggleContact}
+            onUpdate={updateContact}
             onRetry={() => void contactsQuery.refetch()}
           />
         )}

@@ -1054,6 +1054,7 @@ model Order {
   preferredTimeTo   String?
   deliveryNotes     String?
   kommoSyncedAt     DateTime?
+  archivedAt        DateTime?
   createdById       String?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
@@ -1068,6 +1069,7 @@ model Order {
   @@unique([id, companyId])
   @@index([companyId, status, createdAt])
   @@index([companyId, createdAt])
+  @@index([companyId, archivedAt])
   @@index([companyId, leadId])
   @@index([customerId])
   @@map("orders")
