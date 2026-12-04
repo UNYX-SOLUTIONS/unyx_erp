@@ -43,6 +43,9 @@ services:
       SMTP_FROM: ${SMTP_FROM:-Unyx ERP <no-reply@unyxsolutions.com>}
       META_FEED_ENCRYPTION_KEY: ${META_FEED_ENCRYPTION_KEY:-}
       META_FEED_CACHE_TTL_SECONDS: ${META_FEED_CACHE_TTL_SECONDS:-900}
+      # Desarrollo local: el backend corre con NODE_ENV=production dentro de la
+      # imagen, así que se fuerza "local" (BD propia) para no depender de Altosa.
+      ALTOSA_INTEGRATION_MODE: ${ALTOSA_INTEGRATION_MODE:-local}
       ALTOSA_API_URL: ${ALTOSA_API_URL:-http://host.docker.internal:4199}
       ALTOSA_API_KEY: ${ALTOSA_API_KEY:-}
     ports:

@@ -1,3 +1,8 @@
+# Unyx ERP - Ambiente de PRODUCCIÓN (rama main).
+# Se despliega con: .\scripts\deploy.ps1 prod -VpsHost <IP>
+# Integración Altosa: ALTOSA_INTEGRATION_MODE=altosa (fijo). El ambiente de
+# pruebas/dev (rama dev) vive en docker-compose.test.yml con modo "local".
+
 services:
   # =========================================================
   # POSTGRESQL - UNYX ERP (exclusivo, sin puertos públicos)
@@ -51,6 +56,9 @@ services:
       META_FEED_ENCRYPTION_KEY: ${META_FEED_ENCRYPTION_KEY:-}
       META_FEED_CACHE_TTL_SECONDS: ${META_FEED_CACHE_TTL_SECONDS:-900}
       TZ: America/Guayaquil
+      # Orquestador Altosa: PRODUCCIÓN siempre opera contra altosa-api (HTTP).
+      # Valor fijo a propósito: .env.production no puede degradarlo a "local".
+      ALTOSA_INTEGRATION_MODE: altosa
       ALTOSA_API_URL: ${ALTOSA_API_URL:?ALTOSA_API_URL requerido}
       ALTOSA_API_KEY: ${ALTOSA_API_KEY:?ALTOSA_API_KEY requerido}
     networks:

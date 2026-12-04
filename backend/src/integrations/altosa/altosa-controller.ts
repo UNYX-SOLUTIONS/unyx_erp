@@ -4,6 +4,7 @@ import { ApiError } from '../../utils/api-error';
 import { asyncHandler } from '../../utils/async-handler';
 import { sendSuccess } from '../../utils/api-response';
 import * as altosaService from './altosa-service';
+import * as altosaOrchestrator from './altosa-orchestrator';
 import * as altosaExternalService from './altosa-external-service';
 import * as altosaWriteThrough from './altosa-write-through';
 import { altosaCategoriesQuerySchema } from './altosa-schema';
@@ -44,7 +45,7 @@ function actor(req: Request): AuthUser {
 
 export const listProducts = asyncHandler(async (req: Request, res: Response) => {
   const query = req.query as unknown as AltosaProductsQuery;
-  const { data, meta } = await altosaService.listProducts(query);
+  const { data, meta } = await altosaOrchestrator.listProducts(query, req.user?.companyId);
   sendSuccess(res, data, meta);
 });
 
@@ -54,7 +55,10 @@ export const getProductById = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const getProductBySku = asyncHandler(async (req: Request, res: Response) => {
-  const { data } = await altosaService.getProductByVariantSku(String(req.params.sku));
+  const { data } = await altosaOrchestrator.getProductByVariantSku(
+    String(req.params.sku),
+    req.user?.companyId
+  );
   sendSuccess(res, data);
 });
 

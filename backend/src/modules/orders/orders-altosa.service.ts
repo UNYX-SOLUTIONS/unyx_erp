@@ -1,6 +1,9 @@
 import { StatusCodes } from 'http-status-codes';
 import type { OrderItem } from '@prisma/client';
-import { getKommoLead, validateOrderItems } from '../../integrations/altosa/altosa-service';
+import {
+  getKommoLead,
+  validateOrderItems,
+} from '../../integrations/altosa/altosa-orchestrator';
 import type { AltosaOrderValidationItem } from '../../integrations/altosa/altosa-order-types';
 import { ApiError } from '../../utils/api-error';
 import {

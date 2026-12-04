@@ -40,6 +40,10 @@ const envSchema = z.object({
   SMTP_USER: z.preprocess(emptyToUndefined, z.string().optional()),
   SMTP_PASS: z.preprocess(emptyToUndefined, z.string().optional()),
   SMTP_FROM: z.string().default('Unyx ERP <no-reply@unyxsolutions.com>'),
+  ALTOSA_INTEGRATION_MODE: z.preprocess(
+    emptyToUndefined,
+    z.enum(['auto', 'local', 'altosa']).default('auto')
+  ),
   ALTOSA_API_URL: z.preprocess(
     emptyToUndefined,
     z.string().url().default('http://localhost:4100')

@@ -336,6 +336,30 @@ Login inicial: `admin@unyx.erp` / `Admin123!` (cambiar la clave después).
 
 ## 4. Actualizaciones
 
+### Script único de despliegue (usar siempre este)
+
+Desde Windows, en la raíz del repo:
+
+```powershell
+.\scripts\deploy.ps1 prod -VpsHost <ERP_VPS_IP>     # producción (rama main)
+.\scripts\deploy.ps1 test -VpsHost <TEST_VPS_IP>    # pruebas/dev (rama dev)
+.\scripts\deploy.ps1 prod -VpsHost <ERP_VPS_IP> -DryRun   # solo valida y muestra el plan
+```
+
+| Ambiente | Rama | Compose | Entorno en el VPS | Integración Altosa |
+|---|---|---|---|---|
+| `prod` | `main` | `docker-compose.prod.yml` | `.env.production` | `ALTOSA_INTEGRATION_MODE=altosa` (fijo, HTTP a `altosa-api`) |
+| `test` | `dev` | `docker-compose.test.yml` | `.env.deploy` | `ALTOSA_INTEGRATION_MODE=local` (BD propia; override en `.env.deploy`) |
+
+- `prod` exige rama `main` y árbol git limpio (`-Force` para saltarlo).
+- Tras el deploy verifica el modo dentro del contenedor y falla en prod si no es `altosa`.
+- Banderas prod: `-Seed`, `-Demo`, `-NoBackup`, `-SkipBuild`. Banderas test: `-PublicUrl`, `-NoSeed`.
+- Para no repetir la IP: `setx UNYX_PROD_HOST <ip>` y `setx UNYX_TEST_HOST <ip>`.
+- Delega en `deploy/deploy-prod.sh` / `deploy/deploy-test.sh` (que siguen siendo
+  los que corren en el VPS, p. ej. `auto-deploy.sh`).
+
+### Alternativas (equivalentes)
+
 ```powershell
 # Recomendado: sube el código y redespliega (idempotente)
 cd "D:\Trabajo\Unyx Solutions\Develop\unyx_erp"

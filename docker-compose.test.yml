@@ -1,4 +1,6 @@
-# Unyx ERP - Ambiente de PRUEBAS para VPS
+# Unyx ERP - Ambiente de PRUEBAS para VPS (rama dev)
+# Se despliega con: .\scripts\deploy.ps1 test -VpsHost <IP>
+# Integración Altosa: ALTOSA_INTEGRATION_MODE=local por defecto (BD propia).
 # Uso normal (desde deploy/deploy-test.sh):
 #   docker compose --env-file .env.deploy -f docker-compose.test.yml up -d --build
 # - Solo se expone el puerto ${FRONTEND_PORT} (3000) como fallback por IP.
@@ -59,6 +61,10 @@ services:
       META_FEED_ENCRYPTION_KEY: ${META_FEED_ENCRYPTION_KEY:-}
       META_FEED_CACHE_TTL_SECONDS: ${META_FEED_CACHE_TTL_SECONDS:-900}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin123!}
+      # Orquestador Altosa: PRUEBAS/DEV opera contra la BD local del ERP
+      # (KbProduct/KbProductVariant) sin llamar a altosa-api. Para probar contra
+      # Altosa real en este VPS, define ALTOSA_INTEGRATION_MODE=altosa en .env.deploy.
+      ALTOSA_INTEGRATION_MODE: ${ALTOSA_INTEGRATION_MODE:-local}
       ALTOSA_API_URL: ${ALTOSA_API_URL:-https://api.altosamobiliario.com}
       ALTOSA_API_KEY: ${ALTOSA_API_KEY:-}
     depends_on:

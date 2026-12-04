@@ -2,6 +2,7 @@ import type { KbProduct, KbProductVariant, KbSyncStatus } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
+import { isLocalMode } from './altosa-orchestrator';
 import { syncProducts as syncAltosaProducts } from './altosa-sync-client';
 import type { AltosaSyncProduct } from './altosa-schema';
 
@@ -123,7 +124,7 @@ export async function syncLocalProductToAltosa(
     writeThroughContifico?: boolean;
   } = {}
 ): Promise<boolean> {
-  if (!env.ALTOSA_API_KEY) {
+  if (isLocalMode() || !env.ALTOSA_API_KEY) {
     return false;
   }
 

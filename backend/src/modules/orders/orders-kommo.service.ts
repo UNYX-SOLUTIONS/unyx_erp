@@ -1,7 +1,7 @@
 import type { OrderStatus } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../config/logger';
-import { notifyKommoLeadStatus } from '../../integrations/altosa/altosa-service';
+import { notifyKommoLeadStatus } from '../../integrations/altosa/altosa-orchestrator';
 
 export interface KommoSyncResult {
   synced: boolean;
