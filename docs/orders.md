@@ -28,14 +28,15 @@ Migraciones:
 - `20261127120000_orders`: `Order`, `OrderItem`, `OrderStatusHistory`.
 - `20261127200000_order_cancelled_status`: agrega `CANCELLED`.
 - `20261127203000_order_contacts`: `Order.contacts` JSON.
+- `20261204180000_order_archive`: `Order.archivedAt` e índice por empresa.
 
 Campos principales:
 
 - `Order`: `companyId`, `number` (`PED-0001` por empresa), `status`, `leadId`,
   snapshot de lead (`leadCode`, `leadName`, `leadStage`), snapshot de
   cliente/contacto, `delivery*`, `receiver*`, totales (`subtotal`,
-  `discountTotal`, `taxTotal`, `total`), `kommoSyncedAt`, `createdById`,
-  soft delete.
+  `discountTotal`, `taxTotal`, `total`), `kommoSyncedAt`, `archivedAt`,
+  `createdById`, soft delete.
 - `OrderItem`: IDs Altosa, SKU producto/variante, nombres, línea, imagen,
   cantidad, precio unitario, descuento %, IVA %, importes calculados y snapshot.
 - `OrderStatusHistory`: `fromStatus`, `toStatus`, `changedById`,
@@ -76,9 +77,10 @@ La transición inválida devuelve `422 ORDER_INVALID_TRANSITION`.
 | Método | Ruta | Permiso | Descripción |
 |---|---|---|---|
 | POST | `/api/v1/orders` | `orders.create` | Crea un borrador `DRAFT` con Lead, contactos y productos. |
-| GET | `/api/v1/orders` | `orders.read` | Lista paginada; filtros `status`, `search`, `leadId`, `customerId`, `from`, `to`. |
+| GET | `/api/v1/orders` | `orders.read` | Lista paginada; filtros `status`, `search`, `leadId`, `customerId`, `from`, `to`, `archived`. Por defecto excluye archivados; `archived=true` muestra solo archivados. |
 | GET | `/api/v1/orders/:idOrNumber` | `orders.read` | Detalle por cuid, `PED-0001` o `#PED-0001`. |
 | PATCH | `/api/v1/orders/:id/status` | `orders.update` | Cambia estado, valida stock/precio y registra historial. |
+| PATCH | `/api/v1/orders/:id/archive` | `orders.update` | Archiva o restaura (`{ "archived": true/false }`) sin cambiar estado ni historial. |
 
 Integraciones BFF usadas por el flujo:
 
@@ -148,9 +150,19 @@ Kommo:
   protegido por `orders.create`.
 - **Panel “Nuevo pedido”**:
   1. Buscar/seleccionar Lead de Kommo.
-  2. Seleccionar uno o varios contactos.
-  3. Buscar productos Altosa con stock, elegir variante/cantidad.
+  2. Seleccionar uno o varios contactos y verificar sus datos. Nombres, apellidos,
+     correo y empresa son editables; el teléfono de Kommo es solo lectura. La
+     empresa se guarda dentro del JSON de contactos del pedido.
+  3. Buscar productos Altosa con stock y elegir una o varias variantes con sus
+     cantidades desde el modal de producto.
   4. Crear el pedido; se invalida la lista y se resetean filtros.
+- **Listado** `/operations/orders`: muestra responsable, grupo de estado
+  (comercial, bodega, logística o finalizado), avance de preparación, fecha
+  relativa y menú de acciones por fila. El tamaño de página es 10. El menú
+  permite ver el detalle, abrir el lead en Kommo, copiar el enlace, archivar,
+  restaurar y cancelar (con motivo) según permisos y estado. El tab
+  **Archivados** consulta `archived=true`; archivar no cambia el estado ni el
+  historial del pedido.
 - **Detalle** `/operations/orders/[id]`:
   - Datos reales: header, cliente, contactos, origen, ítems, totales, entrega,
     notas y estado de sincronización con Kommo.
@@ -197,7 +209,13 @@ Kommo:
 - Reserva local de stock en el ERP para evitar sobreventa entre validación y
   reserva; hoy la validación es puntual.
 - Mapeo y movimiento real de la tarjeta en Kommo (hoy solo nota).
-- Modelos y UI de pagos, comprobantes, logística e incidencias.
+- Modelos y UI de pagos, comprobantes, logística e incidencias. Mientras no
+  existan, el listado no puede mostrar estados como “Procesando pago” o
+  “Entrega parcial”.
+- Acciones del menú contextual pendientes: editar pedido, duplicar pedido y
+  cambiar responsable.
+- Separar “Guardar borrador” de “Crear pedido” en el wizard; hoy ambas acciones
+  implican crear el pedido en `DRAFT` porque no existe actualización de borrador.
 - Catálogo/inventario nativo del ERP para nuevos tenants (Fase 2); hoy el
   buscador de productos del pedido usa Altosa.
 - Validar stock por bodega (GYE/UIO) además del stock total.

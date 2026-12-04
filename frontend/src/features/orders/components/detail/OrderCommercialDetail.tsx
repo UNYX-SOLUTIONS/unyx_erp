@@ -337,6 +337,7 @@ export function OrderCommercialDetail({ order }: Props) {
                       {contact.name}
                     </span>
                     {contact.phone ? ` · ${contact.phone}` : ''}
+                    {contact.company ? ` · ${contact.company}` : ''}
                     {contact.isMain ? ' · Principal' : ''}
                   </li>
                 ))}

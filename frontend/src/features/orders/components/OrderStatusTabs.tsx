@@ -2,6 +2,7 @@
 
 'use client';
 
+import { Archive } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ORDER_TABS, type OrderTabFilter } from '../types/order.types';
 
@@ -26,6 +27,7 @@ export function OrderStatusTabs({ active, onChange }: Props) {
                 : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/60'
             )}
           >
+            {tab.icon === 'archive' && <Archive className="h-3.5 w-3.5" />}
             {tab.label}
           </button>
         );

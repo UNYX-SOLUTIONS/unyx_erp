@@ -2,6 +2,7 @@ import type { OrderDeliveryModality, OrderStatus, Prisma } from '@prisma/client'
 import type { z } from 'zod';
 import type { PaginationMeta } from '../../utils/pagination';
 import type {
+  archiveOrderSchema,
   createOrderSchema,
   listOrdersQuerySchema,
   updateOrderStatusSchema,
@@ -10,6 +11,7 @@ import type {
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+export type ArchiveOrderInput = z.infer<typeof archiveOrderSchema>;
 
 export interface OrderCustomerDto {
   id: string | null;
@@ -26,6 +28,7 @@ export interface OrderContactDto {
   name: string;
   phone: string | null;
   email: string | null;
+  company: string | null;
   isMain: boolean;
 }
 
@@ -108,6 +111,7 @@ export interface OrderSummaryDto {
   total: number;
   createdAt: string;
   updatedAt: string;
+  archivedAt: string | null;
 }
 
 export interface OrderDetailDto extends OrderSummaryDto {

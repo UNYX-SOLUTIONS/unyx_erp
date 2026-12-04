@@ -18,7 +18,7 @@ import { getOrderErrorMessage } from '@/features/orders/utils/errors';
 import { ORDER_TAB_STATUSES, type OrderTabFilter } from '@/features/orders/types/order.types';
 import type { OrderSummaryDto } from '@/features/orders/types/order-api.types';
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 
 function getFromDate(filter: string): string | undefined {
   if (filter === 'all') {
@@ -49,6 +49,7 @@ export function OrdersListPage() {
   const debouncedSearch = useDebounce(search.trim(), 350);
   const from = useMemo(() => getFromDate(dateFilter), [dateFilter]);
   const statusFilter = ORDER_TAB_STATUSES[activeTab]?.join(',');
+  const isArchivedView = activeTab === 'ARCHIVED';
 
   const ordersQuery = useOrders({
     page,
@@ -56,6 +57,7 @@ export function OrdersListPage() {
     ...(statusFilter ? { status: statusFilter } : {}),
     ...(debouncedSearch ? { search: debouncedSearch } : {}),
     ...(from ? { from } : {}),
+    ...(isArchivedView ? { archived: true } : {}),
   });
 
   const items = ordersQuery.data?.items ?? [];
@@ -107,6 +109,9 @@ export function OrdersListPage() {
         onChange={(tab) => {
           setActiveTab(tab);
           setPage(1);
+          if (tab === 'ARCHIVED') {
+            setDateFilter('all');
+          }
         }}
       />
 
@@ -134,14 +139,23 @@ export function OrdersListPage() {
           </Button>
         </div>
       ) : (
-        <OrdersTable orders={items} isLoading={ordersQuery.isLoading} onView={handleView} />
+        <OrdersTable
+          orders={items}
+          isLoading={ordersQuery.isLoading}
+          onView={handleView}
+          emptyMessage={
+            isArchivedView
+              ? 'No hay pedidos archivados.'
+              : 'No hay pedidos para los filtros seleccionados.'
+          }
+        />
       )}
 
       {!ordersQuery.isError && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
           <span className="text-sm text-gray-500 dark:text-slate-400">
             Mostrando {items.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}-
-            {Math.min(page * PAGE_SIZE, total)} de {total} pedidos
+            {Math.min(page * PAGE_SIZE, total)} de {total} {total === 1 ? 'pedido' : 'pedidos'}
           </span>
           <div className="flex items-center gap-2">
             <button

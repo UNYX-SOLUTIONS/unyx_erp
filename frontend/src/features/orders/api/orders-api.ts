@@ -3,6 +3,7 @@
 import { apiClient } from '@/lib/api-client';
 import type { ApiResponse, PaginationMeta } from '@/types/api-types';
 import type {
+  ArchiveOrderPayload,
   CreateOrderPayload,
   KommoLeadContact,
   KommoLeadSearchItem,
@@ -146,6 +147,18 @@ export async function updateOrderStatus(
 ): Promise<OrderDetailDto> {
   const { data } = await apiClient.patch<ApiResponse<OrderDetailDto>>(
     `${ORDERS_BASE}/${encodeURIComponent(idOrNumber)}/status`,
+    payload
+  );
+  return data.data;
+}
+
+export async function setOrderArchived(
+  idOrNumber: string,
+  archived: boolean
+): Promise<OrderDetailDto> {
+  const payload: ArchiveOrderPayload = { archived };
+  const { data } = await apiClient.patch<ApiResponse<OrderDetailDto>>(
+    `${ORDERS_BASE}/${encodeURIComponent(idOrNumber)}/archive`,
     payload
   );
   return data.data;

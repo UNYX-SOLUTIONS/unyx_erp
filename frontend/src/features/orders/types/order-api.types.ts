@@ -17,6 +17,18 @@ export interface OrderContactDto {
   name: string;
   phone: string | null;
   email: string | null;
+  company: string | null;
+  isMain: boolean;
+}
+
+export interface SelectedOrderContact {
+  id: number;
+  firstName: string;
+  lastName: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  company: string | null;
   isMain: boolean;
 }
 
@@ -99,6 +111,7 @@ export interface OrderSummaryDto {
   total: number;
   createdAt: string;
   updatedAt: string;
+  archivedAt: string | null;
 }
 
 export interface OrderDetailDto extends OrderSummaryDto {
@@ -187,6 +200,11 @@ export interface OrderListParams {
   search?: string;
   from?: string;
   to?: string;
+  archived?: boolean;
+}
+
+export interface ArchiveOrderPayload {
+  archived: boolean;
 }
 
 export interface CreateOrderItemPayload {
@@ -225,6 +243,7 @@ export interface CreateOrderPayload {
     name: string;
     phone?: string;
     email?: string;
+    company?: string;
     isMain?: boolean;
   }>;
   channel?: string;

@@ -5,6 +5,7 @@ import { ApiError } from '../../utils/api-error';
 import { sendSuccess } from '../../utils/api-response';
 import * as ordersService from './orders-service';
 import type {
+  ArchiveOrderInput,
   CreateOrderInput,
   ListOrdersQuery,
   UpdateOrderStatusInput,
@@ -38,6 +39,16 @@ export const updateStatus = asyncHandler(async (req: Request, res: Response) => 
     actor(req),
     req.params.id as string,
     req.body as UpdateOrderStatusInput
+  );
+  sendSuccess(res, order);
+});
+
+export const archive = asyncHandler(async (req: Request, res: Response) => {
+  const input = req.body as ArchiveOrderInput;
+  const order = await ordersService.setOrderArchived(
+    actor(req),
+    req.params.id as string,
+    input.archived
   );
   sendSuccess(res, order);
 });

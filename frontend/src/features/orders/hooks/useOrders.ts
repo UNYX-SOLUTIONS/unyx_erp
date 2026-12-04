@@ -73,6 +73,25 @@ export function useCreateOrder() {
   });
 }
 
+export function useArchiveOrder() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      idOrNumber,
+      archived,
+    }: {
+      idOrNumber: string;
+      archived: boolean;
+    }) => ordersApi.setOrderArchived(idOrNumber, archived),
+    onSuccess: (order) => {
+      queryClient.setQueryData(ORDER_QUERY_KEYS.detail(order.number), order);
+      queryClient.setQueryData(ORDER_QUERY_KEYS.detail(order.id), order);
+      void queryClient.invalidateQueries({ queryKey: ['orders', 'list'] });
+    },
+  });
+}
+
 export function useUpdateOrderStatus(idOrNumber: string) {
   const queryClient = useQueryClient();
 
