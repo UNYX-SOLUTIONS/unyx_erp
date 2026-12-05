@@ -1,5 +1,4 @@
-<#
-.SYNOPSIS
+<#.SYNOPSIS
   Script UNICO de despliegue de Unyx ERP (produccion y pruebas).
 
 .DESCRIPTION
