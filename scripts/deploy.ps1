@@ -20,7 +20,7 @@
   .\scripts\deploy.ps1 prod -VpsHost 203.0.113.10
   .\scripts\deploy.ps1 test -VpsHost 203.0.113.20
   .\scripts\deploy.ps1 prod -VpsHost 203.0.113.10 -Seed
-  .\scripts\deploy.ps1 test -VpsHost 203.0.113.20 -PublicUrl https://altosa-test.erp.unyxsolutions.com -NoSeed
+  .\scripts\deploy.ps1 test -VpsHost 203.0.113.20 -PublicUrl https://dev.erp.unyxsolutions.com -NoSeed
   .\scripts\deploy.ps1 prod -VpsHost 203.0.113.10 -DryRun      # solo valida y muestra el plan
 
   Para no escribir la IP cada vez, define una vez (PowerShell):
@@ -266,7 +266,7 @@ try {
 Write-Host ''
 Write-Host "Despliegue de $($cfg.Label) completado." -ForegroundColor Green
 if ($Environment -eq 'test') {
-  $finalUrl = if ($PublicUrl) { $PublicUrl } else { 'https://altosa-test.erp.unyxsolutions.com' }
+  $finalUrl = if ($PublicUrl) { $PublicUrl } else { 'https://dev.erp.unyxsolutions.com' }
   Write-Host "Link de pruebas: $finalUrl" -ForegroundColor Green
   Write-Host "Fallback por IP: http://${VpsHost}:3000" -ForegroundColor Green
 }

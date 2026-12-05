@@ -67,7 +67,7 @@ Write-Host "==> Ejecutando despliegue en el VPS (SSH)..." -ForegroundColor Cyan
 & ssh @sshArgs $target $remoteCmd
 if ($LASTEXITCODE -ne 0) { throw 'El despliegue remoto fallo. Revisa la salida de arriba.' }
 
-$finalUrl = if ($PublicUrl) { $PublicUrl } else { 'https://altosa-test.erp.unyxsolutions.com' }
+$finalUrl = if ($PublicUrl) { $PublicUrl } else { 'https://dev.erp.unyxsolutions.com' }
 Write-Host ""
 Write-Host "Listo. Link de pruebas:  $finalUrl" -ForegroundColor Green
 Write-Host "Fallback por IP:        http://${VpsHost}:3000" -ForegroundColor Green

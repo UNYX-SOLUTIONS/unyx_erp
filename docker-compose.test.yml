@@ -99,7 +99,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=${TRAEFIK_NETWORK:-unyx-workspace-front}
-      - traefik.http.routers.unyx-erp-test.rule=Host(`${PUBLIC_DOMAIN:-altosa-test.erp.unyxsolutions.com}`)
+      - traefik.http.routers.unyx-erp-test.rule=Host(`${PUBLIC_DOMAIN:-dev.erp.unyxsolutions.com}`)
       - traefik.http.routers.unyx-erp-test.entrypoints=websecure
       - traefik.http.routers.unyx-erp-test.tls=true
       - traefik.http.routers.unyx-erp-test.tls.certresolver=letsencrypt

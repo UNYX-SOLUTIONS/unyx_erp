@@ -52,7 +52,7 @@ fi
 docker compose version >/dev/null 2>&1 || fail "Falta el plugin 'docker compose'. Instalalo y vuelve a ejecutar."
 
 # Dominio público: 1er argumento (URL o dominio), o PUBLIC_DOMAIN, o el default de test.
-DEFAULT_DOMAIN="${PUBLIC_DOMAIN:-altosa-test.erp.unyxsolutions.com}"
+DEFAULT_DOMAIN="${PUBLIC_DOMAIN:-dev.erp.unyxsolutions.com}"
 PUBLIC_INPUT="${PUBLIC_INPUT:-${PUBLIC_DOMAIN:-}}"
 if [ -z "$PUBLIC_INPUT" ]; then
   PUBLIC_URL="https://${DEFAULT_DOMAIN}"

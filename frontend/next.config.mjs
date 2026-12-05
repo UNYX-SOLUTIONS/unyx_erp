@@ -3,7 +3,11 @@ const apiProxyUrl = process.env.API_PROXY_URL ?? 'http://localhost:4001';
 
 const nextConfig = {
   reactStrictMode: true,
-  output: 'standalone',
+  // En Windows sin Modo Desarrollador, `standalone` falla con EPERM al crear symlinks de pnpm.
+  // En Linux/Docker se mantiene `standalone` porque lo requiere frontend/Dockerfile.
+  ...(process.platform !== 'win32' || process.env.NEXT_OUTPUT_STANDALONE === 'true'
+    ? { output: 'standalone' }
+    : {}),
   images: {
     remotePatterns: [
       { protocol: 'http', hostname: 'localhost' },
