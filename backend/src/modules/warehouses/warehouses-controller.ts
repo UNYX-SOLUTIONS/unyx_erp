@@ -22,10 +22,20 @@ export const list = asyncHandler(async (req: Request, res: Response) => {
     status?: 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE';
   };
   const result = await warehousesService.listWarehouses(actor(req), query);
+
+  const page = result.page ?? 1;
+  const limit = result.limit ?? 10;
+  const pagination = {
+    page,
+    limit,
+    skip: (page - 1) * limit,
+    take: limit,
+  };
+
   sendSuccess(
     res,
     { items: result.items, summary: result.summary },
-    buildPaginationMeta(result.total, { page: result.page, limit: result.limit })
+    buildPaginationMeta(result.total, pagination)
   );
 });
 
