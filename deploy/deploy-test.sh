@@ -48,8 +48,15 @@ if ! command -v docker >/dev/null 2>&1; then
   systemctl enable --now docker
 fi
 
-docker info >/dev/null 2>&1 || fail "No tienes permisos sobre Docker. Agrega tu usuario al grupo docker (sudo usermod -aG docker \$USER) y vuelve a iniciar sesion."
-docker compose version >/dev/null 2>&1 || fail "Falta el plugin 'docker compose'. Instalalo y vuelve a ejecutar."
+DOCKER_CMD=(docker)
+if ! "${DOCKER_CMD[@]}" info >/dev/null 2>&1; then
+  if command -v sudo >/dev/null 2>&1 && sudo docker info >/dev/null 2>&1; then
+    DOCKER_CMD=(sudo docker)
+  else
+    fail "No hay acceso a Docker. Ejecuta con sudo o agrega tu usuario al grupo docker."
+  fi
+fi
+"${DOCKER_CMD[@]}" compose version >/dev/null 2>&1 || fail "Falta el plugin 'docker compose'. Instalalo y vuelve a ejecutar."
 
 # Dominio público: 1er argumento (URL o dominio), o PUBLIC_DOMAIN, o el default de test.
 DEFAULT_DOMAIN="${PUBLIC_DOMAIN:-dev.erp.unyxsolutions.com}"
@@ -68,13 +75,13 @@ PUBLIC_ORIGIN="$PUBLIC_URL"
 
 # Red externa donde vive Traefik (se autodetecta y se puede forzar con TRAEFIK_NETWORK).
 if [ -z "${TRAEFIK_NETWORK:-}" ]; then
-  TRAEFIK_CONTAINER="$(docker ps --format '{{.Names}}' | grep -i traefik | head -n 1 || true)"
+  TRAEFIK_CONTAINER="$("${DOCKER_CMD[@]}" ps --format '{{.Names}}' | grep -i traefik | head -n 1 || true)"
   if [ -n "$TRAEFIK_CONTAINER" ]; then
-    TRAEFIK_NETWORK="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}|{{end}}' "$TRAEFIK_CONTAINER" | tr '|' '\n' | grep -E 'front|traefik|public' | head -n 1 || true)"
+    TRAEFIK_NETWORK="$("${DOCKER_CMD[@]}" inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}|{{end}}' "$TRAEFIK_CONTAINER" | tr '|' '\n' | grep -E 'front|traefik|public' | head -n 1 || true)"
   fi
 fi
 TRAEFIK_NETWORK="${TRAEFIK_NETWORK:-unyx-workspace-front}"
-docker network inspect "$TRAEFIK_NETWORK" >/dev/null 2>&1 || fail "No existe la red de Traefik '$TRAEFIK_NETWORK'. Revisa 'docker network ls' o pasala con TRAEFIK_NETWORK=<red>."
+"${DOCKER_CMD[@]}" network inspect "$TRAEFIK_NETWORK" >/dev/null 2>&1 || fail "No existe la red de Traefik '$TRAEFIK_NETWORK'. Revisa 'docker network ls' o pasala con TRAEFIK_NETWORK=<red>."
 
 log "Dominio: ${PUBLIC_URL}"
 log "Red de Traefik: ${TRAEFIK_NETWORK}"
@@ -132,29 +139,29 @@ else
 fi
 
 log "Construyendo imagenes (la primera vez tarda varios minutos)"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build
+"${DOCKER_CMD[@]}" compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build
 
 compose_up() {
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d || true
+  "${DOCKER_CMD[@]}" compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d || true
 }
 
 wait_healthy() {
   local container="$1"
   local status
   for _ in $(seq 1 80); do
-    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container" 2>/dev/null || echo missing)"
+    status="$("${DOCKER_CMD[@]}" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container" 2>/dev/null || echo missing)"
     if [ "$status" = "healthy" ]; then
       return 0
     fi
     if [ "$status" = "unhealthy" ]; then
       echo "--- ultimos logs de $container ---" >&2
-      docker logs --tail 80 "$container" >&2 || true
+      "${DOCKER_CMD[@]}" logs --tail 80 "$container" >&2 || true
       return 1
     fi
     sleep 3
   done
   echo "--- ultimos logs de $container ---" >&2
-  docker logs --tail 80 "$container" >&2 || true
+  "${DOCKER_CMD[@]}" logs --tail 80 "$container" >&2 || true
   return 1
 }
 
@@ -172,11 +179,11 @@ wait_healthy unyx-test-frontend || fail "El frontend no quedo healthy"
 
 if [ "$RUN_SEED" = "1" ]; then
   log "Sembrando permisos, roles y admin (idempotente)"
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T -e NODE_ENV=development backend \
+  "${DOCKER_CMD[@]}" compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T -e NODE_ENV=development backend \
     node dist/prisma/seed.js
 
   log "Sembrando catalogo demo de productos"
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T backend \
+  "${DOCKER_CMD[@]}" compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T backend \
     node dist/scripts/seed-demo.js
 fi
 
