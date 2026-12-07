@@ -181,7 +181,9 @@ if ($Environment -eq 'prod') {
 $remote.Add("sed -i 's/\r`$//' deploy/*.sh")
 $remote.Add('chmod +x deploy/*.sh')
 $remote.Add('SUDO=""')
-$remote.Add('[ "$(id -u)" -eq 0 ] || SUDO=sudo')
+if ($Environment -eq 'prod') {
+  $remote.Add('[ "$(id -u)" -eq 0 ] || SUDO=sudo')
+}
 $remote.Add("`$SUDO bash deploy/$($cfg.DeployScript) $deployArgs")
 
 $modeCheck = @'

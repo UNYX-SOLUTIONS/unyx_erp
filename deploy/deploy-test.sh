@@ -36,11 +36,10 @@ fail() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 log "Unyx ERP - despliegue de PRUEBAS"
 
-if [ "$(id -u)" -ne 0 ]; then
-  fail "Ejecuta este script como root: sudo bash deploy/deploy-test.sh"
-fi
-
 if ! command -v docker >/dev/null 2>&1; then
+  if [ "$(id -u)" -ne 0 ]; then
+    fail "Docker no esta instalado. Instalalo primero o ejecuta una vez como root para instalarlo."
+  fi
   log "Docker no esta instalado; instalando desde get.docker.com..."
   if ! command -v curl >/dev/null 2>&1; then
     apt-get update -y && apt-get install -y curl
@@ -49,6 +48,7 @@ if ! command -v docker >/dev/null 2>&1; then
   systemctl enable --now docker
 fi
 
+docker info >/dev/null 2>&1 || fail "No tienes permisos sobre Docker. Agrega tu usuario al grupo docker (sudo usermod -aG docker \$USER) y vuelve a iniciar sesion."
 docker compose version >/dev/null 2>&1 || fail "Falta el plugin 'docker compose'. Instalalo y vuelve a ejecutar."
 
 # Dominio público: 1er argumento (URL o dominio), o PUBLIC_DOMAIN, o el default de test.
@@ -118,13 +118,17 @@ else
 fi
 
 log "Firewall"
-if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-  ufw allow 80/tcp >/dev/null || true
-  ufw allow 443/tcp >/dev/null || true
-  ufw allow "${FRONTEND_PORT}/tcp" >/dev/null || true
-  echo "Puertos 80, 443 y ${FRONTEND_PORT} abiertos en ufw"
+if [ "$(id -u)" -eq 0 ]; then
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    ufw allow 80/tcp >/dev/null || true
+    ufw allow 443/tcp >/dev/null || true
+    ufw allow "${FRONTEND_PORT}/tcp" >/dev/null || true
+    echo "Puertos 80, 443 y ${FRONTEND_PORT} abiertos en ufw"
+  else
+    echo "ufw no esta activo. Si tu VPS usa firewall del proveedor, asegura 80/tcp y 443/tcp abiertos"
+  fi
 else
-  echo "ufw no esta activo. Si tu VPS usa firewall del proveedor, asegura 80/tcp y 443/tcp abiertos"
+  echo "Ejecutando sin root: se omite configuracion de ufw (asegura 80/tcp, 443/tcp y ${FRONTEND_PORT}/tcp abiertos)"
 fi
 
 log "Construyendo imagenes (la primera vez tarda varios minutos)"

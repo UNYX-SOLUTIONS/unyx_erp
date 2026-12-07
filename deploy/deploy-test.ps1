@@ -59,9 +59,7 @@ if (-not $SkipUpload) {
 
 $seedFlag = if ($NoSeed) { ' --no-seed' } else { '' }
 $publicArg = if ($PublicUrl) { " '$PublicUrl'" } else { '' }
-$remoteCmd = "cd '$RemoteDir' && sed -i 's/\r`$//' deploy/deploy-test.sh && " +
-  "if [ \"`$(id -u)\" -eq 0 ]; then bash deploy/deploy-test.sh$publicArg$seedFlag; " +
-  "else sudo bash deploy/deploy-test.sh$publicArg$seedFlag; fi"
+$remoteCmd = "cd '$RemoteDir' && sed -i 's/\r`$//' deploy/deploy-test.sh && bash deploy/deploy-test.sh$publicArg$seedFlag"
 
 Write-Host "==> Ejecutando despliegue en el VPS (SSH)..." -ForegroundColor Cyan
 & ssh @sshArgs $target $remoteCmd
