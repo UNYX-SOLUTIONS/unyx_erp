@@ -1,4 +1,5 @@
 import { altosaGet, altosaRequest } from './altosa-client';
+import { isLocalMode } from './altosa-orchestrator';
 import type {
   AltosaExternalHealthQuery,
   AltosaExternalImportItem,
@@ -76,6 +77,14 @@ let cache: { key: string; expiresAt: number; data: ExternalPendingResult } | nul
 export async function getExternalPending(
   query: AltosaExternalPendingQuery
 ): Promise<ExternalPendingResult> {
+  if (isLocalMode()) {
+    return {
+      items: [],
+      counts: { meta: 0, contifico: 0, total: 0 },
+      warnings: [],
+    };
+  }
+
   const cacheKey = JSON.stringify({
     limit: query.limit,
     search: query.search ?? '',
@@ -116,6 +125,22 @@ export async function importExternalItems(
 export async function getExternalHealth(
   query: AltosaExternalHealthQuery
 ): Promise<ExternalHealthResult> {
+  if (isLocalMode()) {
+    return {
+      checkedAt: new Date().toISOString(),
+      counts: {
+        contificoMissing: 0,
+        contificoInactive: 0,
+        contificoMismatch: 0,
+        metaMissing: 0,
+        totalIssues: 0,
+        warnings: 0,
+      },
+      items: [],
+      warnings: [],
+    };
+  }
+
   const { data } = await altosaGet<ExternalHealthResult>(
     '/api/v1/external/health',
     { refresh: query.refresh ? 'true' : 'false' },

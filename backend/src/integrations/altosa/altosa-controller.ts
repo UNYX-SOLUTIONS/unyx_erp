@@ -64,6 +64,10 @@ export const getProductBySku = asyncHandler(async (req: Request, res: Response) 
 
 export const listCategories = asyncHandler(
   async (req: Request, res: Response) => {
+    if (altosaOrchestrator.isLocalMode()) {
+      sendSuccess(res, []);
+      return;
+    }
     const { scope } = altosaCategoriesQuerySchema.parse(req.query);
     const { data } = await altosaService.listCategories(scope);
     sendSuccess(res, data);
@@ -131,6 +135,10 @@ export const deleteSubcategory = asyncHandler(
 );
 
 export const listCatalogs = asyncHandler(async (req: Request, res: Response) => {
+  if (altosaOrchestrator.isLocalMode()) {
+    sendSuccess(res, []);
+    return;
+  }
   const query = req.query as unknown as AltosaAllActiveQuery;
   const { data } = await altosaService.listCatalogs(query);
   sendSuccess(res, data);
@@ -152,12 +160,20 @@ export const updateCatalog = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const listLocations = asyncHandler(async (req: Request, res: Response) => {
+  if (altosaOrchestrator.isLocalMode()) {
+    sendSuccess(res, []);
+    return;
+  }
   const query = req.query as unknown as AltosaActiveQuery;
   const { data } = await altosaService.listLocations(query);
   sendSuccess(res, data);
 });
 
 export const listWarranties = asyncHandler(async (req: Request, res: Response) => {
+  if (altosaOrchestrator.isLocalMode()) {
+    sendSuccess(res, []);
+    return;
+  }
   const query = req.query as unknown as AltosaWarrantiesQuery;
   const { data } = await altosaService.listWarranties(query);
   sendSuccess(res, data);
@@ -184,6 +200,10 @@ export const deleteWarranty = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const listDocuments = asyncHandler(async (req: Request, res: Response) => {
+  if (altosaOrchestrator.isLocalMode()) {
+    sendSuccess(res, []);
+    return;
+  }
   const query = req.query as unknown as AltosaDocumentsQuery;
   const { data, meta } = await altosaService.listDocuments(query);
   sendSuccess(res, data, meta);
