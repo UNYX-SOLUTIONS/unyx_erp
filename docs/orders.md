@@ -188,21 +188,33 @@ Kommo:
   **Archivados** consulta `archived=true`; archivar no cambia el estado ni el
   historial del pedido.
 - **Detalle** `/operations/orders/[id]`:
-  - Datos reales: header, cliente, contactos, origen, ítems, totales, entrega,
-    notas y estado de sincronización con Kommo.
-  - Stepper y actividad desde `statusHistory`.
-  - Acciones reales por estado con permiso `orders.update`: enviar a
-    negociación, reservar, volver a borrador, iniciar preparación, marcar
-    despachado, marcar en ruta, confirmar entrega y cancelar (con motivo).
-    Cada acción llama a `PATCH /api/v1/orders/:id/status` y refresca el detalle.
+  - Header con breadcrumb, estado, resumen de cliente/lead/responsable/fecha/
+    canal/total y timeline de 8 etapas: Borrador, Negociación, Reservado,
+    Pago, Preparación, Despacho, En ruta y Entregado. `Pago` es por ahora un
+    paso visual pendiente: todavía no existe modelo de pagos.
+  - Al abrir un pedido `DRAFT` se inicia automáticamente la negociación usando
+    el endpoint de estado existente, para que el timeline muestre Borrador
+    completado y Negociación activa.
+  - Espacio de negociación en dos columnas:
+    - Izquierda: Información comercial (solo lectura), Datos de facturación,
+      Condiciones de entrega y Condiciones económicas, con estados
+      Completado/Activo y acciones Expandir/Colapsar.
+    - Derecha: resumen imprimible del cliente, facturación, productos,
+      entrega, condiciones económicas, totales y acciones.
+  - La información de facturación/entrega/económica vive **solo en el
+    frontend** por ahora (`useOrderNegotiation` + `sessionStorage`). El botón
+    “Reservar pedido” se habilita cuando esas secciones están completas y llama
+    al endpoint real de reserva. Guardar cambios no persiste en PostgreSQL
+    todavía: falta el endpoint/columnas de negociación.
   - Al reservar, si Altosa reporta cambio de precio/IVA se muestra un diálogo
     con el comparativo por SKU y totales; el usuario debe aceptar para
     reintentar con `acceptPriceChanges=true`.
+  - Para estados posteriores se mantienen las acciones reales por estado
+    (preparación, despacho, en ruta, entrega y cancelación) y el historial se
+    muestra en la barra de actividad inferior.
   - Imprimir/Guardar PDF usa el diálogo del navegador.
-  - Se eliminaron las secciones mock de pago, logística e incidencias: no
-    existe todavía modelo backend para ellas.
-  - Se eliminaron `MOCK_ORDERS`, `order-detail.mock.ts`, el wizard anterior de
-    cuatro pasos y sus stores/componentes.
+  - Pendiente: persistencia backend de la negociación, edición de productos y
+    stock por bodega en el resumen.
 
 ## 8. Permisos y RLS
 

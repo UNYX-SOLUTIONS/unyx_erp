@@ -50,13 +50,20 @@ export function OrderManagementPanel({ order, form, completion, canEdit }: Props
     setExpanded((current) => ({ ...current, [section]: !current[section] }));
   };
 
-  const allExpanded = Object.values(expanded).every(Boolean);
   const expandAll = () =>
     setExpanded({
-      commercial: !allExpanded,
-      billing: !allExpanded,
-      delivery: !allExpanded,
-      economic: !allExpanded,
+      commercial: true,
+      billing: true,
+      delivery: true,
+      economic: true,
+    });
+
+  const collapseAll = () =>
+    setExpanded({
+      commercial: false,
+      billing: false,
+      delivery: false,
+      economic: false,
     });
 
   return (
@@ -71,7 +78,15 @@ export function OrderManagementPanel({ order, form, completion, canEdit }: Props
             onClick={expandAll}
             className="font-medium text-blue-600 transition-colors hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
           >
-            {allExpanded ? 'Colapsar todo' : 'Expandir todo'}
+            Expandir todo
+          </button>
+          <span className="text-gray-300 dark:text-slate-600">|</span>
+          <button
+            type="button"
+            onClick={collapseAll}
+            className="font-medium text-blue-600 transition-colors hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+          >
+            Colapsar todo
           </button>
         </div>
       </div>

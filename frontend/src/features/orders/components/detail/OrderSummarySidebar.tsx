@@ -141,6 +141,7 @@ export function OrderSummarySidebar({
               <SummaryLabel>Contacto comercial</SummaryLabel>
               <SummaryValue className="font-medium">
                 {primaryContact?.name ?? order.customer.contactName ?? '—'}
+                {primaryContact?.isMain ? ' · Principal' : ''}
               </SummaryValue>
               <SummaryValue className="text-[10px] text-gray-500 dark:text-slate-400">
                 {primaryContact?.phone ?? order.customer.contactPhone ?? order.customer.phone ?? '—'}
