@@ -20,6 +20,21 @@ export function formatOrderDateTime(value: string): string {
   }).format(date);
 }
 
+export function formatOrderDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat('es-EC', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+    .format(date)
+    .replace('.', '');
+}
+
 export function formatOrderListDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {

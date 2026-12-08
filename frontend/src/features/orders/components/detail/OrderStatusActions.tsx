@@ -3,7 +3,6 @@
 'use client';
 
 import { useState, type ComponentType } from 'react';
-import type { AxiosError } from 'axios';
 import {
   AlertTriangle,
   Ban,
@@ -34,9 +33,8 @@ import type {
   UpdateOrderStatusPayload,
 } from '../../types/order-api.types';
 import { ORDER_STATUS_META, type OrderStatus } from '../../types/order.types';
-import { getOrderErrorMessage } from '../../utils/errors';
+import { extractPriceChangeDetails, getOrderErrorMessage } from '../../utils/errors';
 import { formatOrderMoney } from '../../utils/format';
-import type { ApiErrorBody } from '@/types/api-types';
 
 interface Props {
   order: OrderDetailDto;
@@ -132,22 +130,6 @@ const STATUS_ACTIONS: Partial<Record<OrderStatus, StatusAction[]>> = {
   ],
 };
 
-function extractPriceChange(error: unknown): OrderPriceChangedDetails | null {
-  const axiosError = error as AxiosError<ApiErrorBody>;
-  if (axiosError.response?.status !== 409) {
-    return null;
-  }
-  const body = axiosError.response.data;
-  if (body?.code !== 'ORDER_PRICE_CHANGED') {
-    return null;
-  }
-  const details = body.details as Partial<OrderPriceChangedDetails> | undefined;
-  if (!details || !Array.isArray(details.items)) {
-    return null;
-  }
-  return details as OrderPriceChangedDetails;
-}
-
 export function OrderStatusActions({ order }: Props) {
   const { can } = usePermission();
   const mutation = useUpdateOrderStatus(order.id);
@@ -202,7 +184,7 @@ export function OrderStatusActions({ order }: Props) {
         resetDialogs();
       },
       onError: (error) => {
-        const changed = target.to === 'RESERVED' ? extractPriceChange(error) : null;
+        const changed = target.to === 'RESERVED' ? extractPriceChangeDetails(error) : null;
         if (changed) {
           setPriceChange(changed);
           setDialog('price');

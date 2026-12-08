@@ -23,6 +23,15 @@ export function buildOrderProgressSteps(
   );
 
   return ORDER_PROGRESS_STEPS.map((step, index) => {
+    if (step.kind === 'payment') {
+      return {
+        id: step.id,
+        label: step.label,
+        caption: 'Pendiente',
+        state: 'pending' as const,
+      };
+    }
+
     const isCurrent = index === currentIndex;
     const isDone = status === 'DELIVERED' ? true : index < currentIndex;
 

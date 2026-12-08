@@ -2,6 +2,7 @@
 
 import type { AxiosError } from 'axios';
 import type { ApiErrorBody } from '@/types/api-types';
+import type { OrderPriceChangedDetails } from '../types/order-api.types';
 
 const FRIENDLY_INTEGRATION_MESSAGES: Record<string, string> = {
   ALTOSA_NOT_CONFIGURED: 'La integración con Altosa no está configurada.',
@@ -16,6 +17,24 @@ const FRIENDLY_INTEGRATION_MESSAGES: Record<string, string> = {
   KOMMO_TIMEOUT: 'Kommo tardó demasiado en responder.',
   KOMMO_UNREACHABLE: 'No se pudo conectar con Kommo.',
 };
+
+export function extractPriceChangeDetails(
+  error: unknown
+): OrderPriceChangedDetails | null {
+  const axiosError = error as AxiosError<ApiErrorBody>;
+  if (axiosError.response?.status !== 409) {
+    return null;
+  }
+  const body = axiosError.response.data;
+  if (body?.code !== 'ORDER_PRICE_CHANGED') {
+    return null;
+  }
+  const details = body.details as Partial<OrderPriceChangedDetails> | undefined;
+  if (!details || !Array.isArray(details.items)) {
+    return null;
+  }
+  return details as OrderPriceChangedDetails;
+}
 
 export function getOrderErrorMessage(error: unknown, fallback: string): string {
   const axiosError = error as AxiosError<ApiErrorBody>;

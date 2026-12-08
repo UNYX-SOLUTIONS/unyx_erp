@@ -11,9 +11,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import { OrderStatusBadge } from '../OrderStatusBadge';
 import type { OrderDetailDto } from '../../types/order-api.types';
-import { formatOrderDateTime, formatOrderMoney } from '../../utils/format';
+import { formatOrderDate, formatOrderMoney } from '../../utils/format';
 
 interface Props {
   order: OrderDetailDto;
@@ -23,8 +24,8 @@ export function OrderDetailHeader({ order }: Props) {
   const summary = [
     { label: 'Cliente', value: order.customer.name },
     { label: 'Lead', value: order.lead.code ?? `#${order.lead.id}` },
-    { label: 'Creado', value: formatOrderDateTime(order.createdAt) },
     { label: 'Responsable', value: order.responsibleName ?? '—' },
+    { label: 'Fecha de creación', value: formatOrderDate(order.createdAt) },
     { label: 'Canal', value: order.channel },
     { label: 'Total', value: formatOrderMoney(order.total) },
   ];
@@ -75,11 +76,16 @@ export function OrderDetailHeader({ order }: Props) {
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-gray-200 bg-gray-200 dark:border-slate-700 dark:bg-slate-700 sm:grid-cols-3 lg:grid-cols-6">
         {summary.map((item) => (
           <div key={item.label} className="bg-white p-3 dark:bg-slate-900">
-            <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400 dark:text-slate-500">
               {item.label}
             </p>
             <p
-              className="mt-1 truncate text-sm font-medium text-gray-900 dark:text-slate-100"
+              className={cn(
+                'mt-1 truncate text-sm font-medium',
+                item.label === 'Lead'
+                  ? 'text-blue-600 dark:text-blue-400'
+                  : 'text-gray-900 dark:text-slate-100'
+              )}
               title={item.value}
             >
               {item.value}

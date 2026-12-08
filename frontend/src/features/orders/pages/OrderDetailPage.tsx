@@ -2,15 +2,22 @@
 
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, RotateCw } from 'lucide-react';
+import { ArrowLeft, Archive, RotateCw } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { useOrder } from '../hooks/useOrders';
+import { usePermission } from '@/hooks/usePermission';
+import { useOrder, useUpdateOrderStatus } from '../hooks/useOrders';
+import { useOrderNegotiation } from '../hooks/useOrderNegotiation';
 import { getOrderErrorMessage } from '../utils/errors';
-import { OrderCommercialDetail } from '../components/detail/OrderCommercialDetail';
+import { OrderActivityBar } from '../components/detail/OrderActivityBar';
 import { OrderDetailHeader } from '../components/detail/OrderDetailHeader';
+import { OrderManagementPanel } from '../components/detail/OrderManagementPanel';
 import { OrderProgressPanel } from '../components/detail/OrderProgressPanel';
 import { OrderStatusActions } from '../components/detail/OrderStatusActions';
+import { OrderSummarySidebar } from '../components/detail/OrderSummarySidebar';
+import type { OrderDetailDto } from '../types/order-api.types';
 import { buildOrderActivity, buildOrderProgressSteps } from '../utils/order-detail-view';
 
 interface Props {
@@ -20,9 +27,120 @@ interface Props {
 function DetailSkeleton() {
   return (
     <div className="space-y-4">
+      <div className="h-6 w-44 animate-pulse rounded bg-gray-200 dark:bg-slate-800" />
       <div className="h-16 animate-pulse rounded-lg bg-white dark:bg-slate-900" />
       <div className="h-24 animate-pulse rounded-lg bg-white dark:bg-slate-900" />
-      <div className="h-72 animate-pulse rounded-lg bg-white dark:bg-slate-900" />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="h-96 animate-pulse rounded-lg bg-white dark:bg-slate-900" />
+        <div className="h-96 animate-pulse rounded-lg bg-white dark:bg-slate-900" />
+      </div>
+    </div>
+  );
+}
+
+function OrderDetailContent({ order }: { order: OrderDetailDto }) {
+  const { can } = usePermission();
+  const canUpdate = can('orders.update');
+  const isArchived = Boolean(order.archivedAt);
+  const isNegotiation = order.status === 'DRAFT' || order.status === 'NEGOTIATION';
+  const canEdit = isNegotiation && canUpdate && !isArchived;
+  const negotiation = useOrderNegotiation(order);
+  const startNegotiation = useUpdateOrderStatus(order.id);
+  const autoStartedRef = useRef<string | null>(null);
+  const [autoStartFailed, setAutoStartFailed] = useState(false);
+
+  useEffect(() => {
+    if (!canEdit || order.status !== 'DRAFT') {
+      return;
+    }
+    if (autoStartedRef.current === order.id) {
+      return;
+    }
+    autoStartedRef.current = order.id;
+    startNegotiation.mutate(
+      {
+        status: 'NEGOTIATION',
+        comment: 'Negociación iniciada al abrir el expediente.',
+      },
+      {
+        onSuccess: () => {
+          setAutoStartFailed(false);
+          toast.success('Pedido en negociación.');
+        },
+        onError: (error) => {
+          setAutoStartFailed(true);
+          toast.error(getOrderErrorMessage(error, 'No se pudo iniciar la negociación.'));
+        },
+      }
+    );
+  }, [canEdit, order.id, order.status, startNegotiation]);
+
+  const steps = buildOrderProgressSteps(order.status, order.statusHistory);
+  const activity = buildOrderActivity(order.statusHistory);
+
+  const handleSave = () => {
+    negotiation.saveDraft();
+    if (negotiation.completion.ready) {
+      toast.success('Cambios guardados. El pedido está listo para reservar.');
+    } else {
+      toast.success('Borrador guardado. Aún faltan datos para reservar.');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <nav className="flex items-center gap-1.5 text-xs text-gray-400 dark:text-slate-500">
+        <Link href="/" className="transition-colors hover:text-gray-600 dark:hover:text-slate-300">
+          Inicio
+        </Link>
+        <span aria-hidden="true">›</span>
+        <Link
+          href="/operations/orders"
+          className="transition-colors hover:text-gray-600 dark:hover:text-slate-300"
+        >
+          Pedidos
+        </Link>
+        <span aria-hidden="true">›</span>
+        <span className="font-medium text-gray-600 dark:text-slate-300">#{order.number}</span>
+      </nav>
+
+      <OrderDetailHeader order={order} />
+      <OrderProgressPanel steps={steps} />
+
+      {isArchived && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+          <Archive className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            Este pedido está archivado. Restáuralo desde el listado para volver a
+            operarlo.
+          </p>
+        </div>
+      )}
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <OrderManagementPanel
+          order={order}
+          form={negotiation.form}
+          completion={negotiation.completion}
+          canEdit={canEdit}
+        />
+        <OrderSummarySidebar
+          order={order}
+          values={negotiation.values}
+          completion={negotiation.completion}
+          canEdit={canEdit}
+          isDirty={negotiation.isDirty}
+          isSaving={false}
+          onSave={handleSave}
+          onReserved={() => negotiation.saveDraft()}
+        />
+      </div>
+
+      {((!isNegotiation && !isArchived) || (autoStartFailed && order.status === 'DRAFT')) && (
+        <OrderStatusActions order={order} />
+      )}
+
+      <OrderActivityBar activity={activity} />
     </div>
   );
 }
@@ -56,16 +174,5 @@ export function OrderDetailPage({ orderId }: Props) {
     );
   }
 
-  const order = orderQuery.data;
-  const steps = buildOrderProgressSteps(order.status, order.statusHistory);
-  const activity = buildOrderActivity(order.statusHistory);
-
-  return (
-    <div className="space-y-4">
-      <OrderDetailHeader order={order} />
-      <OrderStatusActions order={order} />
-      <OrderProgressPanel steps={steps} activity={activity} />
-      <OrderCommercialDetail order={order} />
-    </div>
-  );
+  return <OrderDetailContent order={orderQuery.data} />;
 }

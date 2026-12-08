@@ -104,17 +104,39 @@ export interface OrderActivityEvent {
   tone: OrderActivityTone;
 }
 
-export const ORDER_PROGRESS_STEPS: Array<{
-  status: OrderStatus;
+export interface OrderProgressStepDefinition {
+  status?: OrderStatus;
+  kind: 'status' | 'payment';
   id: string;
   label: string;
   caption: string;
-}> = [
-  { status: 'DRAFT', id: 'draft', label: 'Borrador', caption: 'Creado' },
-  { status: 'NEGOTIATION', id: 'negotiation', label: 'Negociación', caption: 'En curso' },
-  { status: 'RESERVED', id: 'reserved', label: 'Reservado', caption: 'Stock validado' },
-  { status: 'PICKING', id: 'picking', label: 'Preparación', caption: 'Picking' },
-  { status: 'DISPATCHED', id: 'dispatched', label: 'Despacho', caption: 'Salida' },
-  { status: 'IN_TRANSIT', id: 'transit', label: 'En ruta', caption: 'Logística' },
-  { status: 'DELIVERED', id: 'delivered', label: 'Entregado', caption: 'Destino' },
+}
+
+export const ORDER_PROGRESS_STEPS: OrderProgressStepDefinition[] = [
+  { status: 'DRAFT', kind: 'status', id: 'draft', label: 'Borrador', caption: 'Creado' },
+  {
+    status: 'NEGOTIATION',
+    kind: 'status',
+    id: 'negotiation',
+    label: 'Negociación',
+    caption: 'En curso',
+  },
+  {
+    status: 'RESERVED',
+    kind: 'status',
+    id: 'reserved',
+    label: 'Reservado',
+    caption: 'Stock validado',
+  },
+  { kind: 'payment', id: 'payment', label: 'Pago', caption: 'Por definir' },
+  { status: 'PICKING', kind: 'status', id: 'picking', label: 'Preparación', caption: 'Picking' },
+  {
+    status: 'DISPATCHED',
+    kind: 'status',
+    id: 'dispatched',
+    label: 'Despacho',
+    caption: 'Salida',
+  },
+  { status: 'IN_TRANSIT', kind: 'status', id: 'transit', label: 'En ruta', caption: 'Logística' },
+  { status: 'DELIVERED', kind: 'status', id: 'delivered', label: 'Entregado', caption: 'Destino' },
 ];
