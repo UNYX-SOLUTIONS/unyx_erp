@@ -12,15 +12,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { OrderStatusBadge } from '../OrderStatusBadge';
 import type { OrderDetailDto } from '../../types/order-api.types';
+import type { OrderWorkflowStage } from '../../types/order.types';
 import { formatOrderDate, formatOrderMoney } from '../../utils/format';
+import { OrderWorkflowStatusBadge } from './OrderWorkflowStatusBadge';
 
 interface Props {
   order: OrderDetailDto;
+  stage?: OrderWorkflowStage;
 }
 
-export function OrderDetailHeader({ order }: Props) {
+export function OrderDetailHeader({ order, stage = order.status }: Props) {
   const summary = [
     { label: 'Cliente', value: order.customer.name },
     { label: 'Lead', value: order.lead.code ?? `#${order.lead.id}` },
@@ -46,7 +48,7 @@ export function OrderDetailHeader({ order }: Props) {
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
             Pedido #{order.number}
           </h1>
-          <OrderStatusBadge status={order.status} dot />
+          <OrderWorkflowStatusBadge stage={stage} />
         </div>
 
         <DropdownMenu>

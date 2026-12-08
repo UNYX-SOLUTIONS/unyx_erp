@@ -12,6 +12,11 @@ import type {
   NegotiationCompletion,
   OrderNegotiationValues,
 } from '../../types/order-negotiation.types';
+import type {
+  OrderPayment,
+  PreparationRequest,
+  ReservedWorkflowStage,
+} from '../../types/order-payments.types';
 import {
   BILLING_ID_TYPE_LABELS,
   DELIVERY_MODALITY_LABELS,
@@ -20,8 +25,13 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_MODALITY_LABELS,
 } from '../../utils/order-negotiation';
+import { formatPaymentDate } from '../../utils/order-payments';
 import { formatOrderDate, formatOrderMoney } from '../../utils/format';
 import { OrderReserveAction } from './OrderReserveAction';
+
+function preparationUnits(preparation: PreparationRequest): number {
+  return preparation.items.reduce((sum, item) => sum + item.requestedQuantity, 0);
+}
 
 interface Props {
   order: OrderDetailDto;
@@ -30,8 +40,12 @@ interface Props {
   canEdit: boolean;
   isDirty: boolean;
   isSaving: boolean;
+  workflowStage?: ReservedWorkflowStage;
+  payments?: OrderPayment[];
+  preparation?: PreparationRequest | null;
   onSave: () => void;
   onReserved: () => void;
+  onRequestPreparation?: () => void;
 }
 
 function SummaryLabel({ children }: { children: string }) {
@@ -74,10 +88,18 @@ export function OrderSummarySidebar({
   canEdit,
   isDirty,
   isSaving,
+  workflowStage,
+  preparation,
   onSave,
   onReserved,
+  onRequestPreparation,
 }: Props) {
   const isNegotiation = order.status === 'DRAFT' || order.status === 'NEGOTIATION';
+  const reservedStage =
+    workflowStage ?? (order.status === 'RESERVED' ? 'RESERVED' : undefined);
+  const isReserved = reservedStage === 'RESERVED';
+  const isPaymentProcessing = reservedStage === 'PAYMENT_PROCESSING';
+  const isReservedLike = Boolean(reservedStage);
   const primaryContact = order.contacts.find((contact) => contact.isMain) ?? order.contacts[0];
   const { advanceAmount, balanceAmount } = getAdvanceBreakdown(order.total, values.economic);
   const taxRate = order.items[0]?.taxRate ?? 15;
@@ -92,6 +114,10 @@ export function OrderSummarySidebar({
   };
 
   const handleRequestApproval = () => {
+    if (onRequestPreparation) {
+      onRequestPreparation();
+      return;
+    }
     toast('Solicitar aprobación', {
       description: 'El flujo de aprobaciones se conectará en un siguiente bloque.',
     });
@@ -181,19 +207,19 @@ export function OrderSummarySidebar({
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <SummaryLabel>Productos del pedido</SummaryLabel>
-                {order.status === 'RESERVED' && (
+                {isReservedLike && (
                   <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[9px] font-medium text-gray-500 dark:bg-slate-800 dark:text-slate-400">
                     {totalUnits} uds. reservadas
                   </span>
                 )}
               </div>
-              {(isNegotiation && canEdit) || order.status === 'RESERVED' ? (
+              {(isNegotiation && canEdit) || isReservedLike ? (
                 <button
                   type="button"
                   onClick={handleEditProducts}
                   className="text-[10px] font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
                 >
-                  {order.status === 'RESERVED' ? 'Modificar' : 'Editar productos'}
+                  {isReservedLike ? 'Modificar' : 'Editar productos'}
                 </button>
               ) : null}
             </div>
@@ -261,6 +287,34 @@ export function OrderSummarySidebar({
                 {formatOrderMoney(balanceAmount)}
               </SummaryValue>
             </div>
+
+            {preparation && (
+              <div className="col-span-2 rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 text-[10px] text-gray-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+                <p>
+                  <span className="font-medium text-gray-700 dark:text-slate-300">
+                    Preparación solicitada:
+                  </span>{' '}
+                  {preparation.modality === 'FULL' ? 'Completa' : 'Parcial'},{' '}
+                  {preparationUnits(preparation)} unidades
+                </p>
+                <p className="mt-0.5">
+                  <span className="font-medium text-gray-700 dark:text-slate-300">
+                    Fecha de entrega solicitada:
+                  </span>{' '}
+                  {preparation.toBeArranged
+                    ? 'Por coordinar'
+                    : formatPaymentDate(preparation.deliveryDate)}
+                </p>
+                {preparation.notes && (
+                  <p className="mt-0.5">
+                    <span className="font-medium text-gray-700 dark:text-slate-300">
+                      Observaciones del asesor:
+                    </span>{' '}
+                    {preparation.notes}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="space-y-1 border-t border-gray-100 pt-3 text-xs dark:border-slate-800">
@@ -287,7 +341,7 @@ export function OrderSummarySidebar({
           </div>
         </div>
 
-        {order.status === 'RESERVED' && (
+        {isReserved && (
           <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800">
             <Button
               type="button"
@@ -297,6 +351,22 @@ export function OrderSummarySidebar({
               <Send className="h-4 w-4" />
               Solicitar aprobación
             </Button>
+          </div>
+        )}
+
+        {isPaymentProcessing && (
+          <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800">
+            <Button
+              type="button"
+              disabled
+              className="w-full gap-2 bg-blue-600 text-gray-50 dark:text-slate-100"
+            >
+              <Send className="h-4 w-4" />
+              Autorizar preparación
+            </Button>
+            <p className="mt-1.5 text-[10px] text-gray-400 dark:text-slate-500">
+              Completa la revisión de los abonos pendientes para habilitar la autorización.
+            </p>
           </div>
         )}
 

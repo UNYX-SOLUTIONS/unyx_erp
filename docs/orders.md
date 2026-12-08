@@ -213,10 +213,22 @@ Kommo:
   - Si Altosa reporta cambio de precio/IVA se muestra un diálogo con el
     comparativo por SKU y totales; el usuario debe aceptar para reintentar con
     `acceptPriceChanges=true`.
-  - Al quedar `RESERVED`, el detalle cambia a modo lectura: muestra “Registro
-    de abonos” (visual, pagos pendientes de backend), “Reserva de inventario”
-    e “Información completada” con las secciones colapsadas. El sidebar muestra
-    “Solicitar aprobación” como placeholder hasta implementar aprobaciones.
+  - Al quedar `RESERVED`, el detalle cambia a modo lectura y activa el flujo
+    local de la etapa reservada:
+    - “Registro de abonos” con total, abonos y saldo, barra de avance y lista
+      de comprobantes. Permite registrar, editar y eliminar abonos desde un
+      sheet lateral (monto, fecha, método, referencia, observaciones y archivo
+      PDF/JPG/PNG de hasta 10 MB). Los comprobantes se guardan en el navegador.
+    - “Reserva de inventario” e “Información completada” con las secciones
+      colapsadas.
+    - “Solicitar aprobación” abre el sheet “Solicitar preparación”: modalidad
+      completa/parcial, cantidades por producto, condiciones de entrega,
+      económicas y observaciones. “Enviar solicitud” marca los abonos como
+      pendientes de validación.
+  - La etapa siguiente “Procesando pago” se simula localmente (el pedido sigue
+    `RESERVED` en PostgreSQL): badge y timeline en Pago, card “Validación de
+    abonos”, abonos pendientes y botón “Autorizar preparación” deshabilitado.
+    Falta backend de pagos/aprobaciones para persistir y sincronizar el listado.
   - Para estados posteriores se mantienen las acciones reales por estado
     (preparación, despacho, en ruta, entrega y cancelación) y el historial se
     muestra en la barra de actividad inferior.

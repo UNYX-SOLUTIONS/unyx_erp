@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { PackageCheck } from 'lucide-react';
 import type { UseFormReturn } from 'react-hook-form';
 import type { OrderDetailDto } from '../../types/order-api.types';
+import type { OrderPayment, ReservedWorkflowStage } from '../../types/order-payments.types';
 import type {
   NegotiationCompletion,
   NegotiationSectionStatus,
@@ -23,6 +24,10 @@ interface Props {
   form: UseFormReturn<OrderNegotiationValues>;
   completion: NegotiationCompletion;
   canEdit: boolean;
+  workflowStage?: ReservedWorkflowStage;
+  payments?: OrderPayment[];
+  onRegisterPayment?: () => void;
+  onEditPayment?: (payment: OrderPayment) => void;
 }
 
 type SectionKey = 'commercial' | 'billing' | 'delivery' | 'economic' | 'inventory';
@@ -53,20 +58,34 @@ function sectionStatus(
   return expanded ? 'active' : 'pending';
 }
 
-export function OrderManagementPanel({ order, form, completion, canEdit }: Props) {
+export function OrderManagementPanel({
+  order,
+  form,
+  completion,
+  canEdit,
+  workflowStage,
+  payments = [],
+  onRegisterPayment,
+  onEditPayment,
+}: Props) {
   const [expanded, setExpanded] = useState<Record<SectionKey, boolean>>(
     canEdit ? DEFAULT_EXPANDED : COLLAPSED
   );
   const deliveryModality = form.watch('delivery.modality');
   const deliveryComplete = completion.delivery && deliveryModality !== 'TO_BE_ARRANGED';
   const reservedUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
-  const showReservation = !canEdit && order.status === 'RESERVED';
+  const effectiveReservedStage = workflowStage ?? (order.status === 'RESERVED' ? 'RESERVED' : undefined);
+  const showReservation =
+    !canEdit &&
+    (effectiveReservedStage === 'RESERVED' ||
+      effectiveReservedStage === 'PAYMENT_PROCESSING');
+  const showPaymentValidation = effectiveReservedStage === 'PAYMENT_PROCESSING';
 
   useEffect(() => {
     if (!canEdit) {
       setExpanded(COLLAPSED);
     }
-  }, [canEdit]);
+  }, [canEdit, workflowStage]);
 
   const toggle = (section: SectionKey) => {
     setExpanded((current) => ({ ...current, [section]: !current[section] }));
@@ -109,7 +128,15 @@ export function OrderManagementPanel({ order, form, completion, canEdit }: Props
       </div>
 
       <div className="space-y-2">
-        {showReservation && <OrderPaymentsCard order={order} />}
+        {showReservation && (
+          <OrderPaymentsCard
+            order={order}
+            payments={payments}
+            variant={showPaymentValidation ? 'validation' : 'registered'}
+            onRegister={onRegisterPayment ?? (() => undefined)}
+            onEdit={onEditPayment ?? (() => undefined)}
+          />
+        )}
 
         {!canEdit && (
           <h3 className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">

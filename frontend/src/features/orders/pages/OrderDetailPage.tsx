@@ -10,14 +10,24 @@ import { Button } from '@/components/ui/button';
 import { usePermission } from '@/hooks/usePermission';
 import { useOrder, useUpdateOrderStatus } from '../hooks/useOrders';
 import { useOrderNegotiation } from '../hooks/useOrderNegotiation';
+import { useOrderReservedWorkflow } from '../hooks/useOrderReservedWorkflow';
 import { getOrderErrorMessage } from '../utils/errors';
 import { OrderActivityBar } from '../components/detail/OrderActivityBar';
 import { OrderDetailHeader } from '../components/detail/OrderDetailHeader';
 import { OrderManagementPanel } from '../components/detail/OrderManagementPanel';
+import { OrderPaymentSheet } from '../components/detail/OrderPaymentSheet';
+import { OrderPreparationRequestSheet } from '../components/detail/OrderPreparationRequestSheet';
 import { OrderProgressPanel } from '../components/detail/OrderProgressPanel';
 import { OrderStatusActions } from '../components/detail/OrderStatusActions';
 import { OrderSummarySidebar } from '../components/detail/OrderSummarySidebar';
 import type { OrderDetailDto } from '../types/order-api.types';
+import type {
+  OrderPayment,
+  OrderPaymentInput,
+  PreparationRequest,
+  ReservedWorkflowStage,
+} from '../types/order-payments.types';
+import type { OrderWorkflowStage } from '../types/order.types';
 import { buildOrderActivity, buildOrderProgressSteps } from '../utils/order-detail-view';
 
 interface Props {
@@ -45,9 +55,24 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
   const isNegotiation = order.status === 'DRAFT' || order.status === 'NEGOTIATION';
   const canEdit = isNegotiation && canUpdate && !isArchived;
   const negotiation = useOrderNegotiation(order);
+  const workflow = useOrderReservedWorkflow(order);
   const startNegotiation = useUpdateOrderStatus(order.id);
   const autoStartedRef = useRef<string | null>(null);
   const [autoStartFailed, setAutoStartFailed] = useState(false);
+  const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
+  const [editingPayment, setEditingPayment] = useState<OrderPayment | null>(null);
+  const [preparationSheetOpen, setPreparationSheetOpen] = useState(false);
+
+  const effectiveStage: OrderWorkflowStage =
+    !isArchived && order.status === 'RESERVED' && workflow.stage === 'PAYMENT_PROCESSING'
+      ? 'PAYMENT_PROCESSING'
+      : order.status;
+  const reservedStage: ReservedWorkflowStage | undefined =
+    effectiveStage === 'PAYMENT_PROCESSING'
+      ? 'PAYMENT_PROCESSING'
+      : effectiveStage === 'RESERVED'
+        ? 'RESERVED'
+        : undefined;
 
   useEffect(() => {
     if (!canEdit || order.status !== 'DRAFT') {
@@ -75,16 +100,16 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
     );
   }, [canEdit, order.id, order.status, startNegotiation]);
 
-  const steps = buildOrderProgressSteps(order.status, order.statusHistory);
+  const steps = buildOrderProgressSteps(effectiveStage, order.statusHistory);
   const activity = buildOrderActivity(order.statusHistory);
   const showStatusActions =
     !isArchived &&
     ((autoStartFailed && order.status === 'DRAFT') ||
-      order.status === 'PICKING' ||
-      order.status === 'DISPATCHED' ||
-      order.status === 'IN_TRANSIT' ||
-      order.status === 'DELIVERED' ||
-      order.status === 'CANCELLED');
+      effectiveStage === 'PICKING' ||
+      effectiveStage === 'DISPATCHED' ||
+      effectiveStage === 'IN_TRANSIT' ||
+      effectiveStage === 'DELIVERED' ||
+      effectiveStage === 'CANCELLED');
 
   const handleSave = () => {
     negotiation.saveDraft();
@@ -93,6 +118,36 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
     } else {
       toast.success('Borrador guardado. Aún faltan datos para reservar.');
     }
+  };
+
+  const openRegisterPayment = () => {
+    setEditingPayment(null);
+    setPaymentSheetOpen(true);
+  };
+
+  const openEditPayment = (payment: OrderPayment) => {
+    setEditingPayment(payment);
+    setPaymentSheetOpen(true);
+  };
+
+  const handleSavePayment = (input: OrderPaymentInput) => {
+    workflow.savePayment(input, editingPayment?.id);
+    setPaymentSheetOpen(false);
+    setEditingPayment(null);
+    toast.success(editingPayment ? 'Abono actualizado.' : 'Abono registrado.');
+  };
+
+  const handleDeletePayment = (payment: OrderPayment) => {
+    workflow.removePayment(payment.id);
+    setPaymentSheetOpen(false);
+    setEditingPayment(null);
+    toast.success('Abono eliminado.');
+  };
+
+  const handleSubmitPreparation = (request: PreparationRequest) => {
+    workflow.submitPreparation(request);
+    setPreparationSheetOpen(false);
+    toast.success('Solicitud enviada. El pedido pasa a procesamiento de pago.');
   };
 
   return (
@@ -112,7 +167,7 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
         <span className="font-medium text-gray-600 dark:text-slate-300">#{order.number}</span>
       </nav>
 
-      <OrderDetailHeader order={order} />
+      <OrderDetailHeader order={order} stage={effectiveStage} />
       <OrderProgressPanel steps={steps} />
 
       {isArchived && (
@@ -131,6 +186,10 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
           form={negotiation.form}
           completion={negotiation.completion}
           canEdit={canEdit}
+          workflowStage={reservedStage}
+          payments={workflow.payments}
+          onRegisterPayment={openRegisterPayment}
+          onEditPayment={openEditPayment}
         />
         <OrderSummarySidebar
           order={order}
@@ -139,14 +198,42 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
           canEdit={canEdit}
           isDirty={negotiation.isDirty}
           isSaving={false}
+          workflowStage={reservedStage}
+          payments={workflow.payments}
+          preparation={workflow.preparation}
           onSave={handleSave}
           onReserved={() => negotiation.saveDraft()}
+          onRequestPreparation={() => setPreparationSheetOpen(true)}
         />
       </div>
 
       {showStatusActions && <OrderStatusActions order={order} />}
 
       <OrderActivityBar activity={activity} />
+
+      <OrderPaymentSheet
+        order={order}
+        payment={editingPayment}
+        open={paymentSheetOpen}
+        onOpenChange={(open) => {
+          setPaymentSheetOpen(open);
+          if (!open) {
+            setEditingPayment(null);
+          }
+        }}
+        onSave={handleSavePayment}
+        onDelete={handleDeletePayment}
+      />
+
+      <OrderPreparationRequestSheet
+        order={order}
+        values={negotiation.values}
+        payments={workflow.payments}
+        preparation={workflow.preparation}
+        open={preparationSheetOpen}
+        onOpenChange={setPreparationSheetOpen}
+        onSubmit={handleSubmitPreparation}
+      />
     </div>
   );
 }

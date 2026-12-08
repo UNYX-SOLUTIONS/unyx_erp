@@ -10,6 +10,8 @@ export type OrderStatus =
   | 'DELIVERED'
   | 'CANCELLED';
 
+export type OrderWorkflowStage = OrderStatus | 'PAYMENT_PROCESSING';
+
 export type OrderTabFilter =
   | 'ALL'
   | 'DRAFT'

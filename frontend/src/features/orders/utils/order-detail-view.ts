@@ -7,17 +7,32 @@ import {
   type OrderActivityEvent,
   type OrderProgressStep,
   type OrderStatus,
+  type OrderWorkflowStage,
 } from '../types/order.types';
 import { formatOrderTime } from './format';
 
 export function buildOrderProgressSteps(
-  status: OrderStatus,
+  stage: OrderWorkflowStage,
   history: OrderStatusHistoryDto[]
 ): OrderProgressStep[] {
-  const previousStatus =
-    status === 'CANCELLED'
+  if (stage === 'PAYMENT_PROCESSING') {
+    return ORDER_PROGRESS_STEPS.map((step, index) => ({
+      id: step.id,
+      label: step.label,
+      caption: step.kind === 'payment' ? 'En revisión' : step.caption,
+      state:
+        step.kind === 'payment'
+          ? ('active' as const)
+          : index < 3
+            ? ('done' as const)
+            : ('pending' as const),
+    }));
+  }
+
+  const previousStatus: OrderStatus =
+    stage === 'CANCELLED'
       ? history.find((entry) => entry.toStatus === 'CANCELLED')?.fromStatus ?? 'DRAFT'
-      : status;
+      : stage;
   const currentIndex = ORDER_PROGRESS_STEPS.findIndex(
     (step) => step.status === previousStatus
   );
@@ -33,12 +48,12 @@ export function buildOrderProgressSteps(
     }
 
     const isCurrent = index === currentIndex;
-    const isDone = status === 'DELIVERED' ? true : index < currentIndex;
+    const isDone = stage === 'DELIVERED' ? true : index < currentIndex;
 
     return {
       id: step.id,
       label: step.label,
-      caption: isCurrent && status === 'CANCELLED' ? 'Cancelado' : step.caption,
+      caption: isCurrent && stage === 'CANCELLED' ? 'Cancelado' : step.caption,
       state: isDone ? 'done' : isCurrent ? 'active' : 'pending',
     };
   });
