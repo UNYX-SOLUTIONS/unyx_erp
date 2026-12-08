@@ -104,7 +104,7 @@ export function ProductsStep({
 }: Props) {
   const [search, setSearch] = useState('');
   const [dialogProduct, setDialogProduct] = useState<OrderCatalogProduct | null>(null);
-  const [dialogQuantities, setDialogQuantities] = useState<Record<number, number>>({});
+  const [dialogQuantities, setDialogQuantities] = useState<Record<string, number>>({});
 
   const catalogQuery = useOrderCatalog(search);
   const products = catalogQuery.data?.items ?? [];
@@ -162,7 +162,7 @@ export function ProductsStep({
               Productos disponibles
             </p>
             <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
-              Catálogo Altosa con stock disponible.
+              Catálogo de productos Altosa.
             </p>
           </div>
           <div className="relative w-full sm:w-72">
@@ -216,7 +216,7 @@ export function ProductsStep({
             <p className="max-w-xs text-xs text-gray-500 dark:text-slate-400">
               {search.trim()
                 ? 'Intenta buscar por otro nombre, SKU o línea de producto.'
-                : 'El catálogo de Altosa no devolvió productos con stock disponible.'}
+                : 'El catálogo de Altosa no devolvió productos para esta empresa.'}
             </p>
             {search.trim() && (
               <Button variant="outline" size="sm" onClick={() => setSearch('')}>
@@ -347,7 +347,7 @@ export function ProductsStep({
                             {item.product.name}
                           </div>
                           <div className="text-[10px] text-blue-600 dark:text-blue-400">
-                            ALT-{item.product.id}
+                            {item.product.sku ?? `ALT-${item.product.id}`}
                           </div>
                         </div>
                       </div>

@@ -49,10 +49,10 @@ export function ContactsStep({
         <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
           Contactos del Lead
         </p>
-        <h2 className="mt-1 text-sm font-medium text-gray-900 dark:text-slate-100">
+        <h2 className="mt-1 text-md font-medium text-gray-900 dark:text-slate-100">
           {lead.name || lead.code}
         </h2>
-        <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
+        <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
           Selecciona uno o más contactos para asociarlos al pedido y verifica su información.
         </p>
       </div>
@@ -249,7 +249,7 @@ export function ContactsStep({
                         />
                       </div>
 
-                      <div className="space-y-1">
+                      <div className="space-y-1 sm:col-span-2">
                         <p className="text-[11px] font-medium text-gray-600 dark:text-slate-400">
                           Teléfono de Kommo
                         </p>
@@ -262,13 +262,14 @@ export function ContactsStep({
                             Solo lectura
                           </span>
                         </div>
+                        
                         <p className="text-[10px] text-gray-400 dark:text-slate-500">
                           El teléfono está vinculado al contacto de Kommo y no puede modificarse
                           desde aquí.
                         </p>
                       </div>
 
-                      <div className="space-y-1">
+                      <div className="space-y-1 sm:col-span-2">
                         <label
                           htmlFor={`contact-${contact.id}-company`}
                           className="text-[11px] font-medium text-gray-600 dark:text-slate-400"

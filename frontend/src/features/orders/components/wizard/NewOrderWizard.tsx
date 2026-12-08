@@ -200,7 +200,7 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
         items: items.map((item) => ({
           altosaProductId: String(item.product.id),
           altosaVariantId: String(item.variant.id),
-          productSku: `ALT-${item.product.id}`,
+          productSku: item.product.sku ?? `ALT-${item.product.id}`,
           variantSku: item.variant.sku,
           productName: item.product.name,
           variantName: item.variant.name,

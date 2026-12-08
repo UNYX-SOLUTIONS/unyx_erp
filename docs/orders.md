@@ -88,6 +88,30 @@ Integraciones BFF usadas por el flujo:
 - `GET /api/v1/integrations/kommo/leads/:id/contacts`
 - `GET /api/v1/integrations/altosa/products` (búsqueda de catálogo)
 - El backend llama internamente a Altosa para validar Lead, ítems y stock.
+- En modo local, `/api/v1/integrations/altosa/products` devuelve el catálogo
+  nativo (`KbProduct`); en modo Altosa devuelve el formato externo. El mapper
+  del wizard soporta ambos. Los productos con stock 0 se muestran como “Sin
+  stock” y no se pueden agregar.
+- Si el ERP local recibe `KOMMO_UNAUTHORIZED` pero el token de Altosa es válido,
+  reinicia el backend de Altosa: `tsx watch` no recarga `.env` al modificarlo.
+
+### Fuente de stock del catálogo del wizard
+
+El wizard de pedidos consume `GET /api/v1/integrations/altosa/products`. Según
+`ALTOSA_INTEGRATION_MODE`:
+
+- `local`: lee el catálogo nativo del ERP (`KbProductVariant.stock`). Ese stock
+  no se alimenta automáticamente desde Contifico; hoy es manual y puede estar en
+  cero.
+- `altosa`: proxya el catálogo de Altosa Infrastructure. El stock vive en
+  `especificacionesAdicionales.stock` de la variante y lo actualiza el sync de
+  Contifico (`POST /api/v1/contifico/sync` en Altosa).
+
+Meta solo alimenta el catálogo de Facebook/Instagram y Kommo solo gestiona
+leads; ninguno es fuente de stock. Para el tenant Altosa, usar
+`ALTOSA_INTEGRATION_MODE=altosa` y ejecutar el sync de Contifico antes de probar
+el wizard. Para el catálogo nativo de nuevos tenants, el sync
+Contifico → `KbProductVariant.stock` aún no está implementado.
 
 Códigos de error relevantes:
 

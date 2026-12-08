@@ -149,7 +149,7 @@ export interface KommoLeadContact {
 }
 
 export interface OrderCatalogVariant {
-  id: number;
+  id: string;
   sku: string;
   name: string;
   price: number;
@@ -159,7 +159,8 @@ export interface OrderCatalogVariant {
 }
 
 export interface OrderCatalogProduct {
-  id: number;
+  id: string;
+  sku: string | null;
   name: string;
   productLine: string | null;
   variants: OrderCatalogVariant[];

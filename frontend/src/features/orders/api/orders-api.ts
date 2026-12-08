@@ -45,10 +45,53 @@ interface AltosaProductRaw {
   variantes?: AltosaVariantRaw[];
 }
 
-function readStockValue(value: unknown): number | null {
+interface NativeVariantRaw {
+  id: string;
+  sku: string | null;
+  name?: string | null;
+  color?: string | null;
+  price?: string | number | null;
+  stock?: number | string | null;
+  imageUrl?: string | null;
+  isActive?: boolean;
+  deletedAt?: string | null;
+  taxRate?: number | null;
+}
+
+interface NativeProductRaw {
+  id: string;
+  sku?: string | null;
+  name: string;
+  line?: string | null;
+  category?: string | null;
+  subcategory?: string | null;
+  isActive?: boolean;
+  deletedAt?: string | null;
+  thumbnailUrl?: string | null;
+  variants?: NativeVariantRaw[];
+}
+
+type CatalogProductRaw = AltosaProductRaw | NativeProductRaw;
+
+function isNativeProduct(product: CatalogProductRaw): product is NativeProductRaw {
+  return 'variants' in product;
+}
+
+function isNativeVariant(
+  variant: AltosaVariantRaw | NativeVariantRaw
+): variant is NativeVariantRaw {
+  return 'price' in variant || 'stock' in variant;
+}
+
+function readNumber(value: unknown): number | null {
   const numeric =
     typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
-  if (!Number.isFinite(numeric)) {
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function readStockValue(value: unknown): number | null {
+  const numeric = readNumber(value);
+  if (numeric === null) {
     return null;
   }
   return Math.max(0, Math.trunc(numeric));
@@ -79,35 +122,86 @@ function parseVariantStock(variant: AltosaVariantRaw): number | null {
   return null;
 }
 
-function mapCatalogVariant(variant: AltosaVariantRaw): OrderCatalogVariant | null {
+function mapCatalogVariant(
+  variant: AltosaVariantRaw | NativeVariantRaw
+): OrderCatalogVariant | null {
   const sku = variant.sku?.trim();
-  const isActive = variant.isActive && (variant.estado?.id ?? 1) === 1;
-  const price = variant.precioUsd;
-  const stock = parseVariantStock(variant);
+  if (!sku) {
+    return null;
+  }
 
-  if (!sku || !isActive || price === null || stock === null || stock <= 0) {
+  if (isNativeVariant(variant)) {
+    if (variant.isActive === false || variant.deletedAt) {
+      return null;
+    }
+
+    const price = readNumber(variant.price);
+    if (price === null) {
+      return null;
+    }
+
+    return {
+      id: String(variant.id),
+      sku,
+      name: variant.name?.trim() || variant.color?.trim() || sku,
+      price,
+      taxRate: variant.taxRate ?? 15,
+      stock: readStockValue(variant.stock) ?? 0,
+      imageUrl: variant.imageUrl ?? null,
+    };
+  }
+
+  const isActive = variant.isActive && (variant.estado?.id ?? 1) === 1;
+  if (!isActive) {
+    return null;
+  }
+
+  const price = variant.precioUsd;
+  if (price === null) {
     return null;
   }
 
   return {
-    id: variant.id,
+    id: String(variant.id),
     sku,
     name: variant.nombre?.trim() || variant.color?.trim() || sku,
     price,
     taxRate: variant.porcentajeIva ?? 15,
-    stock,
+    stock: parseVariantStock(variant) ?? 0,
     imageUrl: variant.imagenUrl ?? null,
   };
 }
 
-function mapCatalogProduct(product: AltosaProductRaw): OrderCatalogProduct | null {
+export function mapCatalogProduct(product: CatalogProductRaw): OrderCatalogProduct | null {
+  if (isNativeProduct(product)) {
+    if (product.isActive === false || product.deletedAt) {
+      return null;
+    }
+
+    const variants = (product.variants ?? [])
+      .map((variant) => mapCatalogVariant(variant))
+      .filter((variant): variant is OrderCatalogVariant => variant !== null);
+
+    if (variants.length === 0) {
+      return null;
+    }
+
+    return {
+      id: String(product.id),
+      sku: product.sku ?? null,
+      name: product.name,
+      productLine: product.line ?? product.subcategory ?? product.category ?? null,
+      variants,
+    };
+  }
+
   const isActive = product.isActive && (product.estado?.id ?? 1) === 1;
   if (!isActive) {
     return null;
   }
 
   const variants = (product.variantes ?? [])
-    .map(mapCatalogVariant)
+    .map((variant) => mapCatalogVariant(variant))
     .filter((variant): variant is OrderCatalogVariant => variant !== null);
 
   if (variants.length === 0) {
@@ -115,7 +209,8 @@ function mapCatalogProduct(product: AltosaProductRaw): OrderCatalogProduct | nul
   }
 
   return {
-    id: product.id,
+    id: String(product.id),
+    sku: null,
     name: product.nombre,
     productLine: product.subcategoria?.nombre ?? product.categoria?.nombre ?? null,
     variants,
@@ -187,7 +282,7 @@ export async function searchCatalogProducts(params: {
   page?: number;
   pageSize?: number;
 }): Promise<{ items: OrderCatalogProduct[]; meta?: PaginationMeta }> {
-  const { data } = await apiClient.get<ApiResponse<AltosaProductRaw[]>>(
+  const { data } = await apiClient.get<ApiResponse<CatalogProductRaw[]>>(
     `${CATALOG_BASE}/products`,
     {
       params: {
