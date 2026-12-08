@@ -206,9 +206,17 @@ Kommo:
     “Reservar pedido” se habilita cuando esas secciones están completas y llama
     al endpoint real de reserva. Guardar cambios no persiste en PostgreSQL
     todavía: falta el endpoint/columnas de negociación.
-  - Al reservar, si Altosa reporta cambio de precio/IVA se muestra un diálogo
-    con el comparativo por SKU y totales; el usuario debe aceptar para
-    reintentar con `acceptPriceChanges=true`.
+  - Al pulsar “Reservar pedido” se abre un diálogo de confirmación con el
+    resumen del pedido, variantes, cantidades y total; “Confirmar reserva”
+    ejecuta la reserva real. Las columnas GYE/UIO quedan como `—` hasta
+    conectar la asignación por bodega.
+  - Si Altosa reporta cambio de precio/IVA se muestra un diálogo con el
+    comparativo por SKU y totales; el usuario debe aceptar para reintentar con
+    `acceptPriceChanges=true`.
+  - Al quedar `RESERVED`, el detalle cambia a modo lectura: muestra “Registro
+    de abonos” (visual, pagos pendientes de backend), “Reserva de inventario”
+    e “Información completada” con las secciones colapsadas. El sidebar muestra
+    “Solicitar aprobación” como placeholder hasta implementar aprobaciones.
   - Para estados posteriores se mantienen las acciones reales por estado
     (preparación, despacho, en ruta, entrega y cancelación) y el historial se
     muestra en la barra de actividad inferior.

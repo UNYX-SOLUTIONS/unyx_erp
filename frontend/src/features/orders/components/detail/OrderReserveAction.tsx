@@ -13,6 +13,7 @@ import type {
 } from '../../types/order-api.types';
 import { extractPriceChangeDetails, getOrderErrorMessage } from '../../utils/errors';
 import { OrderPriceChangeDialog } from './OrderPriceChangeDialog';
+import { OrderReserveConfirmDialog } from './OrderReserveConfirmDialog';
 
 interface Props {
   order: OrderDetailDto;
@@ -22,6 +23,7 @@ interface Props {
 
 export function OrderReserveAction({ order, canReserve, onReserved }: Props) {
   const mutation = useUpdateOrderStatus(order.id);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [priceChange, setPriceChange] = useState<OrderPriceChangedDetails | null>(null);
 
   const reserve = (acceptPriceChanges = false) => {
@@ -33,12 +35,14 @@ export function OrderReserveAction({ order, canReserve, onReserved }: Props) {
       {
         onSuccess: () => {
           toast.success('Pedido reservado.');
+          setConfirmOpen(false);
           setPriceChange(null);
           onReserved();
         },
         onError: (error) => {
           const details = extractPriceChangeDetails(error);
           if (details) {
+            setConfirmOpen(false);
             setPriceChange(details);
             return;
           }
@@ -52,7 +56,7 @@ export function OrderReserveAction({ order, canReserve, onReserved }: Props) {
     <>
       <Button
         type="button"
-        onClick={() => reserve(false)}
+        onClick={() => setConfirmOpen(true)}
         disabled={!canReserve || mutation.isPending}
         className="w-full gap-2 bg-blue-600 text-gray-50 hover:bg-blue-700 disabled:bg-gray-100 disabled:text-gray-400 dark:bg-blue-600 dark:text-slate-100 dark:hover:bg-blue-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
       >
@@ -65,6 +69,14 @@ export function OrderReserveAction({ order, canReserve, onReserved }: Props) {
         )}
         Reservar pedido
       </Button>
+
+      <OrderReserveConfirmDialog
+        order={order}
+        open={confirmOpen}
+        isPending={mutation.isPending}
+        onOpenChange={setConfirmOpen}
+        onConfirm={() => reserve(false)}
+      />
 
       <OrderPriceChangeDialog
         details={priceChange}

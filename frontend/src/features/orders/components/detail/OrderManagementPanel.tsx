@@ -2,7 +2,8 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { PackageCheck } from 'lucide-react';
 import type { UseFormReturn } from 'react-hook-form';
 import type { OrderDetailDto } from '../../types/order-api.types';
 import type {
@@ -10,6 +11,8 @@ import type {
   NegotiationSectionStatus,
   OrderNegotiationValues,
 } from '../../types/order-negotiation.types';
+import { OrderPaymentsCard } from './OrderPaymentsCard';
+import { OrderSection } from './OrderSection';
 import { OrderBillingSection } from './sections/OrderBillingSection';
 import { OrderCommercialSection } from './sections/OrderCommercialSection';
 import { OrderDeliverySection } from './sections/OrderDeliverySection';
@@ -22,13 +25,22 @@ interface Props {
   canEdit: boolean;
 }
 
-type SectionKey = 'commercial' | 'billing' | 'delivery' | 'economic';
+type SectionKey = 'commercial' | 'billing' | 'delivery' | 'economic' | 'inventory';
 
 const DEFAULT_EXPANDED: Record<SectionKey, boolean> = {
   commercial: true,
   billing: true,
   delivery: true,
   economic: true,
+  inventory: false,
+};
+
+const COLLAPSED: Record<SectionKey, boolean> = {
+  commercial: false,
+  billing: false,
+  delivery: false,
+  economic: false,
+  inventory: false,
 };
 
 function sectionStatus(
@@ -42,9 +54,19 @@ function sectionStatus(
 }
 
 export function OrderManagementPanel({ order, form, completion, canEdit }: Props) {
-  const [expanded, setExpanded] = useState<Record<SectionKey, boolean>>(DEFAULT_EXPANDED);
+  const [expanded, setExpanded] = useState<Record<SectionKey, boolean>>(
+    canEdit ? DEFAULT_EXPANDED : COLLAPSED
+  );
   const deliveryModality = form.watch('delivery.modality');
   const deliveryComplete = completion.delivery && deliveryModality !== 'TO_BE_ARRANGED';
+  const reservedUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const showReservation = !canEdit && order.status === 'RESERVED';
+
+  useEffect(() => {
+    if (!canEdit) {
+      setExpanded(COLLAPSED);
+    }
+  }, [canEdit]);
 
   const toggle = (section: SectionKey) => {
     setExpanded((current) => ({ ...current, [section]: !current[section] }));
@@ -56,15 +78,10 @@ export function OrderManagementPanel({ order, form, completion, canEdit }: Props
       billing: true,
       delivery: true,
       economic: true,
+      inventory: true,
     });
 
-  const collapseAll = () =>
-    setExpanded({
-      commercial: false,
-      billing: false,
-      delivery: false,
-      economic: false,
-    });
+  const collapseAll = () => setExpanded(COLLAPSED);
 
   return (
     <section className="space-y-3">
@@ -92,6 +109,30 @@ export function OrderManagementPanel({ order, form, completion, canEdit }: Props
       </div>
 
       <div className="space-y-2">
+        {showReservation && <OrderPaymentsCard order={order} />}
+
+        {!canEdit && (
+          <h3 className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+            {showReservation ? 'Información completada' : 'Información del pedido'}
+          </h3>
+        )}
+
+        {showReservation && (
+          <OrderSection
+            icon={<PackageCheck className="h-4 w-4" />}
+            title="Reserva de inventario"
+            summary={`${reservedUnits} unidades reservadas`}
+            status="completed"
+            expanded={expanded.inventory}
+            onToggle={() => toggle('inventory')}
+          >
+            <p className="text-xs text-gray-600 dark:text-slate-400">
+              Se reservaron {reservedUnits} unidades para este pedido. La reserva quedó
+              registrada en el historial del pedido.
+            </p>
+          </OrderSection>
+        )}
+
         <OrderCommercialSection
           order={order}
           expanded={expanded.commercial}

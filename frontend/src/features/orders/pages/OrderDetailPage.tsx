@@ -77,6 +77,14 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
 
   const steps = buildOrderProgressSteps(order.status, order.statusHistory);
   const activity = buildOrderActivity(order.statusHistory);
+  const showStatusActions =
+    !isArchived &&
+    ((autoStartFailed && order.status === 'DRAFT') ||
+      order.status === 'PICKING' ||
+      order.status === 'DISPATCHED' ||
+      order.status === 'IN_TRANSIT' ||
+      order.status === 'DELIVERED' ||
+      order.status === 'CANCELLED');
 
   const handleSave = () => {
     negotiation.saveDraft();
@@ -136,9 +144,7 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
         />
       </div>
 
-      {((!isNegotiation && !isArchived) || (autoStartFailed && order.status === 'DRAFT')) && (
-        <OrderStatusActions order={order} />
-      )}
+      {showStatusActions && <OrderStatusActions order={order} />}
 
       <OrderActivityBar activity={activity} />
     </div>

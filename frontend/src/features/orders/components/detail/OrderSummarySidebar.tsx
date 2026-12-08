@@ -3,7 +3,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { FileDown, Loader2, Package, Printer, Save } from 'lucide-react';
+import { FileDown, Loader2, Package, Printer, Save, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -82,10 +82,18 @@ export function OrderSummarySidebar({
   const { advanceAmount, balanceAmount } = getAdvanceBreakdown(order.total, values.economic);
   const taxRate = order.items[0]?.taxRate ?? 15;
   const delivery = values.delivery;
+  const totalUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const readyToReserve = completion.ready && order.status === 'NEGOTIATION';
 
   const handleEditProducts = () => {
     toast('Edición de productos', {
       description: 'La edición de productos se conectará en un siguiente bloque.',
+    });
+  };
+
+  const handleRequestApproval = () => {
+    toast('Solicitar aprobación', {
+      description: 'El flujo de aprobaciones se conectará en un siguiente bloque.',
     });
   };
 
@@ -170,17 +178,24 @@ export function OrderSummarySidebar({
           </div>
 
           <div>
-            <div className="flex items-center justify-between">
-              <SummaryLabel>Productos del pedido</SummaryLabel>
-              {isNegotiation && canEdit && (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <SummaryLabel>Productos del pedido</SummaryLabel>
+                {order.status === 'RESERVED' && (
+                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[9px] font-medium text-gray-500 dark:bg-slate-800 dark:text-slate-400">
+                    {totalUnits} uds. reservadas
+                  </span>
+                )}
+              </div>
+              {(isNegotiation && canEdit) || order.status === 'RESERVED' ? (
                 <button
                   type="button"
                   onClick={handleEditProducts}
                   className="text-[10px] font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
                 >
-                  Editar productos
+                  {order.status === 'RESERVED' ? 'Modificar' : 'Editar productos'}
                 </button>
-              )}
+              ) : null}
             </div>
             <ul className="mt-2 space-y-2">
               {order.items.map((item) => (
@@ -272,19 +287,34 @@ export function OrderSummarySidebar({
           </div>
         </div>
 
+        {order.status === 'RESERVED' && (
+          <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800">
+            <Button
+              type="button"
+              onClick={handleRequestApproval}
+              className="w-full gap-2 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+            >
+              <Send className="h-4 w-4" />
+              Solicitar aprobación
+            </Button>
+          </div>
+        )}
+
         {isNegotiation && (
           <div className="space-y-2 border-t border-gray-100 bg-gray-50/60 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/30">
             <p
               className={cn(
                 'text-[10px]',
-                completion.ready
+                readyToReserve
                   ? 'text-emerald-700 dark:text-emerald-300'
                   : 'text-amber-700 dark:text-amber-300'
               )}
             >
-              {completion.ready
-                ? 'El pedido está listo para reservar.'
-                : 'Completa los campos obligatorios para reservar el pedido.'}
+              {order.status === 'DRAFT'
+                ? 'Iniciando la negociación para reservar el pedido.'
+                : readyToReserve
+                  ? 'El pedido está listo para reservar.'
+                  : 'Completa los campos obligatorios para reservar el pedido.'}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -305,7 +335,7 @@ export function OrderSummarySidebar({
                 <div className="min-w-[150px] flex-1">
                   <OrderReserveAction
                     order={order}
-                    canReserve={completion.ready}
+                    canReserve={readyToReserve}
                     onReserved={onReserved}
                   />
                 </div>
