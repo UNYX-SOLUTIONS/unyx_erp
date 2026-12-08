@@ -1,3 +1,4 @@
+import type { KbProduct, KbProductVariant } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
@@ -12,7 +13,13 @@ import type {
   AltosaOrderValidationItemInput,
   AltosaOrderValidationResult,
 } from './altosa-order-types';
-import type { AltosaProductsQuery } from './altosa-schema';
+import type {
+  AltosaCreateProductBody,
+  AltosaProductsQuery,
+  AltosaUpdateProductBody,
+  AltosaUpdateVariantBody,
+  AltosaVariantBody,
+} from './altosa-schema';
 
 export type IntegrationMode = 'local' | 'altosa';
 
@@ -38,6 +45,110 @@ export function isLocalMode(): boolean {
 
 function roundTwo(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function stableNumericId(cuid: string): number {
+  let hash = 0;
+  for (let i = 0; i < cuid.length; i += 1) {
+    hash = (hash * 31 + cuid.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash) || 1;
+}
+
+function toAltosaEstado(isActive: boolean, validation?: string) {
+  if (!isActive) {
+    return { id: 2, estado: 'Inactivo', permiteRag: false };
+  }
+  if (validation === 'REQUIERE_CORRECCION') {
+    return { id: 1, estado: 'Requiere corrección', permiteRag: true };
+  }
+  if (validation === 'SIN_PRECIO') {
+    return { id: 1, estado: 'Sin precio', permiteRag: true };
+  }
+  if (validation === 'APROBADO') {
+    return { id: 1, estado: 'Aprobado', permiteRag: true };
+  }
+  return { id: 1, estado: 'Pendiente', permiteRag: true };
+}
+
+function mapLocalProductToAltosaDto(
+  product: KbProduct & { variants: KbProductVariant[] }
+) {
+  const productNumericId = stableNumericId(product.id);
+  const estado = toAltosaEstado(product.isActive, product.validation);
+
+  return {
+    id: productNumericId,
+    localId: product.id,
+    sku: product.sku,
+    nombre: product.name,
+    descripcion: product.commercialDescription ?? product.description ?? null,
+    usoRecomendado: null,
+    keywords: product.keywords ?? [],
+    categoria: {
+      id: stableNumericId(product.category ?? 'general'),
+      nombre: product.category ?? product.line ?? 'General',
+    },
+    subcategoria: {
+      id: stableNumericId(product.subcategory ?? 'general'),
+      nombre: product.subcategory ?? 'General',
+    },
+    estado,
+    isActive: product.isActive,
+    updatedAt: product.updatedAt.toISOString(),
+    variantes: product.variants.map((variant) => {
+      const unitPrice = variant.price === null ? null : Number(variant.price);
+      const ivaUsd =
+        unitPrice === null ? null : roundTwo(unitPrice * (DEFAULT_LOCAL_TAX_RATE / 100));
+      const precioConIva =
+        unitPrice === null || ivaUsd === null ? null : roundTwo(unitPrice + ivaUsd);
+      const specs = (variant.especificaciones as Record<string, unknown> | null) ?? {};
+
+      return {
+        id: stableNumericId(variant.id),
+        localId: variant.id,
+        sku: variant.sku,
+        nombre: variant.name,
+        color: variant.color,
+        descripcion: variant.description,
+        precioUsd: unitPrice,
+        porcentajeIva: DEFAULT_LOCAL_TAX_RATE,
+        ivaUsd,
+        precioConIva,
+        imagenUrl: variant.imageUrl ?? product.thumbnailUrl,
+        urlProducto: product.sourceUrl,
+        material: null,
+        tapizado: null,
+        estructura: null,
+        usoRecomendado: null,
+        especificacionesAdicionales: null,
+        especificaciones: {
+          ...specs,
+          stock: variant.stock,
+        },
+        apilable: null,
+        proteccionUv: null,
+        resistenciaIntemperie: null,
+        soporteLumbar: null,
+        brazos: null,
+        cabecera: null,
+        mecanismo: null,
+        medidas: {
+          anchoTotalCm: null,
+          profundidadAsientoCm: null,
+          alturaTotalCm: null,
+          alturaAsientoCm: null,
+          anchoAsientoCm: null,
+          pesoKg: null,
+        },
+        garantia: null,
+        catalogo: null,
+        estado: toAltosaEstado(variant.isActive && product.isActive, product.validation),
+        isActive: variant.isActive,
+        updatedAt: variant.updatedAt.toISOString(),
+      };
+    }),
+  };
 }
 
 export async function validateOrderItems(
@@ -121,8 +232,8 @@ export async function validateOrderItems(
         status: 'INACTIVE',
         found: true,
         active: false,
-        productId: 0,
-        variantId: 0,
+        productId: stableNumericId(variant.product.id),
+        variantId: stableNumericId(variant.id),
         productName: variant.product.name,
         variantName: variant.name,
         productLine: variant.product.line,
@@ -142,8 +253,8 @@ export async function validateOrderItems(
         status: 'NO_PRICE',
         found: true,
         active: true,
-        productId: 0,
-        variantId: 0,
+        productId: stableNumericId(variant.product.id),
+        variantId: stableNumericId(variant.id),
         productName: variant.product.name,
         variantName: variant.name,
         productLine: variant.product.line,
@@ -161,8 +272,8 @@ export async function validateOrderItems(
       status: 'OK',
       found: true,
       active: true,
-      productId: 0,
-      variantId: 0,
+      productId: stableNumericId(variant.product.id),
+      variantId: stableNumericId(variant.id),
       productName: variant.product.name,
       variantName: variant.name,
       productLine: variant.product.line,
@@ -177,8 +288,12 @@ export async function validateOrderItems(
   return { data: { items: validated } };
 }
 
+/**
+ * Kommo se mantiene conectado a altosa-api siempre que ALTOSA_API_KEY esté configurada.
+ * Solo cae a stub local si no hay API key en el entorno de pruebas.
+ */
 export async function getKommoLead(id: string): Promise<{ data: AltosaKommoLead }> {
-  if (!isLocalMode()) {
+  if (!isLocalMode() || Boolean(env.ALTOSA_API_KEY)) {
     return altosaService.getKommoLead(id);
   }
 
@@ -198,13 +313,13 @@ export async function notifyKommoLeadStatus(
   id: string,
   input: AltosaKommoLeadStatusInput
 ): Promise<{ data: AltosaKommoLeadNotification }> {
-  if (!isLocalMode()) {
+  if (!isLocalMode() || Boolean(env.ALTOSA_API_KEY)) {
     return altosaService.notifyKommoLeadStatus(id, input);
   }
 
   logger.info(
     { leadId: id, orderNumber: input.orderNumber, status: input.status },
-    'Modo local activo: se omite notificación de estado a Kommo/Altosa'
+    'Modo local sin ALTOSA_API_KEY: se omite notificación de estado a Kommo'
   );
 
   return {
@@ -261,7 +376,10 @@ export async function listProducts(query: AltosaProductsQuery, companyId?: strin
       orderBy: { name: 'asc' },
       include: {
         variants: {
-          where: { deletedAt: null },
+          where: {
+            deletedAt: null,
+            ...(query.includeInactiveVariants ? {} : { isActive: true }),
+          },
           orderBy: { sortOrder: 'asc' },
         },
       },
@@ -269,9 +387,35 @@ export async function listProducts(query: AltosaProductsQuery, companyId?: strin
   ]);
 
   return {
-    data: items,
+    data: items.map(mapLocalProductToAltosaDto),
     meta: buildPaginationMeta(total, pagination),
   };
+}
+
+export async function getProductById(id: number, companyId?: string) {
+  if (!isLocalMode()) {
+    return altosaService.getProductById(id);
+  }
+
+  const products = await prisma.kbProduct.findMany({
+    where: {
+      deletedAt: null,
+      ...(companyId ? { companyId } : {}),
+    },
+    include: {
+      variants: {
+        where: { deletedAt: null },
+        orderBy: { sortOrder: 'asc' },
+      },
+    },
+  });
+
+  const found = products.find((product) => stableNumericId(product.id) === id);
+  if (!found) {
+    throw new ApiError(404, `No se encontró el producto ${id} en la base local`, 'PRODUCT_NOT_FOUND');
+  }
+
+  return { data: mapLocalProductToAltosaDto(found) };
 }
 
 export async function getProductByVariantSku(sku: string, companyId?: string) {
@@ -302,5 +446,338 @@ export async function getProductByVariantSku(sku: string, companyId?: string) {
     throw new ApiError(404, `No se encontró el SKU ${sku} en la base local`, 'PRODUCT_NOT_FOUND');
   }
 
-  return { data: variant.product };
+  return { data: mapLocalProductToAltosaDto(variant.product) };
 }
+
+export async function listCategories(scope: 'visible' | 'admin' = 'visible', companyId?: string) {
+  if (!isLocalMode()) {
+    return altosaService.listCategories(scope);
+  }
+
+  const categories = await prisma.category.findMany({
+    where: {
+      deletedAt: null,
+      ...(companyId ? { companyId } : {}),
+      ...(scope === 'visible' ? { isActive: true } : {}),
+    },
+    orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      isActive: true,
+    },
+  });
+
+  return {
+    data: categories.map((cat) => ({
+      id: stableNumericId(cat.id),
+      nombre: cat.name,
+      descripcion: cat.description,
+      isActive: cat.isActive,
+    })),
+  };
+}
+
+export async function listLocations(activeOnly = true, companyId?: string) {
+  if (!isLocalMode()) {
+    return altosaService.listLocations({ active: activeOnly });
+  }
+
+  const warehouses = await prisma.warehouse.findMany({
+    where: {
+      deletedAt: null,
+      ...(companyId ? { companyId } : {}),
+      ...(activeOnly ? { isActive: true } : {}),
+    },
+    orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      city: true,
+      address: true,
+      isActive: true,
+    },
+  });
+
+  return {
+    data: warehouses.map((wh) => ({
+      id: stableNumericId(wh.id),
+      codigo: wh.code,
+      nombre: wh.name,
+      ciudad: wh.city,
+      direccion: wh.address,
+      isActive: wh.isActive,
+    })),
+  };
+}
+
+function mapVariantToAltosaDto(
+  variant: KbProductVariant,
+  product: KbProduct
+) {
+  const unitPrice = variant.price === null ? null : Number(variant.price);
+  const ivaUsd =
+    unitPrice === null ? null : roundTwo(unitPrice * (DEFAULT_LOCAL_TAX_RATE / 100));
+  const precioConIva =
+    unitPrice === null || ivaUsd === null ? null : roundTwo(unitPrice + ivaUsd);
+  const specs = (variant.especificaciones as Record<string, unknown> | null) ?? {};
+
+  return {
+    id: stableNumericId(variant.id),
+    localId: variant.id,
+    sku: variant.sku,
+    nombre: variant.name,
+    color: variant.color,
+    descripcion: variant.description,
+    precioUsd: unitPrice,
+    porcentajeIva: DEFAULT_LOCAL_TAX_RATE,
+    ivaUsd,
+    precioConIva,
+    imagenUrl: variant.imageUrl ?? product.thumbnailUrl,
+    urlProducto: product.sourceUrl,
+    material: null,
+    tapizado: null,
+    estructura: null,
+    usoRecomendado: null,
+    especificacionesAdicionales: null,
+    especificaciones: {
+      ...specs,
+      stock: variant.stock,
+    },
+    apilable: null,
+    proteccionUv: null,
+    resistenciaIntemperie: null,
+    soporteLumbar: null,
+    brazos: null,
+    cabecera: null,
+    mecanismo: null,
+    medidas: {
+      anchoTotalCm: null,
+      profundidadAsientoCm: null,
+      alturaTotalCm: null,
+      alturaAsientoCm: null,
+      anchoAsientoCm: null,
+      pesoKg: null,
+    },
+    garantia: null,
+    catalogo: null,
+    estado: toAltosaEstado(variant.isActive && product.isActive, product.validation),
+    isActive: variant.isActive,
+    updatedAt: variant.updatedAt.toISOString(),
+  };
+}
+
+async function findLocalProductByNumericId(companyId: string, numericId: number) {
+  const products = await prisma.kbProduct.findMany({
+    where: { companyId, deletedAt: null },
+    include: {
+      variants: {
+        where: { deletedAt: null },
+        orderBy: { sortOrder: 'asc' },
+      },
+    },
+  });
+  const found = products.find((p) => stableNumericId(p.id) === numericId);
+  if (!found) {
+    throw new ApiError(404, `Producto ${numericId} no encontrado en la base local`, 'PRODUCT_NOT_FOUND');
+  }
+  return found;
+}
+
+async function findLocalVariantByNumericId(companyId: string, numericId: number) {
+  const variants = await prisma.kbProductVariant.findMany({
+    where: { companyId, deletedAt: null, product: { deletedAt: null } },
+    include: { product: true },
+  });
+  const found = variants.find((v) => stableNumericId(v.id) === numericId);
+  if (!found) {
+    throw new ApiError(404, `Variante ${numericId} no encontrada en la base local`, 'VARIANT_NOT_FOUND');
+  }
+  return found;
+}
+
+export async function createLocalProduct(actor: AuthUser, input: AltosaCreateProductBody) {
+  const companyId = actor.companyId;
+  const baseSku =
+    input.sku?.trim() ||
+    `LOC-${Date.now().toString(36).toUpperCase()}`;
+  const isActive = input.estadoId !== 2 && input.estadoId !== 3;
+
+  const created = await prisma.$transaction(async (tx) => {
+    const variantsInput = input.variantes ?? [];
+    const product = await tx.kbProduct.create({
+      data: {
+        companyId,
+        sku: baseSku,
+        name: input.nombre.trim(),
+        line: input.line ?? input.category ?? null,
+        category: input.category ?? null,
+        subcategory: input.subcategory ?? null,
+        description: input.descripcion ?? null,
+        commercialDescription: input.descripcion ?? null,
+        keywords: input.keywords ?? [],
+        isActive,
+        syncStatus: 'SIN_SINCRONIZAR',
+        validation: 'APROBADO',
+        variants:
+          variantsInput.length > 0
+            ? {
+                create: variantsInput.map((v, idx) => ({
+                  companyId,
+                  sku: v.sku?.trim() || `${baseSku}-V${idx + 1}`,
+                  name: v.nombre?.trim() || v.color?.trim() || `Variante ${idx + 1}`,
+                  color: v.color ?? null,
+                  price: v.precioUsd ?? null,
+                  imageUrl: v.imagenUrl ?? null,
+                  description: v.descripcion ?? null,
+                  isActive: v.isActive ?? isActive,
+                  sortOrder: idx,
+                })),
+              }
+            : {
+                create: [
+                  {
+                    companyId,
+                    sku: `${baseSku}-V1`,
+                    name: input.nombre.trim(),
+                    isActive,
+                    sortOrder: 0,
+                  },
+                ],
+              },
+      },
+      include: {
+        variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } },
+      },
+    });
+    return product;
+  });
+
+  return mapLocalProductToAltosaDto(created);
+}
+
+export async function updateLocalProduct(
+  actor: AuthUser,
+  numericId: number,
+  input: AltosaUpdateProductBody
+) {
+  const current = await findLocalProductByNumericId(actor.companyId, numericId);
+  const nextActive =
+    input.isActive !== undefined
+      ? input.isActive
+      : input.estadoId !== undefined
+        ? input.estadoId === 1
+        : undefined;
+
+  const updated = await prisma.kbProduct.update({
+    where: { id: current.id },
+    data: {
+      ...(input.sku !== undefined ? { sku: input.sku.trim() } : {}),
+      ...(input.nombre !== undefined ? { name: input.nombre.trim() } : {}),
+      ...(input.line !== undefined ? { line: input.line } : {}),
+      ...(input.category !== undefined ? { category: input.category } : {}),
+      ...(input.subcategory !== undefined ? { subcategory: input.subcategory } : {}),
+      ...(input.descripcion !== undefined
+        ? { description: input.descripcion, commercialDescription: input.descripcion }
+        : {}),
+      ...(input.keywords !== undefined ? { keywords: input.keywords } : {}),
+      ...(nextActive !== undefined ? { isActive: nextActive } : {}),
+    },
+    include: {
+      variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } },
+    },
+  });
+
+  return mapLocalProductToAltosaDto(updated);
+}
+
+export async function deleteLocalProduct(
+  actor: AuthUser,
+  numericId: number,
+  permanent = false
+) {
+  const current = await findLocalProductByNumericId(actor.companyId, numericId);
+
+  if (permanent) {
+    await prisma.kbProduct.delete({ where: { id: current.id } });
+  } else {
+    const now = new Date();
+    await prisma.$transaction([
+      prisma.kbProductVariant.updateMany({
+        where: { productId: current.id, deletedAt: null },
+        data: { deletedAt: now, isActive: false },
+      }),
+      prisma.kbProduct.update({
+        where: { id: current.id },
+        data: { deletedAt: now, isActive: false },
+      }),
+    ]);
+  }
+
+  return { id: numericId, deleted: true };
+}
+
+export async function createLocalVariant(
+  actor: AuthUser,
+  productNumericId: number,
+  input: AltosaVariantBody
+) {
+  const product = await findLocalProductByNumericId(actor.companyId, productNumericId);
+  const nextIndex = product.variants.length + 1;
+  const variant = await prisma.kbProductVariant.create({
+    data: {
+      companyId: actor.companyId,
+      productId: product.id,
+      sku: input.sku?.trim() || `${product.sku}-V${nextIndex}`,
+      name: input.nombre?.trim() || input.color?.trim() || `Variante ${nextIndex}`,
+      color: input.color ?? null,
+      price: input.precioUsd ?? null,
+      imageUrl: input.imagenUrl ?? null,
+      description: input.descripcion ?? null,
+      isActive: input.isActive ?? true,
+      sortOrder: nextIndex,
+    },
+  });
+  return mapVariantToAltosaDto(variant, product);
+}
+
+export async function updateLocalVariant(
+  actor: AuthUser,
+  variantNumericId: number,
+  input: AltosaUpdateVariantBody
+) {
+  const current = await findLocalVariantByNumericId(actor.companyId, variantNumericId);
+  const updated = await prisma.kbProductVariant.update({
+    where: { id: current.id },
+    data: {
+      ...(input.sku !== undefined ? { sku: input.sku.trim() } : {}),
+      ...(input.nombre !== undefined ? { name: input.nombre.trim() } : {}),
+      ...(input.color !== undefined ? { color: input.color } : {}),
+      ...(input.precioUsd !== undefined ? { price: input.precioUsd } : {}),
+      ...(input.imagenUrl !== undefined ? { imageUrl: input.imagenUrl } : {}),
+      ...(input.descripcion !== undefined ? { description: input.descripcion } : {}),
+      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+    },
+  });
+  return mapVariantToAltosaDto(updated, current.product);
+}
+
+export async function deleteLocalVariant(
+  actor: AuthUser,
+  variantNumericId: number,
+  permanent = false
+) {
+  const current = await findLocalVariantByNumericId(actor.companyId, variantNumericId);
+  if (permanent) {
+    await prisma.kbProductVariant.delete({ where: { id: current.id } });
+  } else {
+    await prisma.kbProductVariant.update({
+      where: { id: current.id },
+      data: { deletedAt: new Date(), isActive: false },
+    });
+  }
+  return { id: variantNumericId, deleted: true };
+}
+
