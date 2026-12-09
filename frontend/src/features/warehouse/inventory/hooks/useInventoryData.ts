@@ -112,6 +112,22 @@ export function useInventoryLocalState() {
     return map;
   }, [reservations]);
 
+  const registerMovement = (
+    input: Omit<InventoryMovement, 'id' | 'responsible' | 'createdAt'> & {
+      responsible?: string;
+    }
+  ): InventoryMovement => {
+    const movement: InventoryMovement = {
+      ...input,
+      id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      responsible: input.responsible || responsible,
+      createdAt: new Date().toISOString(),
+    };
+    const next = appendMovement(movement);
+    setMovements(next);
+    return movement;
+  };
+
   const authorizedBySku = useMemo(() => {
     const map: Record<string, number> = {};
     for (const reservation of reservations) {
@@ -128,6 +144,7 @@ export function useInventoryLocalState() {
     reservedBySku,
     authorizedBySku,
     saveDistribution,
+    registerMovement,
     reloadReservations,
   };
 }

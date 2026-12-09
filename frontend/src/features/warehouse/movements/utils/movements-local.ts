@@ -131,10 +131,18 @@ export function buildMovementRows({
       : null;
     const physical = variant?.physicalStock ?? 0;
     const reserved = variant ? reservedBySku[variant.sku] ?? 0 : 0;
+    const kind =
+      movement.type === 'ADJUSTMENT'
+        ? 'ADJUSTMENT'
+        : movement.type === 'BLOCK'
+          ? 'BLOCK'
+          : movement.type === 'RELEASE'
+            ? 'RELEASE'
+            : 'TRANSFER';
 
     rows.push({
       id: movement.id,
-      kind: 'TRANSFER',
+      kind,
       occurredAt: movement.createdAt,
       productName: product?.name ?? movement.variantSku,
       productSku: product?.sku ?? '',
@@ -149,19 +157,20 @@ export function buildMovementRows({
       quantity: movement.quantity,
       reference: movement.reference,
       responsible: movement.responsible,
-      syncStatus: 'ERP',
+      syncStatus: movement.type === 'ADJUSTMENT' ? 'CONTIFICO' : 'ERP',
       origin: 'Módulo de Bodega',
-      notes: movement.reference,
+      notes: movement.notes || movement.reference,
       orderNumber: null,
-      impact: {
-        ...emptyImpact(),
-        physicalBefore: physical,
-        physicalAfter: physical,
-        reservedBefore: reserved,
-        reservedAfter: reserved,
-        availableBefore: Math.max(0, physical - reserved),
-        availableAfter: Math.max(0, physical - reserved),
-      },
+      impact:
+        movement.impact ?? {
+          ...emptyImpact(),
+          physicalBefore: physical,
+          physicalAfter: physical,
+          reservedBefore: reserved,
+          reservedAfter: reserved,
+          availableBefore: Math.max(0, physical - reserved),
+          availableAfter: Math.max(0, physical - reserved),
+        },
     });
   }
 

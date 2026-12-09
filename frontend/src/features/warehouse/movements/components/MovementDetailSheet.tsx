@@ -30,6 +30,7 @@ const KIND_LABELS: Record<MovementRow['kind'], string> = {
   IN: 'Ingreso',
   OUT: 'Salida',
   BLOCK: 'Bloqueo por daños',
+  RELEASE: 'Liberación de unidades',
   ADJUSTMENT: 'Ajuste',
 };
 
@@ -44,6 +45,8 @@ const KIND_CLASSES: Record<MovementRow['kind'], string> = {
   OUT: 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300',
   BLOCK:
     'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300',
+  RELEASE:
+    'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
   ADJUSTMENT:
     'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
 };

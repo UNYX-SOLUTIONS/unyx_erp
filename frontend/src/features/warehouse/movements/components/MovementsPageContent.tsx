@@ -17,6 +17,7 @@ import {
   Plus,
   RefreshCw,
   SlidersHorizontal,
+  Unlock,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,7 +34,10 @@ import {
 import { cn } from '@/lib/utils';
 import { useMovementRows } from '../hooks/useMovementRows';
 import type { MovementKind, MovementRow, MovementSyncStatus } from '../types/movement.types';
+import { InventoryAdjustmentSheet } from './InventoryAdjustmentSheet';
+import { InventoryBlockSheet } from './InventoryBlockSheet';
 import { MovementDetailSheet } from './MovementDetailSheet';
+import { NewMovementDialog, type NewMovementKind } from './NewMovementDialog';
 
 const numberFormatter = new Intl.NumberFormat('es-EC');
 
@@ -74,6 +78,11 @@ const KIND_META: Record<
     label: 'Bloqueo por daños',
     icon: Ban,
     className: 'text-red-600 dark:text-red-400',
+  },
+  RELEASE: {
+    label: 'Liberación de unidades',
+    icon: Unlock,
+    className: 'text-emerald-600 dark:text-emerald-400',
   },
   ADJUSTMENT: {
     label: 'Ajuste',
@@ -116,7 +125,11 @@ function formatDateTime(value: string): string {
 }
 
 function quantityLabel(row: MovementRow): string {
-  if (row.kind === 'IN' || row.kind === 'ADJUSTMENT') {
+  if (row.kind === 'ADJUSTMENT') {
+    const sign = row.quantity >= 0 ? '+' : '-';
+    return `${sign}${numberFormatter.format(Math.abs(row.quantity))}`;
+  }
+  if (row.kind === 'IN' || row.kind === 'RELEASE') {
     return `+${numberFormatter.format(row.quantity)}`;
   }
   if (row.kind === 'OUT' || row.kind === 'BLOCK') {
@@ -126,7 +139,12 @@ function quantityLabel(row: MovementRow): string {
 }
 
 function quantityClass(row: MovementRow): string {
-  if (row.kind === 'IN' || row.kind === 'ADJUSTMENT') {
+  if (row.kind === 'ADJUSTMENT') {
+    return row.quantity >= 0
+      ? 'text-emerald-700 dark:text-emerald-300'
+      : 'text-red-600 dark:text-red-400';
+  }
+  if (row.kind === 'IN' || row.kind === 'RELEASE') {
     return 'text-emerald-700 dark:text-emerald-300';
   }
   if (row.kind === 'OUT' || row.kind === 'BLOCK') {
@@ -137,7 +155,19 @@ function quantityClass(row: MovementRow): string {
 
 export function MovementsPageContent() {
   const router = useRouter();
-  const { rows, summary, warehouses, isLoading, isError, refetch } = useMovementRows();
+  const {
+    rows,
+    summary,
+    warehouses,
+    products,
+    distributions,
+    defaultWarehouseId,
+    reservedBySku,
+    registerMovement,
+    isLoading,
+    isError,
+    refetch,
+  } = useMovementRows();
   const [search, setSearch] = useState('');
   const [warehouseFilter, setWarehouseFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState<'all' | MovementKind>('all');
@@ -146,6 +176,9 @@ export function MovementsPageContent() {
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState<MovementRow | null>(null);
+  const [newMovementOpen, setNewMovementOpen] = useState(false);
+  const [adjustmentOpen, setAdjustmentOpen] = useState(false);
+  const [blockOpen, setBlockOpen] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -287,12 +320,7 @@ export function MovementsPageContent() {
           </Button>
           <Button
             size="sm"
-            onClick={() =>
-              toast('Nuevo movimiento', {
-                description:
-                  'El registro manual de movimientos se conectará al módulo de bodega.',
-              })
-            }
+            onClick={() => setNewMovementOpen(true)}
             className="gap-1.5 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -370,6 +398,7 @@ export function MovementsPageContent() {
             { label: 'Ingresos', value: 'IN' },
             { label: 'Salidas', value: 'OUT' },
             { label: 'Bloqueos', value: 'BLOCK' },
+            { label: 'Liberaciones', value: 'RELEASE' },
             { label: 'Ajustes', value: 'ADJUSTMENT' },
           ]}
           value={kindFilter}
@@ -625,6 +654,50 @@ export function MovementsPageContent() {
             setSelected(null);
           }
         }}
+      />
+
+      <NewMovementDialog
+        open={newMovementOpen}
+        onOpenChange={setNewMovementOpen}
+        onSelect={(kind: NewMovementKind) => {
+          setNewMovementOpen(false);
+          if (kind === 'ADJUSTMENT') {
+            setAdjustmentOpen(true);
+            return;
+          }
+          if (kind === 'BLOCK') {
+            setBlockOpen(true);
+            return;
+          }
+          toast('Nuevo movimiento', {
+            description:
+              kind === 'RELEASE'
+                ? 'La liberación de unidades se conectará en el siguiente bloque.'
+                : 'La reubicación entre ubicaciones se conectará en el siguiente bloque.',
+          });
+        }}
+      />
+
+      <InventoryAdjustmentSheet
+        open={adjustmentOpen}
+        onOpenChange={setAdjustmentOpen}
+        products={products}
+        warehouses={warehouses}
+        distributions={distributions}
+        defaultWarehouseId={defaultWarehouseId}
+        reservedBySku={reservedBySku}
+        onRegister={registerMovement}
+      />
+
+      <InventoryBlockSheet
+        open={blockOpen}
+        onOpenChange={setBlockOpen}
+        products={products}
+        warehouses={warehouses}
+        distributions={distributions}
+        defaultWarehouseId={defaultWarehouseId}
+        reservedBySku={reservedBySku}
+        onRegister={registerMovement}
       />
     </div>
   );

@@ -7,6 +7,7 @@ export type MovementKind =
   | 'IN'
   | 'OUT'
   | 'BLOCK'
+  | 'RELEASE'
   | 'ADJUSTMENT';
 
 export type MovementSyncStatus = 'CONTIFICO' | 'ERP';

@@ -45,7 +45,22 @@ export type InventoryMovementType =
   | 'RESERVATION'
   | 'AUTHORIZATION'
   | 'LOCATION_UPDATE'
+  | 'ADJUSTMENT'
+  | 'BLOCK'
+  | 'RELEASE'
+  | 'TRANSFER'
   | 'INITIAL';
+
+export interface InventoryMovementImpact {
+  physicalBefore: number;
+  physicalAfter: number;
+  reservedBefore: number;
+  reservedAfter: number;
+  unavailableBefore: number;
+  unavailableAfter: number;
+  availableBefore: number;
+  availableAfter: number;
+}
 
 export interface InventoryMovement {
   id: string;
@@ -56,7 +71,9 @@ export interface InventoryMovement {
   quantity: number;
   warehouseId: string | null;
   responsible: string;
+  notes?: string | null;
   createdAt: string;
+  impact?: InventoryMovementImpact;
 }
 
 export interface InventoryLocalReservation {
