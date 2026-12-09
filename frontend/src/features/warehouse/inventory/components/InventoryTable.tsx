@@ -154,7 +154,7 @@ export function InventoryTable({
     () => [
       {
         id: 'product',
-        header: 'Producto / SKU',
+        header: () => <span className="block font-bold">Producto / SKU</span>,
         size: 340,
         enableSorting: false,
         cell: ({ row }) => {
@@ -194,7 +194,7 @@ export function InventoryTable({
       },
       {
         id: 'physical',
-        header: () => <span className="block text-right">Stock físico</span>,
+        header: () => <span className="block text-right font-bold">Stock físico</span>,
         size: 110,
         enableSorting: false,
         cell: ({ row }) => (
@@ -205,7 +205,7 @@ export function InventoryTable({
       },
       {
         id: 'reserved',
-        header: () => <span className="block text-right">Reservado</span>,
+        header: () => <span className="block text-right font-bold">Reservado</span>,
         size: 100,
         enableSorting: false,
         cell: ({ row }) => (
@@ -219,7 +219,7 @@ export function InventoryTable({
       },
       {
         id: 'unavailable',
-        header: () => <span className="block text-right">No disponible</span>,
+        header: () => <span className="block text-right font-bold">No disponible</span>,
         size: 110,
         enableSorting: false,
         cell: () => (
@@ -230,7 +230,7 @@ export function InventoryTable({
       },
       {
         id: 'available',
-        header: () => <span className="block text-right">Disponible</span>,
+        header: () => <span className="block text-right font-bold">Disponible</span>,
         size: 100,
         enableSorting: false,
         cell: ({ row }) => {
@@ -246,7 +246,7 @@ export function InventoryTable({
       },
       {
         id: 'warehouses',
-        header: 'Bodegas',
+        header: () => <span className="block text-right font-bold">Bodegas</span>,
         size: 150,
         enableSorting: false,
         cell: ({ row }) => (
@@ -262,7 +262,7 @@ export function InventoryTable({
       },
       {
         id: 'actions',
-        header: () => <span className="block text-right">Acciones</span>,
+        header: () => <span className="block text-right font-bold">Acciones</span>,
         size: 70,
         enableSorting: false,
         cell: ({ row }) => {

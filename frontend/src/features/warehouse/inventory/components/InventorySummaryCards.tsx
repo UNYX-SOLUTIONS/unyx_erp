@@ -50,12 +50,11 @@ function SummaryCard({
         </p>
       </div>
       <span
-        className={cn(
-          'flex h-9 w-9 shrink-0 items-center justify-center rounded-md',
-          toneClasses[tone]
-        )}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-gray-50 text-gray-600 dark:bg-slate-800 dark:text-slate-400"
       >
-        <Icon className="h-4 w-4" />
+        <Icon className={cn('h-4 w-4',
+          toneClasses[tone]
+        )} />
       </span>
     </div>
   );
