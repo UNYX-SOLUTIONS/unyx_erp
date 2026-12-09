@@ -13,7 +13,8 @@ import { formatOrderTime } from './format';
 
 export function buildOrderProgressSteps(
   stage: OrderWorkflowStage,
-  history: OrderStatusHistoryDto[]
+  history: OrderStatusHistoryDto[],
+  options?: { paymentCompleted?: boolean }
 ): OrderProgressStep[] {
   if (stage === 'PAYMENT_PROCESSING') {
     return ORDER_PROGRESS_STEPS.map((step, index) => ({
@@ -39,11 +40,12 @@ export function buildOrderProgressSteps(
 
   return ORDER_PROGRESS_STEPS.map((step, index) => {
     if (step.kind === 'payment') {
+      const paymentCompleted = options?.paymentCompleted === true;
       return {
         id: step.id,
         label: step.label,
-        caption: 'Pendiente',
-        state: 'pending' as const,
+        caption: paymentCompleted ? 'Validado' : 'Pendiente',
+        state: paymentCompleted ? ('done' as const) : ('pending' as const),
       };
     }
 

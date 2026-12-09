@@ -9,7 +9,11 @@ export type OrderPaymentMethod =
   | 'TARJETA'
   | 'CHEQUE';
 
-export type OrderPaymentStatus = 'REGISTERED' | 'PENDING_VALIDATION' | 'VALIDATED';
+export type OrderPaymentStatus =
+  | 'REGISTERED'
+  | 'PENDING_VALIDATION'
+  | 'VALIDATED'
+  | 'REJECTED';
 
 export interface OrderPayment {
   id: string;
@@ -24,6 +28,10 @@ export interface OrderPayment {
   fileType: string | null;
   previewDataUrl: string | null;
   status: OrderPaymentStatus;
+  rejectionReason: string | null;
+  rejectedAt: string | null;
+  rejectedBy: string | null;
+  correctionReason: string | null;
   createdAt: string;
 }
 
@@ -62,10 +70,56 @@ export interface PreparationRequest {
   submittedAt: string;
 }
 
-export type ReservedWorkflowStage = 'RESERVED' | 'PAYMENT_PROCESSING';
+export type InvoicingMode = 'ORDER' | 'AUTHORIZED_ITEMS' | 'LATER';
+
+export interface PreparationAuthorizationItem {
+  itemId: string;
+  productName: string;
+  variantSku: string;
+  reservedQuantity: number;
+  authorizedQuantity: number;
+  unitPrice: number;
+}
+
+export interface PreparationAuthorization {
+  id: string;
+  number: number;
+  modality: PreparationModality;
+  items: PreparationAuthorizationItem[];
+  authorizedUnits: number;
+  authorizedValue: number;
+  invoicing: InvoicingMode;
+  notes: string;
+  paymentModality: string;
+  deliveryDate: string;
+  deliveryModality: OrderDeliveryModality;
+  deliveryCity: string;
+  deliveryWindow: string;
+  toBeArranged: boolean;
+  authorizedAt: string;
+  authorizedBy: string;
+}
+
+export interface PreparationAuthorizationInput {
+  modality: PreparationModality;
+  items: PreparationAuthorizationItem[];
+  authorizedUnits: number;
+  authorizedValue: number;
+  invoicing: InvoicingMode;
+  notes: string;
+  paymentModality: string;
+  deliveryDate: string;
+  deliveryModality: OrderDeliveryModality;
+  deliveryCity: string;
+  deliveryWindow: string;
+  toBeArranged: boolean;
+}
+
+export type ReservedWorkflowStage = 'RESERVED' | 'PAYMENT_PROCESSING' | 'PREPARATION';
 
 export interface OrderReservedWorkflowState {
   stage: ReservedWorkflowStage;
   payments: OrderPayment[];
   preparation: PreparationRequest | null;
+  authorizations: PreparationAuthorization[];
 }

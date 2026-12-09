@@ -9,6 +9,7 @@ export function emptyReservedWorkflow(): OrderReservedWorkflowState {
     stage: 'RESERVED',
     payments: [],
     preparation: null,
+    authorizations: [],
   };
 }
 
@@ -23,9 +24,24 @@ export function readReservedWorkflow(orderNumber: string): OrderReservedWorkflow
     }
     const parsed = JSON.parse(raw) as Partial<OrderReservedWorkflowState>;
     return {
-      stage: parsed.stage === 'PAYMENT_PROCESSING' ? 'PAYMENT_PROCESSING' : 'RESERVED',
-      payments: Array.isArray(parsed.payments) ? parsed.payments : [],
+      stage:
+        parsed.stage === 'PREPARATION'
+          ? 'PREPARATION'
+          : parsed.stage === 'PAYMENT_PROCESSING'
+            ? 'PAYMENT_PROCESSING'
+            : 'RESERVED',
+      payments: Array.isArray(parsed.payments)
+        ? parsed.payments.map((payment) => ({
+            ...payment,
+            status: payment.status ?? 'REGISTERED',
+            rejectionReason: payment.rejectionReason ?? null,
+            rejectedAt: payment.rejectedAt ?? null,
+            rejectedBy: payment.rejectedBy ?? null,
+            correctionReason: payment.correctionReason ?? null,
+          }))
+        : [],
       preparation: parsed.preparation ?? null,
+      authorizations: Array.isArray(parsed.authorizations) ? parsed.authorizations : [],
     };
   } catch {
     return emptyReservedWorkflow();

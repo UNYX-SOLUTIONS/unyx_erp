@@ -6,13 +6,18 @@ import { useEffect, useState } from 'react';
 import { PackageCheck } from 'lucide-react';
 import type { UseFormReturn } from 'react-hook-form';
 import type { OrderDetailDto } from '../../types/order-api.types';
-import type { OrderPayment, ReservedWorkflowStage } from '../../types/order-payments.types';
+import type {
+  OrderPayment,
+  PreparationAuthorization,
+  ReservedWorkflowStage,
+} from '../../types/order-payments.types';
 import type {
   NegotiationCompletion,
   NegotiationSectionStatus,
   OrderNegotiationValues,
 } from '../../types/order-negotiation.types';
 import { OrderPaymentsCard } from './OrderPaymentsCard';
+import { OrderPreparationCard } from './OrderPreparationCard';
 import { OrderSection } from './OrderSection';
 import { OrderBillingSection } from './sections/OrderBillingSection';
 import { OrderCommercialSection } from './sections/OrderCommercialSection';
@@ -26,6 +31,7 @@ interface Props {
   canEdit: boolean;
   workflowStage?: ReservedWorkflowStage;
   payments?: OrderPayment[];
+  authorizations?: PreparationAuthorization[];
   onRegisterPayment?: () => void;
   onEditPayment?: (payment: OrderPayment) => void;
 }
@@ -65,6 +71,7 @@ export function OrderManagementPanel({
   canEdit,
   workflowStage,
   payments = [],
+  authorizations = [],
   onRegisterPayment,
   onEditPayment,
 }: Props) {
@@ -74,11 +81,14 @@ export function OrderManagementPanel({
   const deliveryModality = form.watch('delivery.modality');
   const deliveryComplete = completion.delivery && deliveryModality !== 'TO_BE_ARRANGED';
   const reservedUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
-  const effectiveReservedStage = workflowStage ?? (order.status === 'RESERVED' ? 'RESERVED' : undefined);
+  const effectiveReservedStage =
+    workflowStage ?? (order.status === 'RESERVED' ? 'RESERVED' : undefined);
+  const isPreparationStage = effectiveReservedStage === 'PREPARATION';
   const showReservation =
     !canEdit &&
     (effectiveReservedStage === 'RESERVED' ||
-      effectiveReservedStage === 'PAYMENT_PROCESSING');
+      effectiveReservedStage === 'PAYMENT_PROCESSING' ||
+      effectiveReservedStage === 'PREPARATION');
   const showPaymentValidation = effectiveReservedStage === 'PAYMENT_PROCESSING';
 
   useEffect(() => {
@@ -128,11 +138,21 @@ export function OrderManagementPanel({
       </div>
 
       <div className="space-y-2">
+        {isPreparationStage && (
+          <OrderPreparationCard order={order} authorizations={authorizations} />
+        )}
+
         {showReservation && (
           <OrderPaymentsCard
             order={order}
             payments={payments}
-            variant={showPaymentValidation ? 'validation' : 'registered'}
+            variant={
+              isPreparationStage
+                ? 'preparation'
+                : showPaymentValidation
+                  ? 'validation'
+                  : 'registered'
+            }
             onRegister={onRegisterPayment ?? (() => undefined)}
             onEdit={onEditPayment ?? (() => undefined)}
           />

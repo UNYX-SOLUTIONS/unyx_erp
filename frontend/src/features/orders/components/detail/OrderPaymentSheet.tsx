@@ -36,8 +36,10 @@ import type {
   OrderPayment,
   OrderPaymentInput,
   OrderPaymentMethod,
+  OrderPaymentStatus,
 } from '../../types/order-payments.types';
 import {
+  formatPaymentDate,
   formatPaymentFileSize,
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -53,11 +55,31 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   onSave: (input: OrderPaymentInput) => void;
   onDelete: (payment: OrderPayment) => void;
+  onValidate: (payment: OrderPayment, input: OrderPaymentInput) => void;
+  onReject: (payment: OrderPayment, input: OrderPaymentInput, reason: string) => void;
+  onResubmit: (
+    payment: OrderPayment,
+    input: OrderPaymentInput,
+    correctionReason: string
+  ) => void;
 }
+
+type PaymentSheetMode = 'create' | 'edit' | 'validate' | 'correct' | 'view';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const PREVIEW_LIMIT = 2 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+
+const STATUS_CLASSES: Record<OrderPaymentStatus, string> = {
+  REGISTERED:
+    'border-gray-200 bg-gray-50 text-gray-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
+  PENDING_VALIDATION:
+    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
+  VALIDATED:
+    'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
+  REJECTED:
+    'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300',
+};
 
 export function OrderPaymentSheet({
   order,
@@ -66,6 +88,9 @@ export function OrderPaymentSheet({
   onOpenChange,
   onSave,
   onDelete,
+  onValidate,
+  onReject,
+  onResubmit,
 }: Props) {
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(todayInputDate());
@@ -76,9 +101,23 @@ export function OrderPaymentSheet({
   const [fileSize, setFileSize] = useState<number | null>(null);
   const [fileType, setFileType] = useState<string | null>(null);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
+  const [correctionReason, setCorrectionReason] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
   const [readingFile, setReadingFile] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const mode: PaymentSheetMode = !payment
+    ? 'create'
+    : payment.status === 'PENDING_VALIDATION'
+      ? 'validate'
+      : payment.status === 'REJECTED'
+        ? 'correct'
+        : payment.status === 'VALIDATED'
+          ? 'view'
+          : 'edit';
+  const fieldsDisabled = mode === 'view';
 
   useEffect(() => {
     if (!open) {
@@ -94,6 +133,7 @@ export function OrderPaymentSheet({
       setFileSize(payment.fileSize);
       setFileType(payment.fileType);
       setPreviewDataUrl(payment.previewDataUrl);
+      setCorrectionReason(payment.correctionReason ?? '');
     } else {
       setAmount('');
       setDate(todayInputDate());
@@ -104,8 +144,11 @@ export function OrderPaymentSheet({
       setFileSize(null);
       setFileType(null);
       setPreviewDataUrl(null);
+      setCorrectionReason('');
     }
     setDeleteOpen(false);
+    setRejectOpen(false);
+    setRejectReason('');
   }, [open, payment]);
 
   const amountNumber = Number(amount);
@@ -114,6 +157,18 @@ export function OrderPaymentSheet({
     amountNumber > 0 &&
     Boolean(date) &&
     Boolean(method);
+
+  const buildInput = (): OrderPaymentInput => ({
+    amount: Math.round(amountNumber * 100) / 100,
+    date,
+    method: method as OrderPaymentMethod,
+    reference: reference.trim(),
+    notes: notes.trim(),
+    fileName,
+    fileSize,
+    fileType,
+    previewDataUrl,
+  });
 
   const handleFile = (file: File | undefined) => {
     if (!file) {
@@ -166,20 +221,55 @@ export function OrderPaymentSheet({
       toast.error('Completa el monto, la fecha y el método de pago.');
       return;
     }
-    onSave({
-      amount: Math.round(amountNumber * 100) / 100,
-      date,
-      method: method as OrderPaymentMethod,
-      reference: reference.trim(),
-      notes: notes.trim(),
-      fileName,
-      fileSize,
-      fileType,
-      previewDataUrl,
-    });
+    onSave(buildInput());
   };
 
-  const isEditing = Boolean(payment);
+  const handleApprove = () => {
+    if (!payment) {
+      return;
+    }
+    if (!canSave) {
+      toast.error('Completa el monto, la fecha y el método de pago.');
+      return;
+    }
+    onValidate(payment, buildInput());
+  };
+
+  const handleReject = () => {
+    if (!payment) {
+      return;
+    }
+    if (!canSave) {
+      toast.error('Completa el monto, la fecha y el método de pago.');
+      return;
+    }
+    if (!rejectReason.trim()) {
+      toast.error('Indica el motivo del rechazo.');
+      return;
+    }
+    onReject(payment, buildInput(), rejectReason.trim());
+    setRejectOpen(false);
+    setRejectReason('');
+  };
+
+  const handleResubmit = () => {
+    if (!payment) {
+      return;
+    }
+    if (!canSave) {
+      toast.error('Completa el monto, la fecha y el método de pago.');
+      return;
+    }
+    if (!correctionReason.trim()) {
+      toast.error('Indica la justificación de la corrección.');
+      return;
+    }
+    onResubmit(payment, buildInput(), correctionReason.trim());
+  };
+
+  const title = payment
+    ? `Abono #${String(payment.number).padStart(3, '0')}`
+    : 'Registrar abono';
 
   return (
     <>
@@ -187,11 +277,14 @@ export function OrderPaymentSheet({
         <SheetContent side="right" className="sm:max-w-md">
           <SheetHeader className="border-b border-gray-100 dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-2">
-              <SheetTitle>
-                {isEditing ? `Abono #${String(payment?.number).padStart(3, '0')}` : 'Registrar abono'}
-              </SheetTitle>
+              <SheetTitle>{title}</SheetTitle>
               {payment && (
-                <span className="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-[10px] font-medium text-gray-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+                <span
+                  className={cn(
+                    'rounded-full border px-2 py-0.5 text-[10px] font-medium',
+                    STATUS_CLASSES[payment.status]
+                  )}
+                >
                   {PAYMENT_STATUS_LABELS[payment.status]}
                 </span>
               )}
@@ -202,6 +295,16 @@ export function OrderPaymentSheet({
           </SheetHeader>
 
           <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            {mode === 'correct' && payment?.rejectionReason && (
+              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-[10px] text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                <p className="font-medium">Motivo del rechazo: {payment.rejectionReason}</p>
+                <p className="mt-0.5">
+                  Revisado por {payment.rejectedBy ?? 'Gerencia'}
+                  {payment.rejectedAt ? ` · ${formatPaymentDate(payment.rejectedAt.slice(0, 10))}` : ''}
+                </p>
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
                 Comprobante de pago adjunto
@@ -238,16 +341,22 @@ export function OrderPaymentSheet({
                         <Download className="h-3 w-3" />
                         Descargar
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => inputRef.current?.click()}
-                        className="font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"
-                      >
-                        Reemplazar archivo
-                      </button>
+                      {!fieldsDisabled && (
+                        <button
+                          type="button"
+                          onClick={() => inputRef.current?.click()}
+                          className="font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"
+                        >
+                          Reemplazar archivo
+                        </button>
+                      )}
                     </span>
                   </div>
                 </div>
+              ) : fieldsDisabled ? (
+                <p className="rounded-md border border-gray-200 bg-gray-50 px-3 py-3 text-xs text-gray-500 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-400">
+                  Sin comprobante adjunto.
+                </p>
               ) : (
                 <button
                   type="button"
@@ -291,9 +400,15 @@ export function OrderPaymentSheet({
                   min={0}
                   step={0.01}
                   value={amount}
+                  disabled={fieldsDisabled}
                   onChange={(event) => setAmount(event.target.value)}
                   placeholder="0.00"
                 />
+                {mode === 'correct' && payment && (
+                  <p className="text-[10px] text-gray-400 dark:text-slate-500">
+                    Valor anterior: {formatOrderMoney(payment.amount)}
+                  </p>
+                )}
               </div>
               <div className="space-y-1">
                 <p className="text-[11px] font-medium text-gray-600 dark:text-slate-400">
@@ -302,6 +417,7 @@ export function OrderPaymentSheet({
                 <Input
                   type="date"
                   value={date}
+                  disabled={fieldsDisabled}
                   onChange={(event) => setDate(event.target.value)}
                 />
               </div>
@@ -313,6 +429,7 @@ export function OrderPaymentSheet({
               </p>
               <select
                 value={method}
+                disabled={fieldsDisabled}
                 onChange={(event) => setMethod(event.target.value as OrderPaymentMethod | '')}
                 className={cn(fieldSelectClass, 'bg-white')}
               >
@@ -331,6 +448,7 @@ export function OrderPaymentSheet({
               </p>
               <Input
                 value={reference}
+                disabled={fieldsDisabled}
                 onChange={(event) => setReference(event.target.value)}
                 placeholder="Ej. TRF-000123"
                 maxLength={100}
@@ -343,39 +461,107 @@ export function OrderPaymentSheet({
               </p>
               <Textarea
                 value={notes}
+                disabled={fieldsDisabled}
                 onChange={(event) => setNotes(event.target.value)}
                 placeholder="Notas adicionales sobre el pago..."
                 rows={3}
                 maxLength={1000}
               />
             </div>
+
+            {mode === 'correct' && (
+              <div className="space-y-1">
+                <p className="text-[11px] font-medium text-gray-600 dark:text-slate-400">
+                  Justificación de la corrección <span className="text-red-500">*</span>
+                </p>
+                <Textarea
+                  value={correctionReason}
+                  onChange={(event) => setCorrectionReason(event.target.value)}
+                  placeholder="Explica qué corregiste respecto al comprobante..."
+                  rows={3}
+                  maxLength={1000}
+                />
+              </div>
+            )}
+
+            {payment && (
+              <p className="text-[10px] text-gray-400 dark:text-slate-500">
+                Registrado por el asesor ·{' '}
+                {formatPaymentDate(payment.createdAt.slice(0, 10))}
+              </p>
+            )}
           </div>
 
           <SheetFooter className="justify-between sm:justify-between">
-            {isEditing && payment ? (
-              <button
-                type="button"
-                onClick={() => setDeleteOpen(true)}
-                className="text-left text-[11px] font-medium text-red-600 hover:text-red-700 dark:text-red-400"
-              >
-                Eliminar abono
-              </button>
+            {mode === 'validate' ? (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setRejectOpen(true)}
+                  className="text-red-600 hover:text-red-700 dark:text-red-400"
+                >
+                  Rechazar abono
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleApprove}
+                  className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                >
+                  Aprobar abono
+                </Button>
+              </>
+            ) : mode === 'correct' ? (
+              <>
+                <span />
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleResubmit}
+                    className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                  >
+                    Guardar y reenviar
+                  </Button>
+                </div>
+              </>
+            ) : mode === 'view' ? (
+              <>
+                <span />
+                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                  Cerrar
+                </Button>
+              </>
             ) : (
-              <span />
+              <>
+                {mode === 'edit' && payment ? (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteOpen(true)}
+                    className="text-left text-[11px] font-medium text-red-600 hover:text-red-700 dark:text-red-400"
+                  >
+                    Eliminar abono
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={!canSave}
+                    className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                  >
+                    {mode === 'edit' ? 'Guardar cambios' : 'Registrar abono'}
+                  </Button>
+                </div>
+              </>
             )}
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancelar
-              </Button>
-              <Button
-                type="button"
-                onClick={handleSave}
-                disabled={!canSave}
-                className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-              >
-                {isEditing ? 'Guardar cambios' : 'Registrar abono'}
-              </Button>
-            </div>
           </SheetFooter>
         </SheetContent>
       </Sheet>
@@ -431,6 +617,65 @@ export function OrderPaymentSheet({
               }}
             >
               Eliminar abono
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rechazar abono</DialogTitle>
+            <DialogDescription>
+              Indica el motivo. El abono quedará pendiente de corrección y podrá reenviarse.
+            </DialogDescription>
+          </DialogHeader>
+
+          {payment && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-gray-200 bg-gray-50/70 px-3 py-2.5 text-xs dark:border-slate-700 dark:bg-slate-800/40">
+              <div>
+                <p className="font-medium text-gray-900 dark:text-slate-100">
+                  Abono #{String(payment.number).padStart(3, '0')}
+                </p>
+                <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                  {payment.method ? PAYMENT_METHOD_LABELS[payment.method] : '—'} ·{' '}
+                  {payment.fileName ?? 'Sin comprobante'}
+                </p>
+              </div>
+              <span className="font-semibold text-gray-900 dark:text-slate-100">
+                {formatOrderMoney(payment.amount)}
+              </span>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-medium text-gray-600 dark:text-slate-400">
+              Motivo del rechazo <span className="text-red-500">*</span>
+            </p>
+            <Textarea
+              value={rejectReason}
+              onChange={(event) => setRejectReason(event.target.value)}
+              placeholder="Ej. El monto no coincide con el comprobante."
+              rows={3}
+              maxLength={1000}
+            />
+          </div>
+
+          <p className="rounded-md border border-amber-100 bg-amber-50 px-3 py-2 text-[10px] text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+            El abono quedará pendiente de corrección. Se mantendrá la preparación en pausa
+            hasta corregir o reemplazar el comprobante.
+          </p>
+
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button variant="outline" onClick={() => setRejectOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleReject}
+              disabled={!rejectReason.trim()}
+            >
+              Rechazar abono
             </Button>
           </DialogFooter>
         </DialogContent>

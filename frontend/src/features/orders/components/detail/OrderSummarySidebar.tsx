@@ -14,6 +14,7 @@ import type {
 } from '../../types/order-negotiation.types';
 import type {
   OrderPayment,
+  PreparationAuthorization,
   PreparationRequest,
   ReservedWorkflowStage,
 } from '../../types/order-payments.types';
@@ -25,7 +26,12 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_MODALITY_LABELS,
 } from '../../utils/order-negotiation';
-import { formatPaymentDate } from '../../utils/order-payments';
+import {
+  formatPaymentDate,
+  getApprovedPaymentsTotal,
+  getAuthorizedQuantityByItem,
+  getPendingPaymentsTotal,
+} from '../../utils/order-payments';
 import { formatOrderDate, formatOrderMoney } from '../../utils/format';
 import { OrderReserveAction } from './OrderReserveAction';
 
@@ -43,9 +49,11 @@ interface Props {
   workflowStage?: ReservedWorkflowStage;
   payments?: OrderPayment[];
   preparation?: PreparationRequest | null;
+  authorizations?: PreparationAuthorization[];
   onSave: () => void;
   onReserved: () => void;
   onRequestPreparation?: () => void;
+  onAuthorizePreparation?: () => void;
 }
 
 function SummaryLabel({ children }: { children: string }) {
@@ -89,22 +97,50 @@ export function OrderSummarySidebar({
   isDirty,
   isSaving,
   workflowStage,
+  payments = [],
   preparation,
+  authorizations = [],
   onSave,
   onReserved,
   onRequestPreparation,
+  onAuthorizePreparation,
 }: Props) {
   const isNegotiation = order.status === 'DRAFT' || order.status === 'NEGOTIATION';
   const reservedStage =
     workflowStage ?? (order.status === 'RESERVED' ? 'RESERVED' : undefined);
   const isReserved = reservedStage === 'RESERVED';
   const isPaymentProcessing = reservedStage === 'PAYMENT_PROCESSING';
+  const isPreparation = reservedStage === 'PREPARATION';
   const isReservedLike = Boolean(reservedStage);
+  const totalUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const authorizedByItem = getAuthorizedQuantityByItem(authorizations);
+  const authorizedUnits = Object.values(authorizedByItem).reduce(
+    (sum, value) => sum + value,
+    0
+  );
+  const remainingUnits = Math.max(0, totalUnits - authorizedUnits);
+  const approvedTotal = getApprovedPaymentsTotal(payments);
+  const pendingTotal = getPendingPaymentsTotal(payments);
+  const rejectedCount = payments.filter(
+    (payment) => payment.status === 'REJECTED'
+  ).length;
+  const paymentBalance = Math.max(0, order.total - approvedTotal);
+  const canAuthorize =
+    approvedTotal > 0 && rejectedCount === 0 && remainingUnits > 0;
+  const authorizationHelper =
+    rejectedCount > 0
+      ? 'Corrige los abonos rechazados para habilitar la autorización.'
+      : approvedTotal === 0
+        ? 'Aprueba al menos un abono para autorizar la preparación.'
+        : remainingUnits === 0
+          ? 'Todas las unidades ya están autorizadas.'
+          : `${remainingUnits} unidades disponibles para ${
+              isPreparation ? 'una nueva autorización' : 'autorizar la preparación'
+            }.`;
   const primaryContact = order.contacts.find((contact) => contact.isMain) ?? order.contacts[0];
   const { advanceAmount, balanceAmount } = getAdvanceBreakdown(order.total, values.economic);
   const taxRate = order.items[0]?.taxRate ?? 15;
   const delivery = values.delivery;
-  const totalUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
   const readyToReserve = completion.ready && order.status === 'NEGOTIATION';
 
   const handleEditProducts = () => {
@@ -235,6 +271,16 @@ export function OrderSummarySidebar({
                     <p className="text-[10px] text-gray-500 dark:text-slate-400">
                       {item.variantSku} · {item.quantity} × {formatOrderMoney(item.unitPrice)}
                     </p>
+                    {isPreparation && (
+                      <p className="text-[10px] text-gray-400 dark:text-slate-500">
+                        {authorizedByItem[item.id] ?? 0} autorizadas ·{' '}
+                        {Math.max(
+                          0,
+                          item.quantity - (authorizedByItem[item.id] ?? 0)
+                        )}{' '}
+                        por autorizar
+                      </p>
+                    )}
                   </div>
                   <span className="shrink-0 text-[11px] font-semibold text-gray-900 dark:text-slate-100">
                     {formatOrderMoney(item.total)}
@@ -338,6 +384,30 @@ export function OrderSummarySidebar({
                 {formatOrderMoney(order.totals.total)}
               </span>
             </div>
+            {(isPaymentProcessing || isPreparation) && (
+              <div className="mt-1 space-y-1 border-t border-gray-100 pt-1.5 text-[10px] dark:border-slate-800">
+                <div className="flex justify-between">
+                  <span className="text-emerald-700 dark:text-emerald-300">
+                    Abonos aprobados
+                  </span>
+                  <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                    {formatOrderMoney(approvedTotal)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500 dark:text-slate-400">Saldo pendiente</span>
+                  <span className="font-medium text-gray-800 dark:text-slate-200">
+                    {formatOrderMoney(paymentBalance)}
+                  </span>
+                </div>
+                {pendingTotal > 0 && (
+                  <div className="flex justify-between text-amber-700 dark:text-amber-300">
+                    <span>Abonos pendientes de validación</span>
+                    <span className="font-medium">{formatOrderMoney(pendingTotal)}</span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -358,14 +428,32 @@ export function OrderSummarySidebar({
           <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800">
             <Button
               type="button"
-              disabled
-              className="w-full gap-2 bg-blue-600 text-gray-50 dark:text-slate-100"
+              onClick={onAuthorizePreparation}
+              disabled={!canAuthorize || !onAuthorizePreparation}
+              className="w-full gap-2 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
             >
               <Send className="h-4 w-4" />
               Autorizar preparación
             </Button>
             <p className="mt-1.5 text-[10px] text-gray-400 dark:text-slate-500">
-              Completa la revisión de los abonos pendientes para habilitar la autorización.
+              {authorizationHelper}
+            </p>
+          </div>
+        )}
+
+        {isPreparation && (
+          <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800">
+            <Button
+              type="button"
+              onClick={onAuthorizePreparation}
+              disabled={!canAuthorize || !onAuthorizePreparation}
+              className="w-full gap-2 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+            >
+              <Send className="h-4 w-4" />
+              Autorizar nueva preparación
+            </Button>
+            <p className="mt-1.5 text-[10px] text-gray-400 dark:text-slate-500">
+              {authorizationHelper}
             </p>
           </div>
         )}

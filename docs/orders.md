@@ -226,9 +226,19 @@ Kommo:
       económicas y observaciones. “Enviar solicitud” marca los abonos como
       pendientes de validación.
   - La etapa siguiente “Procesando pago” se simula localmente (el pedido sigue
-    `RESERVED` en PostgreSQL): badge y timeline en Pago, card “Validación de
-    abonos”, abonos pendientes y botón “Autorizar preparación” deshabilitado.
-    Falta backend de pagos/aprobaciones para persistir y sincronizar el listado.
+    `RESERVED` en PostgreSQL): badge y timeline en Pago y card “Validación de
+    abonos”. Gerencia puede aprobar o rechazar abonos; el rechazo exige motivo,
+    muestra el abono como “Rechazado / requiere corrección” y habilita la
+    corrección y reenvío con justificación.
+  - Con abonos aprobados se puede abrir “Autorizar preparación”: modalidad
+    completa o parcial, cantidades por producto, facturación (pedido completo,
+    solo autorizados o posterior) y observaciones. La confirmación crea una
+    orden de preparación local y deja el pedido en “En preparación”, con
+    autorizaciones, abonos, saldo y nuevas autorizaciones sobre las unidades
+    restantes.
+  - Todo el flujo de abonos/aprobación/autorización es local (`sessionStorage`);
+    el backend aún no persiste pagos, validaciones ni órdenes de preparación.
+    El listado sigue mostrando el estado real de PostgreSQL.
   - Para estados posteriores se mantienen las acciones reales por estado
     (preparación, despacho, en ruta, entrega y cancelación) y el historial se
     muestra en la barra de actividad inferior.
@@ -265,9 +275,9 @@ Kommo:
 - Reserva local de stock en el ERP para evitar sobreventa entre validación y
   reserva; hoy la validación es puntual.
 - Mapeo y movimiento real de la tarjeta en Kommo (hoy solo nota).
-- Modelos y UI de pagos, comprobantes, logística e incidencias. Mientras no
-  existan, el listado no puede mostrar estados como “Procesando pago” o
-  “Entrega parcial”.
+- Backend de pagos, validación de abonos, aprobaciones, órdenes de preparación
+  y facturación; la UI actual los simula localmente. Mientras no existan, el
+  listado no puede mostrar estados como “Procesando pago” o “Entrega parcial”.
 - Acciones del menú contextual pendientes: editar pedido, duplicar pedido y
   cambiar responsable.
 - Separar “Guardar borrador” de “Crear pedido” en el wizard; hoy ambas acciones

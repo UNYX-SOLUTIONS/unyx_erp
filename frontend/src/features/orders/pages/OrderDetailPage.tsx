@@ -13,6 +13,7 @@ import { useOrderNegotiation } from '../hooks/useOrderNegotiation';
 import { useOrderReservedWorkflow } from '../hooks/useOrderReservedWorkflow';
 import { getOrderErrorMessage } from '../utils/errors';
 import { OrderActivityBar } from '../components/detail/OrderActivityBar';
+import { OrderAuthorizationSheet } from '../components/detail/OrderAuthorizationSheet';
 import { OrderDetailHeader } from '../components/detail/OrderDetailHeader';
 import { OrderManagementPanel } from '../components/detail/OrderManagementPanel';
 import { OrderPaymentSheet } from '../components/detail/OrderPaymentSheet';
@@ -24,6 +25,7 @@ import type { OrderDetailDto } from '../types/order-api.types';
 import type {
   OrderPayment,
   OrderPaymentInput,
+  PreparationAuthorizationInput,
   PreparationRequest,
   ReservedWorkflowStage,
 } from '../types/order-payments.types';
@@ -62,15 +64,26 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
   const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
   const [editingPayment, setEditingPayment] = useState<OrderPayment | null>(null);
   const [preparationSheetOpen, setPreparationSheetOpen] = useState(false);
+  const [authorizationSheetOpen, setAuthorizationSheetOpen] = useState(false);
 
-  const effectiveStage: OrderWorkflowStage =
-    !isArchived && order.status === 'RESERVED' && workflow.stage === 'PAYMENT_PROCESSING'
+  const isLocalPayment =
+    !isArchived &&
+    order.status === 'RESERVED' &&
+    workflow.stage === 'PAYMENT_PROCESSING';
+  const isLocalPreparation =
+    !isArchived &&
+    order.status === 'RESERVED' &&
+    workflow.stage === 'PREPARATION';
+  const effectiveStage: OrderWorkflowStage = isLocalPreparation
+    ? 'PICKING'
+    : isLocalPayment
       ? 'PAYMENT_PROCESSING'
       : order.status;
-  const reservedStage: ReservedWorkflowStage | undefined =
-    effectiveStage === 'PAYMENT_PROCESSING'
+  const reservedStage: ReservedWorkflowStage | undefined = isLocalPreparation
+    ? 'PREPARATION'
+    : isLocalPayment
       ? 'PAYMENT_PROCESSING'
-      : effectiveStage === 'RESERVED'
+      : order.status === 'RESERVED' && !isArchived
         ? 'RESERVED'
         : undefined;
 
@@ -100,10 +113,14 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
     );
   }, [canEdit, order.id, order.status, startNegotiation]);
 
-  const steps = buildOrderProgressSteps(effectiveStage, order.statusHistory);
+  const steps = buildOrderProgressSteps(effectiveStage, order.statusHistory, {
+    paymentCompleted: isLocalPreparation,
+  });
   const activity = buildOrderActivity(order.statusHistory);
   const showStatusActions =
     !isArchived &&
+    !isLocalPayment &&
+    !isLocalPreparation &&
     ((autoStartFailed && order.status === 'DRAFT') ||
       effectiveStage === 'PICKING' ||
       effectiveStage === 'DISPATCHED' ||
@@ -144,10 +161,45 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
     toast.success('Abono eliminado.');
   };
 
+  const handleValidatePayment = (payment: OrderPayment, input: OrderPaymentInput) => {
+    workflow.validatePayment(payment.id, input);
+    setPaymentSheetOpen(false);
+    setEditingPayment(null);
+    toast.success('Abono aprobado.');
+  };
+
+  const handleRejectPayment = (
+    payment: OrderPayment,
+    input: OrderPaymentInput,
+    reason: string
+  ) => {
+    workflow.rejectPayment(payment.id, input, reason);
+    setPaymentSheetOpen(false);
+    setEditingPayment(null);
+    toast.success('Abono rechazado. Queda pendiente de corrección.');
+  };
+
+  const handleResubmitPayment = (
+    payment: OrderPayment,
+    input: OrderPaymentInput,
+    correctionReason: string
+  ) => {
+    workflow.resubmitPayment(payment.id, input, correctionReason);
+    setPaymentSheetOpen(false);
+    setEditingPayment(null);
+    toast.success('Abono reenviado para validación.');
+  };
+
   const handleSubmitPreparation = (request: PreparationRequest) => {
     workflow.submitPreparation(request);
     setPreparationSheetOpen(false);
     toast.success('Solicitud enviada. El pedido pasa a procesamiento de pago.');
+  };
+
+  const handleSubmitAuthorization = (input: PreparationAuthorizationInput) => {
+    workflow.authorizePreparation(input);
+    setAuthorizationSheetOpen(false);
+    toast.success('Preparación autorizada. El pedido pasa a preparación.');
   };
 
   return (
@@ -188,6 +240,7 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
           canEdit={canEdit}
           workflowStage={reservedStage}
           payments={workflow.payments}
+          authorizations={workflow.authorizations}
           onRegisterPayment={openRegisterPayment}
           onEditPayment={openEditPayment}
         />
@@ -201,9 +254,11 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
           workflowStage={reservedStage}
           payments={workflow.payments}
           preparation={workflow.preparation}
+          authorizations={workflow.authorizations}
           onSave={handleSave}
           onReserved={() => negotiation.saveDraft()}
           onRequestPreparation={() => setPreparationSheetOpen(true)}
+          onAuthorizePreparation={() => setAuthorizationSheetOpen(true)}
         />
       </div>
 
@@ -223,6 +278,9 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
         }}
         onSave={handleSavePayment}
         onDelete={handleDeletePayment}
+        onValidate={handleValidatePayment}
+        onReject={handleRejectPayment}
+        onResubmit={handleResubmitPayment}
       />
 
       <OrderPreparationRequestSheet
@@ -233,6 +291,17 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
         open={preparationSheetOpen}
         onOpenChange={setPreparationSheetOpen}
         onSubmit={handleSubmitPreparation}
+      />
+
+      <OrderAuthorizationSheet
+        order={order}
+        values={negotiation.values}
+        payments={workflow.payments}
+        authorizations={workflow.authorizations}
+        preparation={workflow.preparation}
+        open={authorizationSheetOpen}
+        onOpenChange={setAuthorizationSheetOpen}
+        onSubmit={handleSubmitAuthorization}
       />
     </div>
   );

@@ -20,7 +20,7 @@ import { formatOrderMoney } from '../../utils/format';
 interface Props {
   order: OrderDetailDto;
   payments: OrderPayment[];
-  variant: 'registered' | 'validation';
+  variant: 'registered' | 'validation' | 'preparation';
   onRegister: () => void;
   onEdit: (payment: OrderPayment) => void;
 }
@@ -32,6 +32,8 @@ const STATUS_CLASSES: Record<OrderPaymentStatus, string> = {
     'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
   VALIDATED:
     'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
+  REJECTED:
+    'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300',
 };
 
 function PaymentStat({
@@ -72,18 +74,37 @@ export function OrderPaymentsCard({
   const approvedTotal = getApprovedPaymentsTotal(payments);
   const pendingTotal = getPendingPaymentsTotal(payments);
   const isValidation = variant === 'validation';
-  const appliedTotal = isValidation ? approvedTotal : registeredTotal;
+  const isPreparation = variant === 'preparation';
+  const usesApprovedTotal = isValidation || isPreparation;
+  const appliedTotal = usesApprovedTotal ? approvedTotal : registeredTotal;
   const balance = Math.max(0, Math.round((order.total - appliedTotal) * 100) / 100);
   const approvedWidth = order.total > 0 ? (approvedTotal / order.total) * 100 : 0;
   const pendingWidth = order.total > 0 ? (pendingTotal / order.total) * 100 : 0;
+  const pendingCount = payments.filter(
+    (payment) => payment.status === 'PENDING_VALIDATION'
+  ).length;
+  const approvedCount = payments.filter(
+    (payment) => payment.status === 'VALIDATED'
+  ).length;
+  const rejectedCount = payments.filter(
+    (payment) => payment.status === 'REJECTED'
+  ).length;
 
-  const summary = isValidation
-    ? payments.length === 0
-      ? 'Sin abonos por validar'
-      : `${payments.length} ${payments.length === 1 ? 'abono' : 'abonos'} por validar`
-    : payments.length === 0
-      ? 'Sin comprobantes registrados'
-      : `${payments.length} ${payments.length === 1 ? 'abono registrado' : 'abonos registrados'}`;
+  const summary = isPreparation
+    ? `${approvedCount} abonos aprobados · Saldo ${formatOrderMoney(balance)}`
+    : isValidation
+      ? payments.length === 0
+        ? 'Sin abonos por validar'
+        : pendingCount === payments.length
+          ? `${payments.length} ${payments.length === 1 ? 'abono registrado' : 'abonos registrados'}`
+          : `${approvedCount} aprobados${
+              rejectedCount > 0 ? ` · ${rejectedCount} rechazados` : ''
+            }${pendingCount > 0 ? ` · ${pendingCount} pendientes` : ''} · ${formatOrderMoney(
+              approvedTotal
+            )}`
+      : payments.length === 0
+        ? 'Sin comprobantes registrados'
+        : `${payments.length} ${payments.length === 1 ? 'abono registrado' : 'abonos registrados'}`;
 
   return (
     <section className="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
@@ -98,7 +119,11 @@ export function OrderPaymentsCard({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span className="text-sm font-semibold text-gray-900 dark:text-slate-100">
-            {isValidation ? 'Validación de abonos' : 'Registro de abonos'}
+            {isPreparation
+              ? 'Abonos y saldo del pedido'
+              : isValidation
+                ? 'Validación de abonos'
+                : 'Registro de abonos'}
           </span>
           <span className="truncate text-xs text-gray-500 dark:text-slate-400">{summary}</span>
         </button>
@@ -120,18 +145,18 @@ export function OrderPaymentsCard({
           <div className="grid gap-2 sm:grid-cols-3">
             <PaymentStat label="Total del pedido" value={formatOrderMoney(order.total)} />
             <PaymentStat
-              label={isValidation ? 'Abonos aprobados' : 'Abonos registrados'}
+              label={usesApprovedTotal ? 'Abonos aprobados' : 'Abonos registrados'}
               value={formatOrderMoney(appliedTotal)}
               muted={appliedTotal === 0}
             />
             <PaymentStat
-              label={isValidation ? 'Saldo pendiente' : 'Saldo estimado'}
+              label={usesApprovedTotal ? 'Saldo pendiente' : 'Saldo estimado'}
               value={formatOrderMoney(balance)}
             />
           </div>
 
           <div className="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
-            {isValidation ? (
+            {usesApprovedTotal ? (
               <div className="flex h-full w-full">
                 <span className="bg-emerald-500" style={{ width: `${approvedWidth}%` }} />
                 <span className="bg-amber-400" style={{ width: `${pendingWidth}%` }} />
@@ -144,7 +169,7 @@ export function OrderPaymentsCard({
             )}
           </div>
 
-          {isValidation && pendingTotal > 0 && (
+          {usesApprovedTotal && pendingTotal > 0 && (
             <p className="text-[10px] text-amber-700 dark:text-amber-300">
               {formatOrderMoney(pendingTotal)} pendientes de validación.
             </p>
@@ -226,6 +251,11 @@ export function OrderPaymentsCard({
                             {payment.fileName}
                           </span>
                         )}
+                        {payment.status === 'REJECTED' && payment.rejectionReason && (
+                          <span className="mt-0.5 block text-[10px] text-red-600 dark:text-red-400">
+                            Motivo: {payment.rejectionReason} · Requiere corrección
+                          </span>
+                        )}
                       </span>
 
                       <span className="shrink-0 text-xs font-semibold text-gray-900 dark:text-slate-100">
@@ -240,9 +270,11 @@ export function OrderPaymentsCard({
           </div>
 
           <p className="text-[10px] text-gray-400 dark:text-slate-500">
-            {isValidation
-              ? 'La autorización de preparación se habilitará cuando Gerencia valide los abonos.'
-              : 'Los abonos serán validados por Gerencia al solicitar la aprobación de la preparación.'}
+            {isPreparation
+              ? 'Los abonos pendientes de validación se revisarán por Gerencia.'
+              : isValidation
+                ? 'Los abonos deben ser validados por Gerencia para aprobar el pago del pedido.'
+                : 'Los abonos serán validados por Gerencia al solicitar la aprobación de la preparación.'}
           </p>
         </div>
       )}

@@ -1,6 +1,11 @@
 // frontend/src/features/orders/utils/order-payments.ts
 
-import type { OrderPayment, OrderPaymentMethod, OrderPaymentStatus } from '../types/order-payments.types';
+import type {
+  OrderPayment,
+  OrderPaymentMethod,
+  OrderPaymentStatus,
+  PreparationAuthorization,
+} from '../types/order-payments.types';
 
 export const PAYMENT_METHOD_LABELS: Record<OrderPaymentMethod, string> = {
   TRANSFERENCIA: 'Transferencia bancaria',
@@ -13,7 +18,8 @@ export const PAYMENT_METHOD_LABELS: Record<OrderPaymentMethod, string> = {
 export const PAYMENT_STATUS_LABELS: Record<OrderPaymentStatus, string> = {
   REGISTERED: 'Registrado',
   PENDING_VALIDATION: 'Pendiente de validación',
-  VALIDATED: 'Validado',
+  VALIDATED: 'Aprobado',
+  REJECTED: 'Rechazado',
 };
 
 export function getPaymentsTotal(payments: OrderPayment[]): number {
@@ -40,8 +46,37 @@ export function getPendingPaymentsTotal(payments: OrderPayment[]): number {
   );
 }
 
+export function getRejectedPaymentsCount(payments: OrderPayment[]): number {
+  return payments.filter((payment) => payment.status === 'REJECTED').length;
+}
+
 export function getNextPaymentNumber(payments: OrderPayment[]): number {
   return payments.reduce((max, payment) => Math.max(max, payment.number), 0) + 1;
+}
+
+export function getAuthorizedQuantityByItem(
+  authorizations: PreparationAuthorization[]
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  for (const authorization of authorizations) {
+    for (const item of authorization.items) {
+      result[item.itemId] = (result[item.itemId] ?? 0) + item.authorizedQuantity;
+    }
+  }
+  return result;
+}
+
+export function getAuthorizedTotals(authorizations: PreparationAuthorization[]): {
+  units: number;
+  value: number;
+} {
+  return authorizations.reduce(
+    (totals, authorization) => ({
+      units: totals.units + authorization.authorizedUnits,
+      value: totals.value + authorization.authorizedValue,
+    }),
+    { units: 0, value: 0 }
+  );
 }
 
 export function formatPaymentFileSize(bytes: number | null): string {
