@@ -36,8 +36,12 @@ export function useOrderReservedWorkflow(order: OrderDetailDto) {
       return;
     }
     initializedOrderRef.current = order.number;
-    setState(readReservedWorkflow(order.number));
-  }, [order.number]);
+    setState({
+      ...readReservedWorkflow(order.number),
+      orderNumber: order.number,
+      customerName: order.customer.name,
+    });
+  }, [order.number, order.customer.name]);
 
   const persist = (updater: (current: OrderReservedWorkflowState) => OrderReservedWorkflowState) => {
     setState((current) => {

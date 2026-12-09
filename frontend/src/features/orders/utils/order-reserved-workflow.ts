@@ -7,6 +7,8 @@ const STORAGE_PREFIX = 'unyx:order-reserved-workflow:';
 export function emptyReservedWorkflow(): OrderReservedWorkflowState {
   return {
     stage: 'RESERVED',
+    orderNumber: '',
+    customerName: '',
     payments: [],
     preparation: null,
     authorizations: [],
@@ -30,6 +32,10 @@ export function readReservedWorkflow(orderNumber: string): OrderReservedWorkflow
           : parsed.stage === 'PAYMENT_PROCESSING'
             ? 'PAYMENT_PROCESSING'
             : 'RESERVED',
+      orderNumber:
+        typeof parsed.orderNumber === 'string' ? parsed.orderNumber : '',
+      customerName:
+        typeof parsed.customerName === 'string' ? parsed.customerName : '',
       payments: Array.isArray(parsed.payments)
         ? parsed.payments.map((payment) => ({
             ...payment,

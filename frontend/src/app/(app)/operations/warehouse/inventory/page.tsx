@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import { ProductsPageContent } from '@/features/ai-knowledge-base/products/components/ProductsPageContent';
+import { InventoryPageContent } from '@/features/warehouse/inventory/components/InventoryPageContent';
 
 export const metadata: Metadata = {
   title: 'Inventario',
 };
 
 export default function InventoryPage() {
-  return <ProductsPageContent />;
+  return <InventoryPageContent />;
 }

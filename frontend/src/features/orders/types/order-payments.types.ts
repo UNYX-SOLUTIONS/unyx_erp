@@ -119,6 +119,8 @@ export type ReservedWorkflowStage = 'RESERVED' | 'PAYMENT_PROCESSING' | 'PREPARA
 
 export interface OrderReservedWorkflowState {
   stage: ReservedWorkflowStage;
+  orderNumber: string;
+  customerName: string;
   payments: OrderPayment[];
   preparation: PreparationRequest | null;
   authorizations: PreparationAuthorization[];
