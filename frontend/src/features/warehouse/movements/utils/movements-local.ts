@@ -1,0 +1,176 @@
+// frontend/src/features/warehouse/movements/utils/movements-local.ts
+
+import type { Warehouse } from '@/features/warehouses/types/warehouse-types';
+import type {
+  InventoryLocalReservation,
+  InventoryMovement,
+  InventoryProduct,
+} from '@/features/warehouse/inventory/types/inventory.types';
+import { getVariantAllocations } from '@/features/warehouse/inventory/utils/inventory-local';
+import type { MovementImpact, MovementRow } from '../types/movement.types';
+
+interface BuildInput {
+  products: InventoryProduct[];
+  warehouses: Warehouse[];
+  defaultWarehouseId: string | null;
+  distributions: Record<string, Record<string, number>>;
+  reservations: InventoryLocalReservation[];
+  movements: InventoryMovement[];
+  reservedBySku: Record<string, number>;
+}
+
+function emptyImpact(): MovementImpact {
+  return {
+    physicalBefore: 0,
+    physicalAfter: 0,
+    reservedBefore: 0,
+    reservedAfter: 0,
+    unavailableBefore: 0,
+    unavailableAfter: 0,
+    availableBefore: 0,
+    availableAfter: 0,
+  };
+}
+
+export function buildMovementRows({
+  products,
+  warehouses,
+  defaultWarehouseId,
+  distributions,
+  reservations,
+  movements,
+  reservedBySku,
+}: BuildInput): MovementRow[] {
+  const warehouseById = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse]));
+  const variantBySku = new Map<
+    string,
+    { product: InventoryProduct; variant: InventoryProduct['variants'][number] }
+  >();
+  const variantById = new Map<
+    string,
+    { product: InventoryProduct; variant: InventoryProduct['variants'][number] }
+  >();
+  for (const product of products) {
+    for (const variant of product.variants) {
+      variantBySku.set(variant.sku, { product, variant });
+      variantById.set(variant.id, { product, variant });
+    }
+  }
+
+  const rows: Omit<MovementRow, 'code'>[] = [];
+  const cumulativeReserved = new Map<string, number>();
+
+  const sortedReservations = [...reservations].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
+
+  for (const reservation of sortedReservations) {
+    const lookup = variantBySku.get(reservation.variantSku);
+    const variant = lookup?.variant ?? null;
+    const product = lookup?.product ?? null;
+    const allocations = variant
+      ? getVariantAllocations(
+          variant,
+          distributions[variant.id],
+          defaultWarehouseId
+        ).sort((a, b) => b.quantity - a.quantity)
+      : [];
+    const primaryAllocation = allocations[0] ?? null;
+    const warehouse = primaryAllocation
+      ? warehouseById.get(primaryAllocation.warehouseId) ?? null
+      : null;
+    const physical = variant?.physicalStock ?? 0;
+    const currentReserved = reservedBySku[reservation.variantSku] ?? 0;
+    const beforeReserved = cumulativeReserved.get(reservation.variantSku) ?? 0;
+    const afterReserved = beforeReserved + reservation.reservedQuantity;
+    cumulativeReserved.set(reservation.variantSku, afterReserved);
+
+    rows.push({
+      id: reservation.id,
+      kind: 'RESERVATION',
+      occurredAt: reservation.createdAt,
+      productName: product?.name ?? reservation.productName,
+      productSku: product?.sku ?? '',
+      variantId: variant?.id ?? null,
+      variantSku: reservation.variantSku,
+      variantName: variant?.name ?? '',
+      imageUrl: variant?.imageUrl ?? product?.imageUrl ?? null,
+      category: product?.line ?? product?.category ?? null,
+      warehouseId: warehouse?.id ?? null,
+      warehouseCode: warehouse?.code ?? null,
+      warehouseName: warehouse?.name ?? null,
+      quantity: reservation.reservedQuantity,
+      reference: reservation.orderNumber,
+      responsible: 'Asesor',
+      syncStatus: 'CONTIFICO',
+      origin: 'Módulo de Pedidos',
+      notes: `Reserva generada desde el pedido ${reservation.orderNumber}.`,
+      orderNumber: reservation.orderNumber,
+      impact: {
+        physicalBefore: physical,
+        physicalAfter: physical,
+        reservedBefore: beforeReserved,
+        reservedAfter: afterReserved,
+        unavailableBefore: 0,
+        unavailableAfter: 0,
+        availableBefore: Math.max(0, physical - beforeReserved),
+        availableAfter: Math.max(0, physical - afterReserved),
+      },
+    });
+  }
+
+  for (const movement of movements) {
+    const lookup =
+      variantById.get(movement.variantId) ??
+      variantBySku.get(movement.variantSku) ??
+      null;
+    const variant = lookup?.variant ?? null;
+    const product = lookup?.product ?? null;
+    const warehouse = movement.warehouseId
+      ? warehouseById.get(movement.warehouseId) ?? null
+      : null;
+    const physical = variant?.physicalStock ?? 0;
+    const reserved = variant ? reservedBySku[variant.sku] ?? 0 : 0;
+
+    rows.push({
+      id: movement.id,
+      kind: 'TRANSFER',
+      occurredAt: movement.createdAt,
+      productName: product?.name ?? movement.variantSku,
+      productSku: product?.sku ?? '',
+      variantId: variant?.id ?? movement.variantId,
+      variantSku: movement.variantSku,
+      variantName: variant?.name ?? '',
+      imageUrl: variant?.imageUrl ?? product?.imageUrl ?? null,
+      category: product?.line ?? product?.category ?? null,
+      warehouseId: warehouse?.id ?? null,
+      warehouseCode: warehouse?.code ?? null,
+      warehouseName: warehouse?.name ?? null,
+      quantity: movement.quantity,
+      reference: movement.reference,
+      responsible: movement.responsible,
+      syncStatus: 'ERP',
+      origin: 'Módulo de Bodega',
+      notes: movement.reference,
+      orderNumber: null,
+      impact: {
+        ...emptyImpact(),
+        physicalBefore: physical,
+        physicalAfter: physical,
+        reservedBefore: reserved,
+        reservedAfter: reserved,
+        availableBefore: Math.max(0, physical - reserved),
+        availableAfter: Math.max(0, physical - reserved),
+      },
+    });
+  }
+
+  const sorted = rows.sort(
+    (a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()
+  );
+
+  return sorted.map((row, index) => ({
+    ...row,
+    code: `MOV-${String(85 + sorted.length - 1 - index).padStart(4, '0')}`,
+  }));
+}

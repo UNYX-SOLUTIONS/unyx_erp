@@ -1,0 +1,62 @@
+// frontend/src/features/warehouse/movements/hooks/useMovementRows.ts
+
+'use client';
+
+import { useMemo } from 'react';
+import {
+  useInventoryLocalState,
+  useInventoryProducts,
+  useInventoryWarehouses,
+} from '@/features/warehouse/inventory/hooks/useInventoryData';
+import { buildMovementRows } from '../utils/movements-local';
+
+export function useMovementRows() {
+  const productsQuery = useInventoryProducts();
+  const { warehouses, defaultWarehouse } = useInventoryWarehouses();
+  const local = useInventoryLocalState();
+  const products = useMemo(
+    () => productsQuery.data ?? [],
+    [productsQuery.data]
+  );
+
+  const rows = useMemo(
+    () =>
+      buildMovementRows({
+        products,
+        warehouses,
+        defaultWarehouseId: defaultWarehouse?.id ?? null,
+        distributions: local.distributions,
+        reservations: local.reservations,
+        movements: local.movements,
+        reservedBySku: local.reservedBySku,
+      }),
+    [
+      defaultWarehouse?.id,
+      local.distributions,
+      local.movements,
+      local.reservations,
+      local.reservedBySku,
+      products,
+      warehouses,
+    ]
+  );
+
+  const summary = useMemo(() => {
+    return {
+      total: rows.length,
+      ingress: rows.filter((row) => row.kind === 'IN').length,
+      egress: rows.filter((row) => row.kind === 'OUT').length,
+      pendingSync: rows.filter((row) => row.syncStatus === 'ERP').length,
+    };
+  }, [rows]);
+
+  return {
+    rows,
+    summary,
+    warehouses,
+    isLoading: productsQuery.isLoading,
+    isError: productsQuery.isError,
+    refetch: productsQuery.refetch,
+    reloadReservations: local.reloadReservations,
+  };
+}
