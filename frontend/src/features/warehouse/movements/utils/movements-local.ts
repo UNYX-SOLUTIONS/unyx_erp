@@ -9,6 +9,50 @@ import type {
 import { getVariantAllocations } from '@/features/warehouse/inventory/utils/inventory-local';
 import type { MovementImpact, MovementRow } from '../types/movement.types';
 
+export interface ActiveBlockInfo {
+  movement: InventoryMovement;
+  released: number;
+  remaining: number;
+}
+
+export function getActiveBlocks(
+  movements: InventoryMovement[],
+  variantSku: string,
+  warehouseId?: string | null
+): ActiveBlockInfo[] {
+  const releases = movements.filter((movement) => movement.type === 'RELEASE');
+  return movements
+    .filter(
+      (movement) =>
+        movement.type === 'BLOCK' &&
+        movement.variantSku === variantSku &&
+        (!warehouseId || movement.warehouseId === warehouseId)
+    )
+    .map((movement) => {
+      const released = releases
+        .filter((release) => release.sourceReference === movement.reference)
+        .reduce((sum, release) => sum + release.quantity, 0);
+      return { movement, released, remaining: movement.quantity - released };
+    })
+    .filter((block) => block.remaining > 0)
+    .sort(
+      (a, b) =>
+        new Date(b.movement.createdAt).getTime() -
+        new Date(a.movement.createdAt).getTime()
+    );
+}
+
+export function getBlockedQuantity(
+  movements: InventoryMovement[],
+  variantSku: string,
+  warehouseId?: string | null
+): number {
+  return getActiveBlocks(movements, variantSku, warehouseId).reduce(
+    (sum, block) => sum + block.remaining,
+    0
+  );
+}
+
 interface BuildInput {
   products: InventoryProduct[];
   warehouses: Warehouse[];

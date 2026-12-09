@@ -36,6 +36,8 @@ import { useMovementRows } from '../hooks/useMovementRows';
 import type { MovementKind, MovementRow, MovementSyncStatus } from '../types/movement.types';
 import { InventoryAdjustmentSheet } from './InventoryAdjustmentSheet';
 import { InventoryBlockSheet } from './InventoryBlockSheet';
+import { InventoryReleaseSheet } from './InventoryReleaseSheet';
+import { InventoryTransferSheet } from './InventoryTransferSheet';
 import { MovementDetailSheet } from './MovementDetailSheet';
 import { NewMovementDialog, type NewMovementKind } from './NewMovementDialog';
 
@@ -164,6 +166,7 @@ export function MovementsPageContent() {
     defaultWarehouseId,
     reservedBySku,
     registerMovement,
+    movements,
     isLoading,
     isError,
     refetch,
@@ -179,6 +182,8 @@ export function MovementsPageContent() {
   const [newMovementOpen, setNewMovementOpen] = useState(false);
   const [adjustmentOpen, setAdjustmentOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -669,12 +674,11 @@ export function MovementsPageContent() {
             setBlockOpen(true);
             return;
           }
-          toast('Nuevo movimiento', {
-            description:
-              kind === 'RELEASE'
-                ? 'La liberación de unidades se conectará en el siguiente bloque.'
-                : 'La reubicación entre ubicaciones se conectará en el siguiente bloque.',
-          });
+          if (kind === 'RELEASE') {
+            setReleaseOpen(true);
+            return;
+          }
+          setTransferOpen(true);
         }}
       />
 
@@ -697,6 +701,30 @@ export function MovementsPageContent() {
         distributions={distributions}
         defaultWarehouseId={defaultWarehouseId}
         reservedBySku={reservedBySku}
+        onRegister={registerMovement}
+      />
+
+      <InventoryReleaseSheet
+        open={releaseOpen}
+        onOpenChange={setReleaseOpen}
+        products={products}
+        warehouses={warehouses}
+        distributions={distributions}
+        defaultWarehouseId={defaultWarehouseId}
+        reservedBySku={reservedBySku}
+        movements={movements}
+        onRegister={registerMovement}
+      />
+
+      <InventoryTransferSheet
+        open={transferOpen}
+        onOpenChange={setTransferOpen}
+        products={products}
+        warehouses={warehouses}
+        distributions={distributions}
+        defaultWarehouseId={defaultWarehouseId}
+        reservedBySku={reservedBySku}
+        movements={movements}
         onRegister={registerMovement}
       />
     </div>

@@ -59,6 +59,7 @@ export function useMovementRows() {
     defaultWarehouseId: defaultWarehouse?.id ?? null,
     reservedBySku: local.reservedBySku,
     registerMovement: local.registerMovement,
+    movements: local.movements,
     isLoading: productsQuery.isLoading,
     isError: productsQuery.isError,
     refetch: productsQuery.refetch,

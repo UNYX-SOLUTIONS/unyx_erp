@@ -72,6 +72,10 @@ export interface InventoryMovement {
   warehouseId: string | null;
   responsible: string;
   notes?: string | null;
+  reason?: string | null;
+  locationCode?: string | null;
+  evidenceName?: string | null;
+  sourceReference?: string | null;
   createdAt: string;
   impact?: InventoryMovementImpact;
 }

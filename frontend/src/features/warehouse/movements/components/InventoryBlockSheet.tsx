@@ -229,6 +229,9 @@ export function InventoryBlockSheet({
       notes: `${reason}${notes.trim() ? ` · ${notes.trim()}` : ''}${
         evidenceName ? ` · Evidencia: ${evidenceName}` : ''
       }`,
+      reason,
+      locationCode,
+      evidenceName,
       impact: {
         physicalBefore: physical,
         physicalAfter: physical,

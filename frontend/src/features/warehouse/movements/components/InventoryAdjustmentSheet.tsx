@@ -255,6 +255,9 @@ export function InventoryAdjustmentSheet({
       notes: `${reason}${notes.trim() ? ` · ${notes.trim()}` : ''}${
         evidenceName ? ` · Evidencia: ${evidenceName}` : ''
       }`,
+      reason,
+      locationCode,
+      evidenceName,
       impact: {
         physicalBefore: registeredQuantity,
         physicalAfter: registeredQuantity + difference,
