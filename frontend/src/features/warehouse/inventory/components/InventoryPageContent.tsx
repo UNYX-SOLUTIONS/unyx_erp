@@ -433,6 +433,7 @@ export function InventoryPageContent() {
         }
         onViewProduct={(product) => openDetail(product)}
         onViewVariant={openDetail}
+        onEditVariant={openDetail}
         onManageLocations={openManage}
         footer={
           <DataTablePagination
