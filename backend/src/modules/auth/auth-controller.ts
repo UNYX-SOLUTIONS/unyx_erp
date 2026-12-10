@@ -12,15 +12,14 @@ import {
   setRefreshCookie,
 } from '../../utils/auth-cookies';
 import * as authService from './auth-service';
-import type { AuthServiceResult } from './auth-types';
+import type { AuthServiceResult } from './types/auth.types';
 import type {
-  AcceptInvitationInput,
   CreateWorkspaceInput,
   LoginInput,
   RefreshInput,
   RegisterInput,
   SwitchCompanyInput,
-} from './auth-schema';
+} from './dto/auth.dto';
 
 function sessionMeta(req: Request) {
   return { userAgent: req.headers['user-agent'], ipAddress: req.ip };
@@ -105,21 +104,6 @@ export const switchCompany = asyncHandler(async (req: Request, res: Response) =>
     sessionMeta(req)
   );
   sendAuthResult(res, data);
-});
-
-export const invitationInfo = asyncHandler(async (req: Request, res: Response) => {
-  const data = await authService.getInvitationByToken(req.params.token as string);
-  sendSuccess(res, data);
-});
-
-export const acceptInvitation = asyncHandler(async (req: Request, res: Response) => {
-  const data = await authService.acceptInvitation(
-    req.body as AcceptInvitationInput,
-    sessionMeta(req),
-    req.user,
-    readRefreshToken(req)
-  );
-  sendAuthResult(res, data, StatusCodes.CREATED);
 });
 
 export const createWorkspace = asyncHandler(async (req: Request, res: Response) => {

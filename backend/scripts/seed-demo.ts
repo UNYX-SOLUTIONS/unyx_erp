@@ -17,7 +17,7 @@ interface DemoProduct {
   sku: string;
   name: string;
   line: string;
-  category: string;
+  categoryName: string;
   subcategory: string;
   commercialDescription: string;
   keywords: string[];
@@ -30,7 +30,7 @@ const DEMO_PRODUCTS: DemoProduct[] = [
     sku: 'ALT-P-1042',
     name: 'Silla Sandy',
     line: 'Sillas Tapizadas',
-    category: 'Sillas Tapizadas',
+    categoryName: 'Sillas Tapizadas',
     subcategory: 'Interiores / Oficina',
     commercialDescription:
       'Silla ergonómica Sandy tapizada con soporte lumbar anatómico integrado y espuma inyectada de alta densidad.',
@@ -45,7 +45,7 @@ const DEMO_PRODUCTS: DemoProduct[] = [
     sku: 'ALT-P-2018',
     name: 'Silla Oliva',
     line: 'Sillas Tapizadas',
-    category: 'Sillas Tapizadas',
+    categoryName: 'Sillas Tapizadas',
     subcategory: 'Interiores / Comedor',
     commercialDescription: 'Silla tapizada en tono verde oliva con estructura metálica reforzada.',
     keywords: ['silla comedor', 'tapizada'],
@@ -60,7 +60,7 @@ const DEMO_PRODUCTS: DemoProduct[] = [
     sku: 'ALT-P-3845',
     name: 'Silla Antonia',
     line: 'Sillas de Oficina',
-    category: 'Sillas de Oficina',
+    categoryName: 'Sillas de Oficina',
     subcategory: 'Oficina ejecutiva',
     commercialDescription: 'Silla ejecutiva con mecanismo reclinable y base giratoria.',
     keywords: ['silla ejecutiva', 'oficina'],
@@ -74,7 +74,7 @@ const DEMO_PRODUCTS: DemoProduct[] = [
     sku: 'ALT-P-4182',
     name: 'Sillón Bilbao ARM',
     line: 'Sillas de Oficina',
-    category: 'Sillas de Oficina',
+    categoryName: 'Sillas de Oficina',
     subcategory: 'Sala de espera',
     commercialDescription: 'Sillón de brazos en estructura de madera y tapizado premium.',
     keywords: ['sillón', 'brazos'],
@@ -87,7 +87,7 @@ const DEMO_PRODUCTS: DemoProduct[] = [
     sku: 'ALT-P-5820',
     name: 'Mesa Terra',
     line: 'Bases y mesas',
-    category: 'Bases y mesas',
+    categoryName: 'Bases y mesas',
     subcategory: 'Sala / Recibidor',
     commercialDescription: 'Mesa auxiliar con tapa de madera natural y base metálica.',
     keywords: ['mesa', 'auxiliar'],
@@ -101,7 +101,7 @@ const DEMO_PRODUCTS: DemoProduct[] = [
     sku: 'ALT-P-6231',
     name: 'Silla Plástica Mónaco',
     line: 'Sillas de Plastico',
-    category: 'Sillas de Plastico',
+    categoryName: 'Sillas de Plastico',
     subcategory: 'Exteriores',
     commercialDescription: 'Silla monobloque de polipropileno resistente a la intemperie.',
     keywords: ['silla plástica', 'exterior'],
@@ -116,7 +116,7 @@ const DEMO_PRODUCTS: DemoProduct[] = [
     sku: 'ALT-P-7044',
     name: 'Taburete Alto Bari',
     line: 'Taburetes',
-    category: 'Taburetes',
+    categoryName: 'Taburetes',
     subcategory: 'Barra / Cocina',
     commercialDescription: 'Taburete alto con asiento acolchado y reposapiés cromado.',
     keywords: ['taburete', 'barra'],
@@ -130,7 +130,7 @@ const DEMO_PRODUCTS: DemoProduct[] = [
     sku: 'ALT-P-8890',
     name: 'Silla Ergonómica Praga',
     line: 'Sillas de Oficina',
-    category: 'Sillas de Oficina',
+    categoryName: 'Sillas de Oficina',
     subcategory: 'Home office',
     commercialDescription: 'Silla operativa con soporte lumbar ajustable y ruedas de silicona.',
     keywords: ['silla ergonómica', 'home office'],
@@ -156,14 +156,14 @@ async function main(): Promise<void> {
   const companyId = await resolveCompanyId();
 
   for (const product of DEMO_PRODUCTS) {
-    const parent = await prisma.kbProduct.upsert({
+    const parent = await prisma.product.upsert({
       where: { companyId_sku: { companyId, sku: product.sku } },
       create: {
         companyId,
         sku: product.sku,
         name: product.name,
         line: product.line,
-        category: product.category,
+        categoryName: product.categoryName,
         subcategory: product.subcategory,
         commercialDescription: product.commercialDescription,
         keywords: product.keywords,
@@ -175,7 +175,7 @@ async function main(): Promise<void> {
       update: {
         name: product.name,
         line: product.line,
-        category: product.category,
+        categoryName: product.categoryName,
         subcategory: product.subcategory,
         commercialDescription: product.commercialDescription,
         keywords: product.keywords,
@@ -184,7 +184,7 @@ async function main(): Promise<void> {
     });
 
     for (const [index, variant] of product.variants.entries()) {
-      await prisma.kbProductVariant.upsert({
+      await prisma.productVariant.upsert({
         where: { companyId_sku: { companyId, sku: variant.sku } },
         create: {
           companyId,

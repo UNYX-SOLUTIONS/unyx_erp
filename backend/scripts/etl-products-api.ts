@@ -262,7 +262,7 @@ async function runEtl(): Promise<void> {
     const parentData = {
       name: product.nombre,
       line: product.categoria.nombre,
-      category: product.categoria.nombre,
+      categoryName: product.categoria.nombre,
       subcategory: product.subcategoria.nombre,
       description: product.usoRecomendado ?? null,
       commercialDescription: product.descripcion ?? null,
@@ -278,7 +278,7 @@ async function runEtl(): Promise<void> {
       lastSyncedAt: new Date(),
     };
 
-    const existingParent = await prisma.kbProduct.findUnique({
+    const existingParent = await prisma.product.findUnique({
       where: { companyId_sku: { companyId, sku: parentSku } },
     });
 
@@ -287,7 +287,7 @@ async function runEtl(): Promise<void> {
     if (!existingParent) {
       counters.parentsCreated += 1;
       if (!DRY_RUN) {
-        const created = await prisma.kbProduct.create({
+        const created = await prisma.product.create({
           data: { companyId, sku: parentSku, ...parentData },
         });
         parentId = created.id;
@@ -295,7 +295,7 @@ async function runEtl(): Promise<void> {
     } else if (FORCE) {
       counters.parentsUpdated += 1;
       if (!DRY_RUN && parentId) {
-        await prisma.kbProduct.update({ where: { id: parentId }, data: parentData });
+        await prisma.product.update({ where: { id: parentId }, data: parentData });
       }
     } else {
       counters.parentsSkipped += 1;
@@ -319,21 +319,21 @@ async function runEtl(): Promise<void> {
         especificaciones: buildSpecs(variante),
       };
 
-      const existingVariant = await prisma.kbProductVariant.findUnique({
+      const existingVariant = await prisma.productVariant.findUnique({
         where: { companyId_sku: { companyId, sku: variantSku } },
       });
 
       if (!existingVariant) {
         counters.variantsCreated += 1;
         if (!DRY_RUN && parentId) {
-          await prisma.kbProductVariant.create({
+          await prisma.productVariant.create({
             data: { companyId, productId: parentId, sku: variantSku, ...variantData },
           });
         }
       } else if (FORCE) {
         counters.variantsUpdated += 1;
         if (!DRY_RUN) {
-          await prisma.kbProductVariant.update({
+          await prisma.productVariant.update({
             where: { id: existingVariant.id },
             data: variantData,
           });

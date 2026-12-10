@@ -11,7 +11,7 @@ import {
   sumOrderTotals,
   type OrderTotalsSnapshot,
 } from './orders-calculations';
-import type { CreateOrderInput } from './orders-types';
+import type { CreateOrderInput } from './types/orders.types';
 
 const PRICE_EPSILON = 0.0001;
 

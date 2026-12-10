@@ -9,7 +9,7 @@ import {
   listOrdersQuerySchema,
   orderIdParamSchema,
   updateOrderStatusSchema,
-} from './orders-schema';
+} from './dto/orders.dto';
 
 export const ordersRoutes = Router();
 

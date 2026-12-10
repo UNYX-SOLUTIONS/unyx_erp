@@ -9,7 +9,7 @@ import type {
   CreateOrderInput,
   ListOrdersQuery,
   UpdateOrderStatusInput,
-} from './orders-types';
+} from './types/orders.types';
 
 function actor(req: Request): AuthUser {
   if (!req.user) {

@@ -10,7 +10,7 @@ import {
   updateProductSchema,
   updateVariantSchema,
   variantParamsSchema,
-} from './products-schema';
+} from './dto/products.dto';
 
 export const productsRoutes = Router();
 

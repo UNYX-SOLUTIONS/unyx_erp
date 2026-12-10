@@ -9,7 +9,7 @@ import {
   updateWarehouseSchema,
   updateWarehouseStatusSchema,
   warehouseIdParamSchema,
-} from './warehouses-schema';
+} from './dto/warehouses.dto';
 
 export const warehousesRoutes = Router();
 

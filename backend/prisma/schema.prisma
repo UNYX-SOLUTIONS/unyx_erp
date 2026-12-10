@@ -27,31 +27,26 @@ model Company {
   trialEndsAt     DateTime?
   settings        Json?
   country         String        @default("EC")
-  planId          String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  plan               Plan?                @relation(fields: [planId], references: [id], onDelete: SetNull)
-  platformInvoices   PlatformInvoice[]
-  subscription       CompanySubscription?
-  billingPayments    BillingPayment[]
-  branches           Branch[]
-  warehouses         Warehouse[]
-  users              User[]
-  memberships        Membership[]
-  sessions           Session[]
-  invitations        Invitation[]
-  tenantIntegrations TenantIntegration[]
-  roles              Role[]
-  products           Product[]
-  productVariants    ProductVariant[]
-  stocks             Stock[]
-  stockMovements     StockMovement[]
-  kbProducts         KbProduct[]
-  kbProductVariants  KbProductVariant[]
-  categories         Category[]
+  branches            Branch[]
+  warehouses          Warehouse[]
+  warehouseLocations  WarehouseLocation[]
+  users               User[]
+  memberships         Membership[]
+  sessions            Session[]
+  tenantIntegrations  TenantIntegration[]
+  roles               Role[]
+  products            Product[]
+  productVariants     ProductVariant[]
+  stocks              Stock[]
+  stockMovements      StockMovement[]
+  pickingOrders       PickingOrder[]
+  warehouseTransfers  WarehouseTransfer[]
+  categories          Category[]
   customers          Customer[]
   suppliers          Supplier[]
   sales              Sale[]
@@ -75,39 +70,19 @@ model Company {
 
   @@index([taxId])
   @@index([isActive])
-  @@index([planId])
   @@map("companies")
 }
 
-model Plan {
-  id           String  @id @default(cuid())
-  code         String  @unique
-  name         String
-  description  String?
-  priceMonthly Decimal @default(0) @db.Decimal(10, 2)
-  currency     String  @default("USD")
-  limits       Json?
-  isActive     Boolean @default(true)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  companies        Company[]
-  platformInvoices PlatformInvoice[]
-
-  @@index([isActive])
-  @@map("plans")
-}
-
 model Branch {
-  id        String  @id @default(cuid())
-  companyId String
-  code      String
-  name      String
-  address   String?
-  phone     String?
-  email     String?
-  isActive  Boolean @default(true)
+  id           String  @id @default(cuid())
+  companyId    String
+  code         String
+  name         String
+  address      String?
+  phone        String?
+  email        String?
+  customFields Json?
+  isActive     Boolean @default(true)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -119,6 +94,7 @@ model Branch {
   sales      Sale[]
   purchases  PurchaseOrder[]
   employees  Employee[]
+  orders     Order[]
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -154,13 +130,18 @@ model Warehouse {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company         Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branch          Branch              @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  responsibleUser User?               @relation("WarehouseResponsibleUser", fields: [responsibleUserId], references: [id], onDelete: SetNull)
-  stocks          Stock[]
-  movements       StockMovement[]
-  saleItems       SaleItem[]
-  purchaseItems   PurchaseOrderItem[]
+  company           Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch            Branch              @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  responsibleUser   User?               @relation("WarehouseResponsibleUser", fields: [responsibleUserId], references: [id], onDelete: SetNull)
+  locations         WarehouseLocation[]
+  stocks            Stock[]
+  movements         StockMovement[]
+  stockReservations StockReservation[]
+  pickingOrders     PickingOrder[]
+  outgoingTransfers WarehouseTransfer[] @relation("TransferSourceWarehouse")
+  incomingTransfers WarehouseTransfer[] @relation("TransferDestWarehouse")
+  saleItems         SaleItem[]
+  purchaseItems     PurchaseOrderItem[]
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -169,6 +150,35 @@ model Warehouse {
   @@index([status])
   @@index([city])
   @@map("warehouses")
+}
+
+model WarehouseLocation {
+  id          String  @id @default(cuid())
+  companyId   String
+  warehouseId String
+  code        String
+  name        String
+  zone        String?
+  aisle       String?
+  rack        String?
+  level       String?
+  isActive    Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  warehouse         Warehouse          @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  stocks            Stock[]
+  stockMovements    StockMovement[]
+  stockReservations StockReservation[]
+  pickingItems      PickingItem[]
+
+  @@unique([warehouseId, code])
+  @@index([companyId])
+  @@index([warehouseId])
+  @@map("warehouse_locations")
 }
 
 enum CompanyRole {
@@ -189,35 +199,6 @@ enum MembershipStatus {
   ACTIVE
   SUSPENDED
   REMOVED
-}
-
-enum PlatformAdminLevel {
-  OWNER
-  ADMIN
-  SUPPORT
-  BILLING
-}
-
-enum PlatformInvoiceStatus {
-  OPEN
-  PAID
-  VOID
-  OVERDUE
-}
-
-enum SubscriptionStatus {
-  TRIALING
-  ACTIVE
-  PAST_DUE
-  PAUSED
-  CANCELED
-}
-
-enum BillingPaymentStatus {
-  PENDING
-  SUCCEEDED
-  FAILED
-  REFUNDED
 }
 
 enum IntegrationProvider {
@@ -257,14 +238,16 @@ model User {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company           Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branch            Branch?        @relation(fields: [branchId], references: [id])
-  managedWarehouses Warehouse[]    @relation("WarehouseResponsibleUser")
-  roles             UserRole[]
-  memberships   Membership[]
-  sessions      Session[]
-  platformAdmin PlatformAdmin?
-  auditLogs     AuditLog[]
+  company               Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch                Branch?         @relation(fields: [branchId], references: [id])
+  employee              Employee?
+  managedWarehouses     Warehouse[]     @relation("WarehouseResponsibleUser")
+  assignedPickingOrders PickingOrder[]  @relation("PickingAssignedUser")
+  createdStockMovements StockMovement[] @relation("StockMovementCreatedBy")
+  roles                 UserRole[]
+  memberships           Membership[]
+  sessions              Session[]
+  auditLogs             AuditLog[]
 
   @@index([companyId])
   @@index([email])
@@ -284,7 +267,6 @@ model Role {
   company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   users       UserRole[]
   memberships Membership[]
-  invitations Invitation[]
   permissions RolePermission[]
 
   @@unique([companyId, name])
@@ -359,26 +341,6 @@ model Session {
   @@map("sessions")
 }
 
-model Invitation {
-  id        String      @id @default(cuid())
-  companyId String
-  email     String
-  role      CompanyRole @default(MEMBER)
-  roleId    String?
-  token     String      @unique
-  expiresAt DateTime
-  createdAt DateTime    @default(now())
-
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  roleRef Role?   @relation(fields: [roleId], references: [id], onDelete: SetNull)
-
-  @@unique([companyId, email])
-  @@index([companyId])
-  @@index([email])
-  @@index([roleId])
-  @@map("invitations")
-}
-
 model AuditLog {
   id        String   @id @default(cuid())
   companyId String
@@ -425,20 +387,6 @@ model Membership {
   @@map("memberships")
 }
 
-model PlatformAdmin {
-  id          String             @id @default(cuid())
-  userId      String             @unique
-  level       PlatformAdminLevel
-  isActive    Boolean            @default(true)
-  createdById String?
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@map("platform_admins")
-}
-
 model TenantIntegration {
   id        String              @id @default(cuid())
   companyId String
@@ -457,116 +405,6 @@ model TenantIntegration {
   @@map("tenant_integrations")
 }
 
-model PlatformInvoice {
-  id              String                @id @default(cuid())
-  companyId       String
-  planId          String?
-  number          String                @unique
-  status          PlatformInvoiceStatus @default(OPEN)
-  currency        String                @default("USD")
-  amount          Decimal               @db.Decimal(10, 2)
-  taxAmount       Decimal               @default(0) @db.Decimal(10, 2)
-  total           Decimal               @db.Decimal(10, 2)
-  periodStart     DateTime
-  periodEnd       DateTime
-  dueAt           DateTime?
-  paidAt          DateTime?
-  notes           String?
-  createdByUserId String?
-  dunningStage    Int                   @default(0)
-  lastReminderAt  DateTime?
-  nextRetryAt     DateTime?
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
-
-  company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  plan     Plan?            @relation(fields: [planId], references: [id], onDelete: SetNull)
-  payments BillingPayment[]
-
-  @@index([companyId, status])
-  @@index([createdAt])
-  @@index([status, dueAt])
-  @@map("platform_invoices")
-}
-
-model CompanySubscription {
-  id                     String             @id @default(cuid())
-  companyId              String             @unique
-  status                 SubscriptionStatus @default(TRIALING)
-  currentPeriodStart     DateTime
-  currentPeriodEnd       DateTime
-  trialEndsAt            DateTime?
-  cancelAtPeriodEnd      Boolean            @default(false)
-  canceledAt             DateTime?
-  provider               String             @default("MANUAL")
-  externalCustomerId     String?
-  externalSubscriptionId String?
-  dunningStage           Int                @default(0)
-  lastPaymentAt          DateTime?
-  graceUntil             DateTime?
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
-
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-
-  @@index([status, currentPeriodEnd])
-  @@map("company_subscriptions")
-}
-
-model BillingPayment {
-  id         String               @id @default(cuid())
-  companyId  String
-  invoiceId  String?
-  provider   String
-  externalId String
-  status     BillingPaymentStatus @default(SUCCEEDED)
-  amount     Decimal              @db.Decimal(10, 2)
-  currency   String               @default("USD")
-  paidAt     DateTime
-  rawPayload Json?
-  createdAt  DateTime             @default(now())
-
-  company Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  invoice PlatformInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
-
-  @@unique([provider, externalId])
-  @@index([companyId, paidAt])
-  @@map("billing_payments")
-}
-
-model BillingWebhookEvent {
-  id          String    @id @default(cuid())
-  provider    String
-  eventId     String
-  type        String
-  payload     Json
-  processedAt DateTime?
-  error       String?
-  createdAt   DateTime  @default(now())
-
-  @@unique([provider, eventId])
-  @@index([createdAt])
-  @@map("billing_webhook_events")
-}
-
-model PlatformAuditLog {
-  id              String   @id @default(cuid())
-  platformAdminId String
-  action          String
-  entity          String
-  entityId        String?
-  targetCompanyId String?
-  metadata        Json?
-  ipAddress       String?
-  userAgent       String?
-  createdAt       DateTime @default(now())
-
-  @@index([platformAdminId])
-  @@index([targetCompanyId])
-  @@index([createdAt])
-  @@map("platform_audit_logs")
-}
-
 model Category {
   id          String  @id @default(cuid())
   companyId   String
@@ -580,11 +418,10 @@ model Category {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  parent     Category?   @relation("CategoryTree", fields: [parentId], references: [id])
-  children   Category[]  @relation("CategoryTree")
-  products   Product[]
-  kbProducts KbProduct[]
+  company  Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
 
   @@unique([companyId, slug])
   @@index([companyId])
@@ -632,24 +469,36 @@ model Brand {
 }
 
 model Product {
-  id          String  @id @default(cuid())
-  companyId   String
-  sku         String
-  barcode     String?
-  name        String
-  description String?
-  categoryId  String?
-  brandId     String?
-  unitId      String?
-  taxId       String?
-  costPrice   Decimal @default(0) @db.Decimal(14, 4)
-  salePrice   Decimal @default(0) @db.Decimal(14, 4)
-  minStock    Decimal @default(0) @db.Decimal(14, 4)
-  maxStock    Decimal @default(0) @db.Decimal(14, 4)
-  imageUrl    String?
-  isActive    Boolean @default(true)
-  isService   Boolean @default(false)
-  trackStock  Boolean @default(true)
+  id                    String             @id @default(cuid())
+  companyId             String
+  sku                   String
+  barcode               String?
+  name                  String
+  line                  String?
+  categoryName          String?
+  subcategory           String?
+  description           String?
+  commercialDescription String?
+  keywords              String[]
+  categoryId            String?
+  brandId               String?
+  unitId                String?
+  taxId                 String?
+  costPrice             Decimal            @default(0) @db.Decimal(14, 4)
+  salePrice             Decimal            @default(0) @db.Decimal(14, 4)
+  minStock              Decimal            @default(0) @db.Decimal(14, 4)
+  maxStock              Decimal            @default(0) @db.Decimal(14, 4)
+  imageUrl              String?
+  thumbnailUrl          String?
+  sourceUrl             String?
+  validation            KbValidationStatus @default(PENDIENTE)
+  syncStatus            KbSyncStatus       @default(SIN_SINCRONIZAR)
+  sourceRowKey          String?
+  lastSyncedAt          DateTime?
+  customFields          Json?
+  isActive              Boolean            @default(true)
+  isService             Boolean            @default(false)
+  trackStock            Boolean            @default(true)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -669,32 +518,52 @@ model Product {
   @@unique([companyId, sku])
   @@index([companyId])
   @@index([barcode])
+  @@index([validation])
+  @@index([syncStatus])
+  @@index([line])
+  @@index([isActive, deletedAt])
   @@map("products")
 }
 
 model ProductVariant {
-  id         String  @id @default(cuid())
-  companyId  String
-  productId  String
-  sku        String
-  name       String
-  attributes Json?
-  costPrice  Decimal @default(0) @db.Decimal(14, 4)
-  salePrice  Decimal @default(0) @db.Decimal(14, 4)
-  barcode    String?
-  isActive   Boolean @default(true)
+  id               String   @id @default(cuid())
+  companyId        String
+  productId        String
+  sku              String
+  name             String
+  color            String?
+  colorHex         String?
+  attributes       Json?
+  costPrice        Decimal  @default(0) @db.Decimal(14, 4)
+  salePrice        Decimal  @default(0) @db.Decimal(14, 4)
+  price            Decimal? @db.Decimal(14, 4)
+  taxRate          Decimal  @default(15) @db.Decimal(5, 2)
+  stock            Int      @default(0)
+  barcode          String?
+  imageUrl         String?
+  description      String?
+  isActive         Boolean  @default(true)
+  sortOrder        Int      @default(0)
+  sourceRowKey     String?
+  especificaciones Json?
+  customFields     Json?
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
-  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
-  stocks    Stock[]
-  movements StockMovement[]
+  company       Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  product       Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stocks        Stock[]
+  movements     StockMovement[]
+  orderItems    OrderItem[]
+  transferItems TransferItem[]
 
   @@unique([productId, sku])
+  @@unique([companyId, sku])
   @@index([productId])
   @@index([companyId])
+  @@index([isActive, deletedAt])
   @@map("product_variants")
 }
 
@@ -704,17 +573,22 @@ model Stock {
   productId   String
   variantId   String?
   warehouseId String
+  locationId  String?
   quantity    Decimal  @default(0) @db.Decimal(14, 4)
   reserved    Decimal  @default(0) @db.Decimal(14, 4)
+  version     Int      @default(0)
   updatedAt   DateTime @updatedAt
 
-  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
-  variant   ProductVariant? @relation(fields: [variantId], references: [id])
-  warehouse Warehouse       @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  product   Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant   ProductVariant?    @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  warehouse Warehouse          @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  location  WarehouseLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
 
   @@unique([productId, variantId, warehouseId])
   @@index([warehouseId])
+  @@index([locationId])
+  @@index([variantId])
   @@index([companyId])
   @@map("stocks")
 }
@@ -733,42 +607,49 @@ model StockMovement {
   productId     String
   variantId     String?
   warehouseId   String
+  locationId    String?
   type          MovementType
   quantity      Decimal      @db.Decimal(14, 4)
   previousStock Decimal      @db.Decimal(14, 4)
   newStock      Decimal      @db.Decimal(14, 4)
+  referenceType String?
   reference     String?
   referenceId   String?
   notes         String?
   createdById   String?
   createdAt     DateTime     @default(now())
 
-  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  product   Product         @relation(fields: [productId], references: [id])
-  variant   ProductVariant? @relation(fields: [variantId], references: [id])
-  warehouse Warehouse       @relation(fields: [warehouseId], references: [id])
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  product   Product            @relation(fields: [productId], references: [id])
+  variant   ProductVariant?    @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  warehouse Warehouse          @relation(fields: [warehouseId], references: [id])
+  location  WarehouseLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  createdBy User?              @relation("StockMovementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([productId])
   @@index([warehouseId])
+  @@index([locationId])
+  @@index([variantId])
   @@index([createdAt])
   @@index([companyId])
   @@map("stock_movements")
 }
 
 model Customer {
-  id          String  @id @default(cuid())
-  companyId   String
-  code        String
-  name        String
-  legalName   String?
-  taxId       String?
-  email       String?
-  phone       String?
-  address     String?
-  city        String?
-  country     String  @default("EC")
-  creditLimit Decimal @default(0) @db.Decimal(14, 2)
-  isActive    Boolean @default(true)
+  id           String  @id @default(cuid())
+  companyId    String
+  code         String
+  name         String
+  legalName    String?
+  taxId        String?
+  email        String?
+  phone        String?
+  address      String?
+  city         String?
+  country      String  @default("EC")
+  creditLimit  Decimal @default(0) @db.Decimal(14, 2)
+  customFields Json?
+  isActive     Boolean @default(true)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -1000,11 +881,14 @@ model Payment {
 model Invoice {
   id            String    @id @default(cuid())
   companyId     String
-  saleId        String
+  saleId        String?
+  orderId       String?
   number        String
   authorization String?
   issuedAt      DateTime  @default(now())
   dueAt         DateTime?
+  grandTotal    Decimal   @default(0) @db.Decimal(14, 2)
+  externalRef   String?
   pdfUrl        String?
   xmlUrl        String?
   status        String    @default("ISSUED")
@@ -1013,10 +897,12 @@ model Invoice {
   updatedAt DateTime @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  sale    Sale?   @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@unique([saleId, number])
   @@index([saleId])
+  @@index([orderId])
   @@index([companyId])
   @@map("invoices")
 }
@@ -1041,6 +927,8 @@ enum OrderDeliveryModality {
 model Order {
   id                String                @id @default(cuid())
   companyId         String
+  branchId          String?
+  advisorId         String?
   customerId        String?
   number            String
   status            OrderStatus           @default(DRAFT)
@@ -1064,6 +952,7 @@ model Order {
   taxTotal          Decimal               @default(0) @db.Decimal(14, 2)
   total             Decimal               @default(0) @db.Decimal(14, 2)
   notes             String?
+  customFields      Json?
   deliveryModality  OrderDeliveryModality @default(TO_BE_ARRANGED)
   deliveryAddress   String?
   deliveryCity      String?
@@ -1081,10 +970,15 @@ model Order {
   updatedAt         DateTime              @updatedAt
   deletedAt         DateTime?
 
-  company       Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer      Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  items         OrderItem[]
-  statusHistory OrderStatusHistory[]
+  company            Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch             Branch?              @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  advisor            Employee?            @relation("OrderAdvisor", fields: [advisorId], references: [id], onDelete: SetNull)
+  customer           Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items              OrderItem[]
+  statusHistory      OrderStatusHistory[]
+  pickingOrders      PickingOrder[]
+  warehouseTransfers WarehouseTransfer[]
+  invoices           Invoice[]
 
   @@unique([companyId, number])
   @@unique([id, companyId])
@@ -1092,6 +986,8 @@ model Order {
   @@index([companyId, createdAt])
   @@index([companyId, archivedAt])
   @@index([companyId, leadId])
+  @@index([branchId])
+  @@index([advisorId])
   @@index([customerId])
   @@map("orders")
 }
@@ -1100,6 +996,7 @@ model OrderItem {
   id              String   @id @default(cuid())
   orderId         String
   companyId       String
+  variantId       String?
   altosaProductId String?
   altosaVariantId String?
   productSku      String
@@ -1109,6 +1006,8 @@ model OrderItem {
   productLine     String?
   imageUrl        String?
   quantity        Decimal  @db.Decimal(14, 4)
+  reservedQty     Decimal  @default(0) @db.Decimal(14, 4)
+  authorizedQty   Decimal  @default(0) @db.Decimal(14, 4)
   unitPrice       Decimal  @db.Decimal(14, 4)
   discountPercent Decimal  @default(0) @db.Decimal(5, 2)
   discountAmount  Decimal  @default(0) @db.Decimal(14, 2)
@@ -1121,11 +1020,15 @@ model OrderItem {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  order   Order   @relation(fields: [orderId, companyId], references: [id, companyId], onDelete: Cascade)
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  order             Order              @relation(fields: [orderId, companyId], references: [id, companyId], onDelete: Cascade)
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  variant           ProductVariant?    @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  stockReservations StockReservation[]
+  pickingItems      PickingItem[]
 
   @@index([orderId])
   @@index([companyId])
+  @@index([variantId])
   @@index([companyId, altosaVariantId])
   @@map("order_items")
 }
@@ -1260,29 +1163,33 @@ enum EmployeeStatus {
 }
 
 model Employee {
-  id           String         @id @default(cuid())
-  companyId    String
-  branchId     String?
-  departmentId String?
-  positionId   String?
-  code         String
-  firstName    String
-  lastName     String
-  email        String?
-  phone        String?
-  hireDate     DateTime
-  endDate      DateTime?
-  salary       Decimal        @db.Decimal(14, 2)
-  status       EmployeeStatus @default(ACTIVE)
+  id             String         @id @default(cuid())
+  companyId      String
+  branchId       String?
+  userId         String?        @unique
+  departmentId   String?
+  positionId     String?
+  code           String
+  identification String?
+  firstName      String
+  lastName       String
+  email          String?
+  phone          String?
+  hireDate       DateTime
+  endDate        DateTime?
+  salary         Decimal        @db.Decimal(14, 2)
+  status         EmployeeStatus @default(ACTIVE)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branch      Branch?      @relation(fields: [branchId], references: [id])
-  department  Department?  @relation(fields: [departmentId], references: [id])
-  position    Position?    @relation(fields: [positionId], references: [id])
+  company       Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch?      @relation(fields: [branchId], references: [id])
+  user          User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  department    Department?  @relation(fields: [departmentId], references: [id])
+  position      Position?    @relation(fields: [positionId], references: [id])
+  advisedOrders Order[]      @relation("OrderAdvisor")
   attendances Attendance[]
   payrolls    Payroll[]
 
@@ -1370,70 +1277,145 @@ enum KbSyncStatus {
   SIN_SINCRONIZAR
 }
 
-model KbProduct {
-  id                    String             @id @default(cuid())
-  companyId             String
-  sku                   String
-  name                  String
-  line                  String?
-  category              String?
-  subcategory           String?
-  description           String?
-  commercialDescription String?
-  keywords              String[]
-  thumbnailUrl          String?
-  sourceUrl             String?
-  validation            KbValidationStatus @default(PENDIENTE)
-  syncStatus            KbSyncStatus       @default(SIN_SINCRONIZAR)
-  isActive              Boolean            @default(true)
-  sourceRowKey          String?
-  lastSyncedAt          DateTime?
+// ============================================================================
+// OPERACIONES DE BODEGA: RESERVAS, PICKING Y TRANSFERENCIAS
+// ============================================================================
 
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-
-  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  categoryRef Category?          @relation(fields: [categoryId], references: [id])
-  categoryId  String?
-  variants    KbProductVariant[]
-
-  @@unique([companyId, sku])
-  @@index([companyId])
-  @@index([validation])
-  @@index([syncStatus])
-  @@index([line])
-  @@index([isActive, deletedAt])
-  @@map("kb_products")
+enum StockReservationStatus {
+  ACTIVE
+  RELEASED
+  CONSUMED
 }
 
-model KbProductVariant {
-  id               String   @id @default(cuid())
-  companyId        String
-  productId        String
-  sku              String
-  name             String
-  color            String?
-  colorHex         String?
-  price            Decimal? @db.Decimal(14, 4)
-  stock            Int      @default(0)
-  imageUrl         String?
-  description      String?
-  isActive         Boolean  @default(true)
-  sortOrder        Int      @default(0)
-  sourceRowKey     String?
-  especificaciones Json?
+model StockReservation {
+  id          String                 @id @default(cuid())
+  orderItemId String
+  warehouseId String
+  locationId  String?
+  qtyReserved Decimal                @db.Decimal(14, 4)
+  status      StockReservationStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orderItem OrderItem          @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  warehouse Warehouse          @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  location  WarehouseLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+
+  @@index([orderItemId])
+  @@index([warehouseId])
+  @@index([locationId])
+  @@index([status])
+  @@map("stock_reservations")
+}
+
+enum PickingOrderStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model PickingOrder {
+  id           String             @id @default(cuid())
+  companyId    String
+  orderId      String
+  warehouseId  String
+  assignedToId String?
+  status       PickingOrderStatus @default(PENDING)
+  notes        String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  company Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  product KbProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  order      Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  warehouse  Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  assignedTo User?         @relation("PickingAssignedUser", fields: [assignedToId], references: [id], onDelete: SetNull)
+  items      PickingItem[]
 
-  @@unique([companyId, sku])
-  @@index([productId])
   @@index([companyId])
-  @@index([isActive, deletedAt])
-  @@map("kb_product_variants")
+  @@index([orderId])
+  @@index([warehouseId])
+  @@index([assignedToId])
+  @@index([status])
+  @@map("picking_orders")
+}
+
+model PickingItem {
+  id             String  @id @default(cuid())
+  pickingOrderId String
+  orderItemId    String
+  locationId     String?
+  qtyToPick      Decimal @db.Decimal(14, 4)
+  qtyPicked      Decimal @default(0) @db.Decimal(14, 4)
+  qtyMissing     Decimal @default(0) @db.Decimal(14, 4)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pickingOrder PickingOrder       @relation(fields: [pickingOrderId], references: [id], onDelete: Cascade)
+  orderItem    OrderItem          @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  location     WarehouseLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+
+  @@index([pickingOrderId])
+  @@index([orderItemId])
+  @@index([locationId])
+  @@map("picking_items")
+}
+
+enum WarehouseTransferStatus {
+  DRAFT
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+model WarehouseTransfer {
+  id                String                  @id @default(cuid())
+  companyId         String
+  sourceWarehouseId String
+  destWarehouseId   String
+  orderId           String?
+  status            WarehouseTransferStatus @default(DRAFT)
+  outboundGuide     String?
+  inboundGuide      String?
+  notes             String?
+  customFields      Json?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sourceWarehouse Warehouse      @relation("TransferSourceWarehouse", fields: [sourceWarehouseId], references: [id], onDelete: Restrict)
+  destWarehouse   Warehouse      @relation("TransferDestWarehouse", fields: [destWarehouseId], references: [id], onDelete: Restrict)
+  order           Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  items           TransferItem[]
+
+  @@index([companyId])
+  @@index([sourceWarehouseId])
+  @@index([destWarehouseId])
+  @@index([orderId])
+  @@index([status])
+  @@map("warehouse_transfers")
+}
+
+model TransferItem {
+  id          String  @id @default(cuid())
+  transferId  String
+  variantId   String
+  qtySent     Decimal @db.Decimal(14, 4)
+  qtyReceived Decimal @default(0) @db.Decimal(14, 4)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transfer WarehouseTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  variant  ProductVariant    @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([transferId])
+  @@index([variantId])
+  @@map("transfer_items")
 }

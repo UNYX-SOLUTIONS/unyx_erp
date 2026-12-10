@@ -6,8 +6,8 @@ import type {
   listProductsQuerySchema,
   updateProductSchema,
   updateVariantSchema,
-} from './products-schema';
-import type { PaginationMeta } from '../../utils/pagination';
+} from '../dto/products.dto';
+import type { PaginationMeta } from '../../../utils/pagination';
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;

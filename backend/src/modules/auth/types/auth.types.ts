@@ -1,8 +1,6 @@
 import type {
   CompanyRole,
   CompanyStatus,
-  PlatformAdminLevel,
-  Prisma,
   User,
 } from '@prisma/client';
 
@@ -21,15 +19,6 @@ export interface AuthSessionMeta {
   ipAddress?: string;
 }
 
-export interface PlanSummary {
-  id: string;
-  code: string;
-  name: string;
-  priceMonthly: number;
-  currency: string;
-  limits: Prisma.JsonValue | null;
-}
-
 export interface CompanySummary {
   id: string;
   name: string;
@@ -38,18 +27,6 @@ export interface CompanySummary {
   timezone: string;
   status: CompanyStatus;
   trialEndsAt: Date | null;
-  plan: PlanSummary | null;
-}
-
-export interface PlatformAdminSummary {
-  id: string;
-  level: PlatformAdminLevel;
-  isActive: boolean;
-}
-
-export interface ImpersonationInfo {
-  platformAdminUserId: string;
-  readOnly: boolean;
 }
 
 export interface WorkspaceSummary extends CompanySummary {
@@ -66,8 +43,6 @@ export interface AuthResponse {
   memberships: WorkspaceSummary[];
   activeMembershipId: string;
   tokens: AuthTokens;
-  platformAdmin: PlatformAdminSummary | null;
-  impersonation: ImpersonationInfo | null;
 }
 
 export interface AuthServiceResult {
@@ -82,14 +57,4 @@ export interface MeResponse {
   role: CompanyRole;
   memberships: WorkspaceSummary[];
   activeMembershipId: string;
-  platformAdmin: PlatformAdminSummary | null;
-  impersonation: ImpersonationInfo | null;
-}
-
-export interface InvitationPublicInfo {
-  companyName: string;
-  email: string;
-  role: CompanyRole;
-  expiresAt: Date;
-  accountExists: boolean;
 }

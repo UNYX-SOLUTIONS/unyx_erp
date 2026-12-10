@@ -7,7 +7,7 @@ import { writeAudit } from '../../utils/audit';
 import * as productsService from '../../modules/products/products-service';
 import { markStaleInBackground } from '../../modules/meta-feed/meta-feed-service';
 import { syncLocalProductToAltosa } from './altosa-local-sync';
-import type { CreateVariantInput } from '../../modules/products/products-types';
+import type { CreateVariantInput } from '../../modules/products/types/products.types';
 import * as altosaService from './altosa-service';
 import type {
   AltosaCreateProductBody,
@@ -119,7 +119,7 @@ function primarySku(product: AltosaProductRaw): string | null {
 }
 
 async function findLocalProductBySku(companyId: string, sku: string) {
-  const byProductSku = await prisma.kbProduct.findUnique({
+  const byProductSku = await prisma.product.findUnique({
     where: { companyId_sku: { companyId, sku } },
     include: { variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } } },
   });
@@ -127,7 +127,7 @@ async function findLocalProductBySku(companyId: string, sku: string) {
     return byProductSku;
   }
 
-  const variant = await prisma.kbProductVariant.findFirst({
+  const variant = await prisma.productVariant.findFirst({
     where: {
       sku,
       deletedAt: null,
@@ -322,7 +322,7 @@ export async function deleteProduct(
     const skus = result.skus ?? [];
 
     if (skus.length > 0) {
-      const locals = await prisma.kbProduct.findMany({
+      const locals = await prisma.product.findMany({
         where: {
           companyId: actor.companyId,
           variants: { some: { sku: { in: skus } } },
@@ -330,7 +330,7 @@ export async function deleteProduct(
         select: { id: true },
       });
       if (locals.length > 0) {
-        await prisma.kbProduct.deleteMany({
+        await prisma.product.deleteMany({
           where: { id: { in: locals.map((local) => local.id) } },
         });
       }
@@ -375,7 +375,7 @@ export async function deleteVariant(
     const { data } = await altosaService.deleteVariant(variantId, true);
     const result = data as { id: number; sku?: string | null; deleted: boolean };
     if (result.sku) {
-      await prisma.kbProductVariant.deleteMany({
+      await prisma.productVariant.deleteMany({
         where: { sku: result.sku, product: { companyId: actor.companyId } },
       });
     }
@@ -401,7 +401,7 @@ async function markProductUnsynced(productId: string | undefined): Promise<void>
     return;
   }
   try {
-    await prisma.kbProduct.update({
+    await prisma.product.update({
       where: { id: productId },
       data: { syncStatus: 'SIN_SINCRONIZAR' as KbSyncStatus },
     });

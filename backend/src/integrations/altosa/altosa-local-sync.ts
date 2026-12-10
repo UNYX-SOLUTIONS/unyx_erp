@@ -1,4 +1,4 @@
-import type { KbProduct, KbProductVariant, KbSyncStatus } from '@prisma/client';
+import type { Product, ProductVariant, KbSyncStatus } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
@@ -9,7 +9,7 @@ import type { AltosaSyncProduct } from './altosa-schema';
 const ALTOSA_RETRY_ATTEMPTS = 3;
 const ALTOSA_RETRY_BASE_DELAY_MS = 400;
 
-type LocalProductWithVariants = KbProduct & { variants: KbProductVariant[] };
+type LocalProductWithVariants = Product & { variants: ProductVariant[] };
 
 function contificoIdFromSourceRowKey(
   sourceRowKey: string | null | undefined
@@ -101,7 +101,7 @@ export function buildAltosaPayloadFromLocal(
     nombre: product.name,
     descripcion: product.commercialDescription ?? product.description ?? null,
     usoRecomendado: product.description,
-    categoria: product.category ?? product.line ?? 'General',
+    categoria: product.categoryName ?? product.line ?? 'General',
     subcategoria: product.subcategory ?? 'General',
     estado: product.isActive ? 'A' : 'I',
     updateTaxonomy: false,
@@ -128,7 +128,7 @@ export async function syncLocalProductToAltosa(
     return false;
   }
 
-  const product = await prisma.kbProduct.findUnique({
+  const product = await prisma.product.findUnique({
     where: { id: productId },
     include: { variants: { where: { deletedAt: null } } },
   });
@@ -171,14 +171,14 @@ export async function syncLocalProductToAltosa(
       );
     }
 
-    await prisma.kbProduct.update({
+    await prisma.product.update({
       where: { id: productId },
       data: { syncStatus: 'SINCRONIZADO' as KbSyncStatus },
     });
     return true;
   } catch (error) {
     logger.warn({ err: error, productId }, 'No se pudo sincronizar el producto con Altosa');
-    await prisma.kbProduct.update({
+    await prisma.product.update({
       where: { id: productId },
       data: { syncStatus: 'SIN_SINCRONIZAR' as KbSyncStatus },
     });

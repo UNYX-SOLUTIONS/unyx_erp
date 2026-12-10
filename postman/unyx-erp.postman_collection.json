@@ -1,0 +1,470 @@
+{
+  "info": {
+    "name": "Unyx ERP API",
+    "description": "Colección lista para importar en Postman. Ejecuta Auth -> Login una vez y el token se guarda automáticamente en {{accessToken}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4001", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "warehouseId", "value": "", "type": "string" },
+    { "key": "productId", "value": "", "type": "string" },
+    { "key": "variantId", "value": "", "type": "string" },
+    { "key": "orderId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login (admin seed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.tokens?.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.data.tokens.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"xnaranjo@altosamobiliario.com\",\n  \"password\": \"Admin123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.tokens?.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.data.tokens.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyName\": \"Mi Empresa\",\n  \"firstName\": \"Admin\",\n  \"lastName\": \"Demo\",\n  \"email\": \"nuevo@empresa.com\",\n  \"password\": \"Password123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register"
+          }
+        },
+        {
+          "name": "Me (perfil actual)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.tokens?.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.data.tokens.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/refresh"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Listar Usuarios",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/users"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Warehouses (Bodegas)",
+      "item": [
+        {
+          "name": "Listar Bodegas",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/warehouses?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "warehouses"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "city", "value": "", "disabled": true },
+                { "key": "status", "value": "ACTIVE", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Opciones de Bodega (sucursales y responsables)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/warehouses/options"
+          }
+        },
+        {
+          "name": "Crear Bodega",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('warehouseId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"BOD-01\",\n  \"name\": \"Sede Central — Bodega 1\",\n  \"city\": \"Quito\",\n  \"address\": \"Sector Industrial Sur, Nave A\",\n  \"capacityM2\": 1000,\n  \"occupiedM2\": 650,\n  \"zonesCount\": 12,\n  \"status\": \"ACTIVE\",\n  \"isDefault\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/warehouses"
+          }
+        },
+        {
+          "name": "Obtener Bodega por ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}"
+          }
+        },
+        {
+          "name": "Actualizar Bodega",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"occupiedM2\": 720,\n  \"zonesCount\": 14\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}"
+          }
+        },
+        {
+          "name": "Cambiar Estado de Bodega",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"MAINTENANCE\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}/status"
+          }
+        },
+        {
+          "name": "Eliminar Bodega",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "item": [
+        {
+          "name": "Listar Productos",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Crear Producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('productId', json.data.id);",
+                  "if (json?.data?.variants?.[0]?.id) pm.collectionVariables.set('variantId', json.data.variants[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"PROD-TEST-01\",\n  \"name\": \"Silla Ergonómica Test\",\n  \"line\": \"Oficina\",\n  \"category\": \"Sillas\",\n  \"description\": \"Producto de prueba\",\n  \"variants\": [\n    {\n      \"sku\": \"PROD-TEST-01-V1\",\n      \"name\": \"Negro\",\n      \"color\": \"Negro\",\n      \"price\": 120,\n      \"stock\": 15\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products"
+          }
+        },
+        {
+          "name": "Obtener Producto por ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Actualizar Producto",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Silla Ergonómica Test Actualizada\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Listar Variantes de Producto",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}/variants"
+          }
+        },
+        {
+          "name": "Eliminar Producto",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders (Pedidos)",
+      "item": [
+        {
+          "name": "Listar Pedidos",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/orders?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Crear Pedido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('orderId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lead\": {\n    \"id\": \"123456\",\n    \"code\": \"LEAD-123456\",\n    \"name\": \"Cliente Demo\"\n  },\n  \"customer\": {\n    \"name\": \"Cliente Demo\",\n    \"email\": \"cliente@demo.com\",\n    \"phone\": \"0999999999\"\n  },\n  \"items\": [\n    {\n      \"variantSku\": \"ALT-P-1042-1\",\n      \"productName\": \"Silla Sandy\",\n      \"quantity\": 2,\n      \"unitPrice\": 95,\n      \"discountPercent\": 0,\n      \"taxRate\": 15\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/orders"
+          }
+        },
+        {
+          "name": "Obtener Pedido por ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/orders/{{orderId}}"
+          }
+        },
+        {
+          "name": "Cambiar Estado del Pedido",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"RESERVED\",\n  \"comment\": \"Reserva confirmada desde Postman\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/orders/{{orderId}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Integrations - Altosa (Orquestador)",
+      "item": [
+        {
+          "name": "Listar Productos (Local en dev/test, Altosa en prod)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/products?page=1&pageSize=20&active=all&withVariants=true"
+          }
+        },
+        {
+          "name": "Buscar Producto por SKU",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/products/sku/ALT-P-1042-1"
+          }
+        },
+        {
+          "name": "Listar Categorías",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/categories"
+          }
+        },
+        {
+          "name": "Listar Ubicaciones / Bodegas",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/locations"
+          }
+        },
+        {
+          "name": "Externos Pendientes",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/external/pending?limit=50"
+          }
+        },
+        {
+          "name": "Salud de Mapeos Externos",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/external/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Integrations - Kommo",
+      "item": [
+        {
+          "name": "Buscar Leads de Kommo",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/kommo/leads/search?query=demo&limit=10"
+          }
+        },
+        {
+          "name": "Contactos de un Lead",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/kommo/leads/123456/contacts"
+          }
+        },
+        {
+          "name": "Plantillas de Kommo",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/kommo/templates"
+          }
+        },
+        {
+          "name": "Sincronizar Plantillas Kommo",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/integrations/kommo/sync-templates"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Integrations - Meta Feed",
+      "item": [
+        {
+          "name": "Estado del Feed Meta",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/meta/feed/status"
+          }
+        },
+        {
+          "name": "Regenerar Feed Meta",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/integrations/meta/feed/regenerate"
+          }
+        },
+        {
+          "name": "Descargar Feed Admin",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/meta/feed/download"
+          }
+        }
+      ]
+    }
+  ]
+}

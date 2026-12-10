@@ -3,13 +3,11 @@ import { authenticate, optionalAuthenticate } from '../../middlewares/auth-middl
 import { validate } from '../../middlewares/validate-middleware';
 import { authRateLimiter } from '../../middlewares/rate-limit-middleware';
 import {
-  acceptInvitationSchema,
   createWorkspaceSchema,
-  invitationTokenParamSchema,
   loginSchema,
   registerSchema,
   switchCompanySchema,
-} from './auth-schema';
+} from './dto/auth.dto';
 import * as authController from './auth-controller';
 
 export const authRoutes = Router();
@@ -24,18 +22,6 @@ authRoutes.post(
   authenticate,
   validate(switchCompanySchema),
   authController.switchCompany
-);
-authRoutes.get(
-  '/invitation/:token',
-  validate(invitationTokenParamSchema, 'params'),
-  authController.invitationInfo
-);
-authRoutes.post(
-  '/accept-invitation',
-  optionalAuthenticate,
-  authRateLimiter(),
-  validate(acceptInvitationSchema),
-  authController.acceptInvitation
 );
 authRoutes.post(
   '/workspaces',

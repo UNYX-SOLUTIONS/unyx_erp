@@ -1,5 +1,5 @@
 import { StatusCodes } from 'http-status-codes';
-import type { KbProduct, KbProductVariant, Prisma } from '@prisma/client';
+import type { Product, ProductVariant, Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { ApiError } from '../../utils/api-error';
 import { writeAudit } from '../../utils/audit';
@@ -15,9 +15,9 @@ import type {
   UpdateProductInput,
   UpdateVariantInput,
   VariantDto,
-} from './products-types';
+} from './types/products.types';
 
-function toVariantDto(variant: KbProductVariant): VariantDto {
+function toVariantDto(variant: ProductVariant): VariantDto {
   return {
     id: variant.id,
     productId: variant.productId,
@@ -37,7 +37,7 @@ function toVariantDto(variant: KbProductVariant): VariantDto {
   };
 }
 
-function toProductDto(product: KbProduct, variants: KbProductVariant[]): ProductDto {
+function toProductDto(product: Product, variants: ProductVariant[]): ProductDto {
   const activeVariants = variants.filter((variant) => variant.deletedAt === null);
   const prices = activeVariants
     .map((variant) => variant.price)
@@ -49,7 +49,7 @@ function toProductDto(product: KbProduct, variants: KbProductVariant[]): Product
     sku: product.sku,
     name: product.name,
     line: product.line,
-    category: product.category,
+    category: product.categoryName,
     subcategory: product.subcategory,
     description: product.description,
     commercialDescription: product.commercialDescription,
@@ -104,7 +104,7 @@ async function generateVariantSku(
   let index = startIndex;
   for (;;) {
     const candidate = `${parentSku}-V${index}`;
-    const existing = await client.kbProductVariant.findFirst({
+    const existing = await client.productVariant.findFirst({
       where: { companyId, sku: candidate },
       select: { id: true },
     });
@@ -125,7 +125,7 @@ export async function listProducts(
     limit: filters.limit,
   });
 
-  const where: Prisma.KbProductWhereInput = {
+  const where: Prisma.ProductWhereInput = {
     companyId,
     deletedAt: null,
     ...(filters.validation ? { validation: filters.validation } : {}),
@@ -137,7 +137,7 @@ export async function listProducts(
             { sku: { contains: filters.search, mode: 'insensitive' } },
             { name: { contains: filters.search, mode: 'insensitive' } },
             { line: { contains: filters.search, mode: 'insensitive' } },
-            { category: { contains: filters.search, mode: 'insensitive' } },
+            { categoryName: { contains: filters.search, mode: 'insensitive' } },
             {
               variants: {
                 some: {
@@ -155,8 +155,8 @@ export async function listProducts(
   };
 
   const [total, products] = await prisma.$transaction([
-    prisma.kbProduct.count({ where }),
-    prisma.kbProduct.findMany({
+    prisma.product.count({ where }),
+    prisma.product.findMany({
       where,
       orderBy: { updatedAt: 'desc' },
       skip,
@@ -174,7 +174,7 @@ export async function listProducts(
 }
 
 export async function getProductById(actor: AuthUser, id: string): Promise<ProductDetailDto> {
-  const product = await prisma.kbProduct.findFirst({
+  const product = await prisma.product.findFirst({
     where: { id, companyId: actor.companyId, deletedAt: null },
     include: {
       variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } },
@@ -202,7 +202,7 @@ export async function createProduct(
 ): Promise<ProductDetailDto> {
   const companyId = actor.companyId;
 
-  const existing = await prisma.kbProduct.findUnique({
+  const existing = await prisma.product.findUnique({
     where: { companyId_sku: { companyId, sku: input.sku } },
   });
   if (existing) {
@@ -214,13 +214,13 @@ export async function createProduct(
   }
 
   const product = await prisma.$transaction(async (tx) => {
-    const created = await tx.kbProduct.create({
+    const created = await tx.product.create({
       data: {
         companyId,
         sku: input.sku,
         name: input.name,
         line: input.line || null,
-        category: input.category || null,
+        categoryName: input.category || null,
         subcategory: input.subcategory || null,
         description: input.description || null,
         commercialDescription: input.commercialDescription || null,
@@ -238,7 +238,7 @@ export async function createProduct(
       for (const [index, variant] of input.variants.entries()) {
         const sku =
           variant.sku ?? (await generateVariantSku(tx, companyId, created.sku, index + 1));
-        await tx.kbProductVariant.create({
+        await tx.productVariant.create({
           data: {
             companyId,
             productId: created.id,
@@ -253,7 +253,7 @@ export async function createProduct(
     } else {
       // Todo producto debe tener al menos su variante principal para que el
       // panel de detalle y Altosa muestren SKU/precio/stock.
-      await tx.kbProductVariant.create({
+      await tx.productVariant.create({
         data: {
           companyId,
           productId: created.id,
@@ -268,7 +268,7 @@ export async function createProduct(
       });
     }
 
-    return tx.kbProduct.findUniqueOrThrow({
+    return tx.product.findUniqueOrThrow({
       where: { id: created.id },
       include: { variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } } },
     });
@@ -278,7 +278,7 @@ export async function createProduct(
     companyId,
     userId: actor.id,
     action: 'kb-product.create',
-    entity: 'KbProduct',
+    entity: 'Product',
     entityId: product.id,
     newValues: toProductDto(product, product.variants),
   });
@@ -301,7 +301,7 @@ export async function updateProduct(
 ): Promise<ProductDetailDto> {
   const companyId = actor.companyId;
 
-  const existing = await prisma.kbProduct.findFirst({
+  const existing = await prisma.product.findFirst({
     where: { id, companyId, deletedAt: null },
     include: { variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } } },
   });
@@ -310,7 +310,7 @@ export async function updateProduct(
   }
 
   if (input.sku && input.sku !== existing.sku) {
-    const duplicate = await prisma.kbProduct.findUnique({
+    const duplicate = await prisma.product.findUnique({
       where: { companyId_sku: { companyId, sku: input.sku } },
     });
     if (duplicate) {
@@ -323,19 +323,19 @@ export async function updateProduct(
   }
 
   const nextCategory =
-    input.category !== undefined ? input.category || null : existing.category;
+    input.category !== undefined ? input.category || null : existing.categoryName;
   const nextSubcategory =
     input.subcategory !== undefined ? input.subcategory || null : existing.subcategory;
   const taxonomyChanged =
-    nextCategory !== existing.category || nextSubcategory !== existing.subcategory;
+    nextCategory !== existing.categoryName || nextSubcategory !== existing.subcategory;
 
-  const product = await prisma.kbProduct.update({
+  const product = await prisma.product.update({
     where: { id },
     data: {
       ...(input.sku !== undefined ? { sku: input.sku } : {}),
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.line !== undefined ? { line: input.line || null } : {}),
-      ...(input.category !== undefined ? { category: input.category || null } : {}),
+      ...(input.category !== undefined ? { categoryName: input.category || null } : {}),
       ...(input.subcategory !== undefined ? { subcategory: input.subcategory || null } : {}),
       ...(input.description !== undefined ? { description: input.description || null } : {}),
       ...(input.commercialDescription !== undefined
@@ -355,7 +355,7 @@ export async function updateProduct(
     companyId,
     userId: actor.id,
     action: 'kb-product.update',
-    entity: 'KbProduct',
+    entity: 'Product',
     entityId: product.id,
     oldValues: toProductDto(existing, existing.variants),
     newValues: toProductDto(product, product.variants),
@@ -372,7 +372,7 @@ export async function updateProduct(
 export async function deleteProduct(actor: AuthUser, id: string): Promise<ProductDto> {
   const companyId = actor.companyId;
 
-  const existing = await prisma.kbProduct.findFirst({
+  const existing = await prisma.product.findFirst({
     where: { id, companyId, deletedAt: null },
     include: { variants: { where: { deletedAt: null } } },
   });
@@ -380,7 +380,7 @@ export async function deleteProduct(actor: AuthUser, id: string): Promise<Produc
     throw new ApiError(StatusCodes.NOT_FOUND, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
   }
 
-  await prisma.kbProduct.update({
+  await prisma.product.update({
     where: { id },
     data: {
       isActive: false,
@@ -390,18 +390,18 @@ export async function deleteProduct(actor: AuthUser, id: string): Promise<Produc
 
   const now = new Date();
   const product = await prisma.$transaction(async (tx) => {
-    await tx.kbProductVariant.updateMany({
+    await tx.productVariant.updateMany({
       where: { productId: id, companyId, deletedAt: null },
       data: { deletedAt: now },
     });
-    return tx.kbProduct.update({ where: { id }, data: { deletedAt: now } });
+    return tx.product.update({ where: { id }, data: { deletedAt: now } });
   });
 
   await writeAudit({
     companyId,
     userId: actor.id,
     action: 'kb-product.delete',
-    entity: 'KbProduct',
+    entity: 'Product',
     entityId: product.id,
     oldValues: toProductDto(existing, existing.variants),
   });
@@ -410,13 +410,13 @@ export async function deleteProduct(actor: AuthUser, id: string): Promise<Produc
 }
 
 export async function listVariants(actor: AuthUser, productId: string): Promise<VariantDto[]> {
-  const product = await prisma.kbProduct.findFirst({
+  const product = await prisma.product.findFirst({
     where: { id: productId, companyId: actor.companyId, deletedAt: null },
   });
   if (!product) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
   }
-  const variants = await prisma.kbProductVariant.findMany({
+  const variants = await prisma.productVariant.findMany({
     where: { productId, companyId: actor.companyId, deletedAt: null },
     orderBy: { sortOrder: 'asc' },
   });
@@ -429,7 +429,7 @@ export async function addVariant(
   input: CreateVariantInput
 ): Promise<VariantDto> {
   const companyId = actor.companyId;
-  const product = await prisma.kbProduct.findFirst({
+  const product = await prisma.product.findFirst({
     where: { id: productId, companyId, deletedAt: null },
     include: { _count: { select: { variants: true } } },
   });
@@ -438,7 +438,7 @@ export async function addVariant(
   }
 
   if (input.sku) {
-    const duplicate = await prisma.kbProductVariant.findFirst({
+    const duplicate = await prisma.productVariant.findFirst({
       where: { companyId, sku: input.sku },
       select: { id: true },
     });
@@ -455,7 +455,7 @@ export async function addVariant(
     const sku =
       input.sku ??
       (await generateVariantSku(tx, companyId, product.sku, product._count.variants + 1));
-    return tx.kbProductVariant.create({
+    return tx.productVariant.create({
       data: {
         companyId,
         productId,
@@ -472,7 +472,7 @@ export async function addVariant(
     companyId,
     userId: actor.id,
     action: 'kb-variant.create',
-    entity: 'KbProductVariant',
+    entity: 'ProductVariant',
     entityId: variant.id,
     newValues: toVariantDto(variant),
   });
@@ -488,7 +488,7 @@ export async function updateVariant(
   input: UpdateVariantInput
 ): Promise<VariantDto> {
   const companyId = actor.companyId;
-  const existing = await prisma.kbProductVariant.findFirst({
+  const existing = await prisma.productVariant.findFirst({
     where: {
       id: variantId,
       productId,
@@ -503,7 +503,7 @@ export async function updateVariant(
   }
 
   if (input.sku && input.sku !== existing.sku) {
-    const duplicate = await prisma.kbProductVariant.findFirst({
+    const duplicate = await prisma.productVariant.findFirst({
       where: { companyId, sku: input.sku },
       select: { id: true },
     });
@@ -516,7 +516,7 @@ export async function updateVariant(
     }
   }
 
-  const variant = await prisma.kbProductVariant.update({
+  const variant = await prisma.productVariant.update({
     where: { id: variantId },
     data: {
       ...(input.sku !== undefined ? { sku: input.sku } : {}),
@@ -536,7 +536,7 @@ export async function updateVariant(
     companyId,
     userId: actor.id,
     action: 'kb-variant.update',
-    entity: 'KbProductVariant',
+    entity: 'ProductVariant',
     entityId: variant.id,
     oldValues: toVariantDto(existing),
     newValues: toVariantDto(variant),
@@ -552,7 +552,7 @@ export async function deleteVariant(
   variantId: string
 ): Promise<VariantDto> {
   const companyId = actor.companyId;
-  const existing = await prisma.kbProductVariant.findFirst({
+  const existing = await prisma.productVariant.findFirst({
     where: {
       id: variantId,
       productId,
@@ -566,7 +566,7 @@ export async function deleteVariant(
     throw new ApiError(StatusCodes.NOT_FOUND, 'Variante no encontrada', 'VARIANT_NOT_FOUND');
   }
 
-  const variant = await prisma.kbProductVariant.update({
+  const variant = await prisma.productVariant.update({
     where: { id: variantId },
     data: { deletedAt: new Date() },
   });
@@ -575,7 +575,7 @@ export async function deleteVariant(
     companyId,
     userId: actor.id,
     action: 'kb-variant.delete',
-    entity: 'KbProductVariant',
+    entity: 'ProductVariant',
     entityId: variant.id,
     oldValues: toVariantDto(existing),
   });

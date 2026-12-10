@@ -11,7 +11,6 @@ import { prisma } from '../../config/database';
 import { ApiError } from '../../utils/api-error';
 import { writeAudit } from '../../utils/audit';
 import { buildPaginationMeta, getPagination } from '../../utils/pagination';
-import { assertMonthlyOrderLimit } from '../billing/plan-limits';
 import {
   validateOrderForCreation,
   validateOrderForReservation,
@@ -35,7 +34,7 @@ import type {
   OrderStatusHistoryDto,
   OrderSummaryDto,
   UpdateOrderStatusInput,
-} from './orders-types';
+} from './types/orders.types';
 
 interface CustomerSnapshot {
   id: string | null;
@@ -371,7 +370,6 @@ export async function createOrder(
       data: { orderSequence: { increment: 1 } },
       select: { orderSequence: true, currency: true },
     });
-    await assertMonthlyOrderLimit(tx, actor.companyId);
 
     const order = await tx.order.create({
       data: {

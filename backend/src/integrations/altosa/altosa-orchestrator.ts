@@ -1,4 +1,4 @@
-import type { KbProduct, KbProductVariant } from '@prisma/client';
+import type { Product, ProductVariant } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
@@ -72,7 +72,7 @@ function toAltosaEstado(isActive: boolean, validation?: string) {
 }
 
 function mapLocalProductToAltosaDto(
-  product: KbProduct & { variants: KbProductVariant[] }
+  product: Product & { variants: ProductVariant[] }
 ) {
   const productNumericId = stableNumericId(product.id);
   const estado = toAltosaEstado(product.isActive, product.validation);
@@ -86,8 +86,8 @@ function mapLocalProductToAltosaDto(
     usoRecomendado: null,
     keywords: product.keywords ?? [],
     categoria: {
-      id: stableNumericId(product.category ?? 'general'),
-      nombre: product.category ?? product.line ?? 'General',
+      id: stableNumericId(product.categoryName ?? 'general'),
+      nombre: product.categoryName ?? product.line ?? 'General',
     },
     subcategoria: {
       id: stableNumericId(product.subcategory ?? 'general'),
@@ -160,7 +160,7 @@ export async function validateOrderItems(
   }
 
   const uniqueSkus = Array.from(new Set(items.map((item) => item.sku)));
-  const variants = await prisma.kbProductVariant.findMany({
+  const variants = await prisma.productVariant.findMany({
     where: {
       deletedAt: null,
       sku: { in: uniqueSkus },
@@ -368,8 +368,8 @@ export async function listProducts(query: AltosaProductsQuery, companyId?: strin
   };
 
   const [total, items] = await prisma.$transaction([
-    prisma.kbProduct.count({ where }),
-    prisma.kbProduct.findMany({
+    prisma.product.count({ where }),
+    prisma.product.findMany({
       where,
       skip: pagination.skip,
       take: pagination.take,
@@ -397,7 +397,7 @@ export async function getProductById(id: number, companyId?: string) {
     return altosaService.getProductById(id);
   }
 
-  const products = await prisma.kbProduct.findMany({
+  const products = await prisma.product.findMany({
     where: {
       deletedAt: null,
       ...(companyId ? { companyId } : {}),
@@ -423,7 +423,7 @@ export async function getProductByVariantSku(sku: string, companyId?: string) {
     return altosaService.getProductByVariantSku(sku);
   }
 
-  const variant = await prisma.kbProductVariant.findFirst({
+  const variant = await prisma.productVariant.findFirst({
     where: {
       sku,
       deletedAt: null,
@@ -514,8 +514,8 @@ export async function listLocations(activeOnly = true, companyId?: string) {
 }
 
 function mapVariantToAltosaDto(
-  variant: KbProductVariant,
-  product: KbProduct
+  variant: ProductVariant,
+  product: Product
 ) {
   const unitPrice = variant.price === null ? null : Number(variant.price);
   const ivaUsd =
@@ -570,7 +570,7 @@ function mapVariantToAltosaDto(
 }
 
 async function findLocalProductByNumericId(companyId: string, numericId: number) {
-  const products = await prisma.kbProduct.findMany({
+  const products = await prisma.product.findMany({
     where: { companyId, deletedAt: null },
     include: {
       variants: {
@@ -587,7 +587,7 @@ async function findLocalProductByNumericId(companyId: string, numericId: number)
 }
 
 async function findLocalVariantByNumericId(companyId: string, numericId: number) {
-  const variants = await prisma.kbProductVariant.findMany({
+  const variants = await prisma.productVariant.findMany({
     where: { companyId, deletedAt: null, product: { deletedAt: null } },
     include: { product: true },
   });
@@ -607,13 +607,13 @@ export async function createLocalProduct(actor: AuthUser, input: AltosaCreatePro
 
   const created = await prisma.$transaction(async (tx) => {
     const variantsInput = input.variantes ?? [];
-    const product = await tx.kbProduct.create({
+    const product = await tx.product.create({
       data: {
         companyId,
         sku: baseSku,
         name: input.nombre.trim(),
         line: input.line ?? input.category ?? null,
-        category: input.category ?? null,
+        categoryName: input.category ?? null,
         subcategory: input.subcategory ?? null,
         description: input.descripcion ?? null,
         commercialDescription: input.descripcion ?? null,
@@ -671,13 +671,13 @@ export async function updateLocalProduct(
         ? input.estadoId === 1
         : undefined;
 
-  const updated = await prisma.kbProduct.update({
+  const updated = await prisma.product.update({
     where: { id: current.id },
     data: {
       ...(input.sku !== undefined ? { sku: input.sku.trim() } : {}),
       ...(input.nombre !== undefined ? { name: input.nombre.trim() } : {}),
       ...(input.line !== undefined ? { line: input.line } : {}),
-      ...(input.category !== undefined ? { category: input.category } : {}),
+      ...(input.category !== undefined ? { categoryName: input.category } : {}),
       ...(input.subcategory !== undefined ? { subcategory: input.subcategory } : {}),
       ...(input.descripcion !== undefined
         ? { description: input.descripcion, commercialDescription: input.descripcion }
@@ -701,15 +701,15 @@ export async function deleteLocalProduct(
   const current = await findLocalProductByNumericId(actor.companyId, numericId);
 
   if (permanent) {
-    await prisma.kbProduct.delete({ where: { id: current.id } });
+    await prisma.product.delete({ where: { id: current.id } });
   } else {
     const now = new Date();
     await prisma.$transaction([
-      prisma.kbProductVariant.updateMany({
+      prisma.productVariant.updateMany({
         where: { productId: current.id, deletedAt: null },
         data: { deletedAt: now, isActive: false },
       }),
-      prisma.kbProduct.update({
+      prisma.product.update({
         where: { id: current.id },
         data: { deletedAt: now, isActive: false },
       }),
@@ -726,7 +726,7 @@ export async function createLocalVariant(
 ) {
   const product = await findLocalProductByNumericId(actor.companyId, productNumericId);
   const nextIndex = product.variants.length + 1;
-  const variant = await prisma.kbProductVariant.create({
+  const variant = await prisma.productVariant.create({
     data: {
       companyId: actor.companyId,
       productId: product.id,
@@ -749,7 +749,7 @@ export async function updateLocalVariant(
   input: AltosaUpdateVariantBody
 ) {
   const current = await findLocalVariantByNumericId(actor.companyId, variantNumericId);
-  const updated = await prisma.kbProductVariant.update({
+  const updated = await prisma.productVariant.update({
     where: { id: current.id },
     data: {
       ...(input.sku !== undefined ? { sku: input.sku.trim() } : {}),
@@ -771,9 +771,9 @@ export async function deleteLocalVariant(
 ) {
   const current = await findLocalVariantByNumericId(actor.companyId, variantNumericId);
   if (permanent) {
-    await prisma.kbProductVariant.delete({ where: { id: current.id } });
+    await prisma.productVariant.delete({ where: { id: current.id } });
   } else {
-    await prisma.kbProductVariant.update({
+    await prisma.productVariant.update({
       where: { id: current.id },
       data: { deletedAt: new Date(), isActive: false },
     });

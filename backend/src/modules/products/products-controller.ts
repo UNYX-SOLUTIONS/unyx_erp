@@ -10,7 +10,7 @@ import type {
   ProductListFilters,
   UpdateProductInput,
   UpdateVariantInput,
-} from './products-types';
+} from './types/products.types';
 
 function actor(req: Request): AuthUser {
   if (!req.user) {

@@ -68,20 +68,8 @@ async function main(): Promise<void> {
     });
   }
 
-  const superAdmins = await prisma.user.findMany({
-    where: { isSuperAdmin: true, deletedAt: null },
-    select: { id: true },
-  });
-  for (const user of superAdmins) {
-    await prisma.platformAdmin.upsert({
-      where: { userId: user.id },
-      update: {},
-      create: { userId: user.id, level: 'ADMIN' },
-    });
-  }
-
   console.log(
-    `Backfill completado: ${companies.length} empresas, ${membershipsCreated} memberships creadas, ${superAdmins.length} platform admins.`
+    `Backfill completado: ${companies.length} empresas, ${membershipsCreated} memberships creadas.`
   );
 }
 

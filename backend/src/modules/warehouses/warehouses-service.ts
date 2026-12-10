@@ -9,7 +9,7 @@ import type {
   WarehouseOptionsDto,
   WarehouseStatusValue,
   WarehouseSummaryDto,
-} from './warehouses-types';
+} from './types/warehouses.types';
 
 const warehouseInclude = {
   branch: {

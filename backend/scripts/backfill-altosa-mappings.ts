@@ -12,7 +12,7 @@ import { altosaGet } from '../src/integrations/altosa/altosa-client';
 import { syncLocalProductToAltosa } from '../src/integrations/altosa/altosa-local-sync';
 
 async function main(): Promise<void> {
-  const products = await prisma.kbProduct.findMany({
+  const products = await prisma.product.findMany({
     where: {
       deletedAt: null,
       OR: [
