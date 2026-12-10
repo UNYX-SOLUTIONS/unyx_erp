@@ -167,7 +167,7 @@ export function ManageLocationsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="sm:max-w-3xl sm:max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>Gestionar ubicaciones</DialogTitle>
           <DialogDescription>
@@ -175,7 +175,7 @@ export function ManageLocationsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="space-y-4 overflow-y-auto max-h-[60vh] px-2 pb-4">
           <div className="flex items-center gap-3 rounded-md border border-gray-100 bg-gray-50/60 p-3 dark:border-slate-800 dark:bg-slate-800/40">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-white text-gray-400 dark:border-slate-700 dark:bg-slate-900">
               {variant.imageUrl ? (

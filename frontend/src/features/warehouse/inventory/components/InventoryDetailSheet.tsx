@@ -162,7 +162,7 @@ export function InventoryDetailSheet({
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="rounded-none border-b-2 border-transparent px-3 py-3 text-xs font-medium text-gray-500 data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-blue-700 data-[state=active]:shadow-none dark:text-slate-400 dark:data-[state=active]:text-blue-300"
+                  className="rounded-none border-b-2 border-transparent px-3 py-3 text-sm font-medium text-gray-500 data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-blue-700 data-[state=active]:shadow-none dark:text-slate-400 dark:data-[state=active]:text-blue-300"
                 >
                   {label}
                 </TabsTrigger>

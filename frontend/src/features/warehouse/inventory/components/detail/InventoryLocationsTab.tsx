@@ -11,6 +11,7 @@ import {
   MoreHorizontal,
   QrCode,
   Shuffle,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -77,7 +78,7 @@ export function InventoryLocationsTab({
           onClick={onManageLocations}
           className="mt-3 h-8 gap-1.5 text-xs"
         >
-          <MapPin className="h-3.5 w-3.5" />
+          <SlidersHorizontal className="h-3.5 w-3.5" />
           Gestionar ubicaciones
         </Button>
       </div>
@@ -129,7 +130,7 @@ export function InventoryLocationsTab({
           onClick={onManageLocations}
           className="h-8 gap-1.5 text-xs"
         >
-          <MapPin className="h-3.5 w-3.5" />
+          <SlidersHorizontal className="h-3.5 w-3.5" />
           Gestionar ubicaciones
         </Button>
       </div>
