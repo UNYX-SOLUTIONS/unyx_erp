@@ -269,14 +269,12 @@ export function InventoryTransferSheet({
       distributions[variant.id],
       defaultWarehouseId
     );
-    const targetWarehouse =
-      (variantAllocations[0]
-        ? warehouses.find(
-            (item) => item.id === variantAllocations[0].warehouseId
-          ) ?? null
-        : null) ??
-      warehouses[0] ??
-      null;
+    const allocatedWarehouse = variantAllocations[0]
+      ? warehouses.find(
+          (item) => item.id === variantAllocations[0].warehouseId
+        )
+      : undefined;
+    const targetWarehouse = allocatedWarehouse ?? warehouses[0] ?? null;
     if (targetWarehouse) {
       setWarehouseId(targetWarehouse.id);
       initLocations(variant, targetWarehouse);

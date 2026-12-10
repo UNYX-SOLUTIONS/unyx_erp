@@ -3,8 +3,9 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
+import Image from 'next/image';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ChevronDown, Package } from 'lucide-react';
+import { Boxes, ChevronRight, Package } from 'lucide-react';
 import { DataTable } from '@/components/data-table/DataTable';
 import { DataTableEmptyState } from '@/components/data-table/DataTableEmptyState';
 import { TableCell, TableRow } from '@/components/ui/table';
@@ -71,26 +72,52 @@ function productCodes(
 ): string[] {
   const codes = new Set<string>();
   for (const variant of product.variants) {
-    for (const code of variantCodes(variant, distributions, defaultWarehouseId, codeById)) {
+    for (const code of variantCodes(
+      variant,
+      distributions,
+      defaultWarehouseId,
+      codeById
+    )) {
       codes.add(code);
     }
   }
   return Array.from(codes);
 }
 
-function Thumb({ imageUrl, name }: { imageUrl: string | null; name: string }) {
+function Thumb({
+  imageUrl,
+  name,
+  size = 'sm',
+}: {
+  imageUrl: string | null;
+  name: string;
+  size?: 'sm' | 'md';
+}) {
+  const dimension = size === 'md' ? 'h-12 w-12' : 'h-9 w-9';
+  const pixels = size === 'md' ? 48 : 36;
+
+  if (imageUrl) {
+    return (
+      <Image
+        src={imageUrl}
+        alt={name}
+        width={pixels}
+        height={pixels}
+        sizes={`${pixels}px`}
+        className={`${dimension} shrink-0 rounded-md border border-gray-200 object-cover dark:border-slate-800`}
+      />
+    );
+  }
+
   return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800">
-      {imageUrl ? (
-        <span
-          role="img"
-          aria-label={name}
-          className="h-full w-full bg-cover bg-center"
-          style={{ backgroundImage: `url("${imageUrl}")` }}
-        />
-      ) : (
-        <Package className="h-4 w-4 text-gray-400 dark:text-slate-500" />
-      )}
+    <span
+      className={`${dimension} flex shrink-0 items-center justify-center rounded-md border border-gray-200 ${
+        size === 'md'
+          ? 'bg-gray-100 dark:bg-slate-800'
+          : 'bg-gray-50 dark:bg-slate-800'
+      } text-gray-400 dark:border-slate-800 dark:text-slate-500`}
+    >
+      <Package className={size === 'md' ? 'h-5 w-5' : 'h-4 w-4'} />
     </span>
   );
 }
@@ -116,7 +143,13 @@ function CodeChips({ codes }: { codes: string[] }) {
   );
 }
 
-function StockValue({ value, mutedZero = false }: { value: number; mutedZero?: boolean }) {
+function StockValue({
+  value,
+  mutedZero = false,
+}: {
+  value: number;
+  mutedZero?: boolean;
+}) {
   return (
     <span
       className={cn(
@@ -154,21 +187,15 @@ export function InventoryTable({
     () => [
       {
         id: 'product',
-        header: () => <span className="block font-bold">Producto / SKU</span>,
+        header: 'Producto / SKU',
         size: 340,
         enableSorting: false,
         cell: ({ row }) => {
           const product = row.original;
-          const expanded = expandedProductId === product.id;
           return (
             <div className="flex min-w-0 items-center gap-3">
-              <ChevronDown
-                className={cn(
-                  'h-4 w-4 shrink-0 text-gray-400 transition-transform dark:text-slate-500',
-                  !expanded && '-rotate-90'
-                )}
-              />
-              <Thumb imageUrl={product.imageUrl} name={product.name} />
+              <ChevronRight className="h-4 w-4 shrink-0 text-gray-400 transition-transform duration-200 group-data-[expanded=true]:rotate-90 dark:text-slate-500" />
+              <Thumb imageUrl={product.imageUrl} name={product.name} size="md" />
               <div className="min-w-0">
                 <button
                   type="button"
@@ -176,17 +203,19 @@ export function InventoryTable({
                     event.stopPropagation();
                     onViewProduct(product);
                   }}
-                  className="truncate text-left text-sm font-semibold text-gray-900 hover:text-blue-700 hover:underline dark:text-slate-100 dark:hover:text-blue-400"
+                  className="block max-w-full truncate text-left text-sm font-medium text-gray-900 hover:text-blue-700 hover:underline dark:text-slate-100 dark:hover:text-blue-400"
                 >
                   {product.name}
                 </button>
-                <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-gray-500 dark:text-slate-400">
-                  <span className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-medium dark:border-slate-700 dark:bg-slate-800/60">
-                    {product.variantCount} {product.variantCount === 1 ? 'variante' : 'variantes'}
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-slate-400">
+                  <span>{product.sku}</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Boxes className="h-3.5 w-3.5 text-gray-400 dark:text-slate-500" />
+                    {product.variantCount}{' '}
+                    {product.variantCount === 1 ? 'variante' : 'variantes'}
                   </span>
-                  <span className="font-medium uppercase">{product.sku}</span>
-                  {product.line && <span>· {product.line}</span>}
                 </p>
+                <p className="mt-0.5 text-xs text-blue-600">{product.line}</p>
               </div>
             </div>
           );
@@ -194,7 +223,7 @@ export function InventoryTable({
       },
       {
         id: 'physical',
-        header: () => <span className="block text-right font-bold">Stock físico</span>,
+        header: () => <span className="block text-right">Stock físico</span>,
         size: 110,
         enableSorting: false,
         cell: ({ row }) => (
@@ -205,7 +234,7 @@ export function InventoryTable({
       },
       {
         id: 'reserved',
-        header: () => <span className="block text-right font-bold">Reservado</span>,
+        header: () => <span className="block text-right">Reservado</span>,
         size: 100,
         enableSorting: false,
         cell: ({ row }) => (
@@ -219,7 +248,7 @@ export function InventoryTable({
       },
       {
         id: 'unavailable',
-        header: () => <span className="block text-right font-bold">No disponible</span>,
+        header: () => <span className="block text-right">No disponible</span>,
         size: 110,
         enableSorting: false,
         cell: () => (
@@ -230,7 +259,7 @@ export function InventoryTable({
       },
       {
         id: 'available',
-        header: () => <span className="block text-right font-bold">Disponible</span>,
+        header: () => <span className="block text-right">Disponible</span>,
         size: 100,
         enableSorting: false,
         cell: ({ row }) => {
@@ -246,7 +275,7 @@ export function InventoryTable({
       },
       {
         id: 'warehouses',
-        header: () => <span className="block text-right font-bold">Bodegas</span>,
+        header: () => <span className="block text-right">Bodegas</span>,
         size: 150,
         enableSorting: false,
         cell: ({ row }) => (
@@ -262,7 +291,7 @@ export function InventoryTable({
       },
       {
         id: 'actions',
-        header: () => <span className="block text-right font-bold">Acciones</span>,
+        header: () => <span className="block text-right">Acciones</span>,
         size: 70,
         enableSorting: false,
         cell: ({ row }) => {
@@ -287,7 +316,6 @@ export function InventoryTable({
       codeById,
       defaultWarehouseId,
       distributions,
-      expandedProductId,
       onManageLocations,
       onViewProduct,
       reservedBySku,
@@ -350,48 +378,65 @@ function InventoryVariantRows({
 }) {
   return (
     <>
-      {product.variants.map((variant) => {
+      {product.variants.map((variant, index) => {
         const reserved = reservedForSku(variant.sku, reservedBySku);
         return (
           <TableRow
             key={variant.id}
-            className="border-b border-gray-100 bg-slate-50/50 hover:bg-slate-50 dark:border-slate-800/60 dark:bg-slate-900/40 dark:hover:bg-slate-800/50"
+            className={cn(
+              'border-b border-gray-100 hover:bg-transparent dark:border-slate-800/60',
+              index % 2 === 0
+                ? 'bg-slate-50/80 dark:bg-slate-900/50'
+                : 'bg-white dark:bg-slate-900'
+            )}
           >
-            <TableCell className="border-l-2 border-l-blue-500/60 px-4 py-2.5 pl-14">
+            <TableCell
+              className={cn(
+                'border-l-2 px-4 py-3 pl-16',
+                variant.isActive
+                  ? 'border-l-blue-500/60'
+                  : 'border-l-slate-300/80 dark:border-l-slate-700'
+              )}
+            >
               <div className="flex min-w-0 items-center gap-3">
                 <Thumb imageUrl={variant.imageUrl} name={variant.name} />
                 <div className="min-w-0">
                   <button
                     type="button"
                     onClick={() => onViewVariant(product, variant)}
-                    className="truncate text-left text-[13px] font-medium text-gray-800 hover:text-blue-700 hover:underline dark:text-slate-200 dark:hover:text-blue-400"
+                    className="truncate text-left text-sm font-semibold leading-tight text-gray-900 hover:text-blue-700 hover:underline dark:text-slate-100 dark:hover:text-blue-400"
                   >
                     {variant.name}
                   </button>
-                  <p className="text-[10px] font-medium uppercase text-gray-400 dark:text-slate-500">
+                  <p className="mt-0.5 text-xs font-medium text-gray-500 dark:text-slate-400">
                     {variant.sku}
                   </p>
                 </div>
               </div>
             </TableCell>
-            <TableCell className="px-4 py-2.5 text-right">
+            <TableCell className="px-4 py-3 text-right">
               <StockValue value={variant.physicalStock} mutedZero />
             </TableCell>
-            <TableCell className="px-4 py-2.5 text-right">
+            <TableCell className="px-4 py-3 text-right">
               <StockValue value={reserved} mutedZero />
             </TableCell>
-            <TableCell className="px-4 py-2.5 text-right">
+            <TableCell className="px-4 py-3 text-right">
               <StockValue value={0} mutedZero />
             </TableCell>
-            <TableCell className="px-4 py-2.5 text-right">
+            <TableCell className="px-4 py-3 text-right">
               <StockValue value={Math.max(0, variant.physicalStock - reserved)} />
             </TableCell>
-            <TableCell className="px-4 py-2.5">
+            <TableCell className="px-4 py-3">
               <CodeChips
-                codes={variantCodes(variant, distributions, defaultWarehouseId, codeById)}
+                codes={variantCodes(
+                  variant,
+                  distributions,
+                  defaultWarehouseId,
+                  codeById
+                )}
               />
             </TableCell>
-            <TableCell className="px-4 py-2.5 text-right">
+            <TableCell className="px-4 py-3 text-right">
               <InventoryActions
                 onView={() => onViewVariant(product, variant)}
                 onManageLocations={() => onManageLocations(product, variant)}

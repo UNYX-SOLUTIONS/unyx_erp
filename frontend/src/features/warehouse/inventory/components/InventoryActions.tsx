@@ -2,7 +2,7 @@
 
 'use client';
 
-import { Eye, MapPin, MoreHorizontal } from 'lucide-react';
+import { Eye, MapPin, MoreVertical } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,9 +23,9 @@ export function InventoryActions({ onView, onManageLocations }: Props) {
           type="button"
           aria-label="Acciones de inventario"
           onClick={(event) => event.stopPropagation()}
-          className="rounded-md p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-300"
         >
-          <MoreHorizontal className="h-4 w-4" />
+          <MoreVertical className="h-4 w-4" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
@@ -36,7 +36,7 @@ export function InventoryActions({ onView, onManageLocations }: Props) {
           }}
         >
           <Eye className="mr-2 h-4 w-4" />
-          Ver detalle
+          Ver detalles
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={(event) => {
