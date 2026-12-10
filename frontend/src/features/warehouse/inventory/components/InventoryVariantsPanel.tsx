@@ -165,7 +165,7 @@ export function InventoryVariantsPanel({
                 )}
               />
             </TableCell>
-            <TableCell className="px-4 py-3 text-right">
+            <TableCell className="px-4 py-3 text-right ml-20">
               <InventoryVariantsActions
                 onEditVariant={() => onEditVariant(product, variant)}
               />

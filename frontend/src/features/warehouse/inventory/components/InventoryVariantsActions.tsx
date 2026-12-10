@@ -11,7 +11,7 @@ interface Props {
 export function InventoryVariantsActions({ onEditVariant }: Props) {
   // No será un dropdown menu, sino un simple botón con una acción que será de editar.
   return (
-    <div className="flex gap-2">
+    <div className="flex w-full items-center justify-end gap-2">
       <button
         type="button"
         onClick={() => onEditVariant()}

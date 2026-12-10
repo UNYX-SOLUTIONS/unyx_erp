@@ -1,9 +1,6 @@
-// frontend/src/features/warehouse/inventory/components/detail/InventoryStockTab.tsx
-
 'use client';
 
-import { Ban, MapPin } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { MoreVertical } from 'lucide-react';
 import type { Warehouse } from '@/features/warehouses/types/warehouse-types';
 import type {
   InventoryProduct,
@@ -32,6 +29,11 @@ interface DistributionRow {
   available: number;
 }
 
+// Datos de ejemplo para la tabla de "Unidades no disponibles" (luego vendrán de tu BD)
+const mockUnavailableItems = [
+  { id: '1', reason: 'Producto dañado', warehouse: 'GYE', quantity: 5, date: '03 dic 2026' },
+];
+
 export function InventoryStockTab({
   variant,
   warehouses,
@@ -41,18 +43,17 @@ export function InventoryStockTab({
 }: Props) {
   const warehouseById = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse]));
   const reservedShares = allocateReservedProportionally(reservedQuantity, allocations);
+  
   const rows: DistributionRow[] =
     allocations.length > 0
       ? allocations.map((allocation, index) => {
           const reserved = reservedShares[index] ?? 0;
           return {
             warehouseId: allocation.warehouseId,
-            label:
-              warehouseById.get(allocation.warehouseId)?.name ??
-              allocation.warehouseId,
+            label: warehouseById.get(allocation.warehouseId)?.name ?? allocation.warehouseId,
             physical: allocation.quantity,
             reserved,
-            unavailable: 0,
+            unavailable: 0, // Aquí deberías sumar las unidades no disponibles por bodega
             available: Math.max(0, allocation.quantity - reserved),
           };
         })
@@ -77,114 +78,121 @@ export function InventoryStockTab({
     { physical: 0, reserved: 0, unavailable: 0, available: 0 }
   );
 
+  const totalUnavailable = mockUnavailableItems.reduce((sum, item) => sum + item.quantity, 0);
+
   return (
-    <div className="space-y-5">
-      <section>
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+    <div className="space-y-6">
+      {/* --- TABLA 1: DISTRIBUCIÓN POR BODEGA --- */}
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
             Distribución por bodega
           </h3>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          {/* Botón de Gestionar ubicaciones (puedes mantenerlo, la imagen no lo muestra pero es útil) */}
+          <button
             onClick={onManageLocations}
-            className="h-7 gap-1.5 text-[11px]"
+            className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"
           >
-            <MapPin className="h-3.5 w-3.5" />
-            Gestionar ubicaciones
-          </Button>
+            Gestionar
+          </button>
         </div>
 
-        <div className="overflow-hidden rounded-md border border-gray-200 dark:border-slate-700">
-          <table className="w-full text-xs">
-            <thead className="bg-gray-50 text-[9px] uppercase tracking-wider text-gray-500 dark:bg-slate-800/60 dark:text-slate-400">
-              <tr>
-                <th className="px-3 py-2 text-left font-medium">Bodega</th>
-                <th className="px-3 py-2 text-right font-medium">Físico</th>
-                <th className="px-3 py-2 text-right font-medium">Reservado</th>
-                <th className="px-3 py-2 text-right font-medium">No disponible</th>
-                <th className="px-3 py-2 text-right font-medium">Disponible</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.warehouseId ?? 'unassigned'}
-                  className="border-t border-gray-100 dark:border-slate-800"
-                >
-                  <td className="px-3 py-2.5 text-gray-700 dark:text-slate-300">
-                    {row.label}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-gray-800 dark:text-slate-200">
-                    {numberFormatter.format(row.physical)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-gray-500 dark:text-slate-400">
-                    {numberFormatter.format(row.reserved)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-gray-500 dark:text-slate-400">
-                    {numberFormatter.format(row.unavailable)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-semibold text-gray-900 dark:text-slate-100">
-                    {numberFormatter.format(row.available)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800/60">
-                <td className="px-3 py-2 font-semibold text-gray-900 dark:text-slate-100">
-                  Total
+        <table className="w-full text-sm text-left">
+          <thead className="bg-white text-[11px] uppercase tracking-wider text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+            <tr>
+              <th className="px-4 py-3 font-medium">Bodega</th>
+              <th className="px-4 py-3 font-medium text-right">Físico</th>
+              <th className="px-4 py-3 font-medium text-right">Reservado</th>
+              <th className="px-4 py-3 font-medium text-right">No disponible</th>
+              <th className="px-4 py-3 font-medium text-right">Disponible</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {rows.map((row) => (
+              <tr key={row.warehouseId ?? 'unassigned'} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{row.label}</td>
+                <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">
+                  {numberFormatter.format(row.physical)}
                 </td>
-                <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-slate-100">
-                  {numberFormatter.format(totals.physical)}
+                <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">
+                  {numberFormatter.format(row.reserved)}
                 </td>
-                <td className="px-3 py-2 text-right font-medium text-gray-600 dark:text-slate-300">
-                  {numberFormatter.format(totals.reserved)}
+                <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">
+                  {numberFormatter.format(row.unavailable)}
                 </td>
-                <td className="px-3 py-2 text-right font-medium text-gray-600 dark:text-slate-300">
-                  {numberFormatter.format(totals.unavailable)}
-                </td>
-                <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-slate-100">
-                  {numberFormatter.format(totals.available)}
+                <td className="px-4 py-3 text-right font-medium text-blue-600 dark:text-blue-400">
+                  {numberFormatter.format(row.available)}
                 </td>
               </tr>
-            </tfoot>
-          </table>
-        </div>
-        {allocations.length === 0 && variant.physicalStock > 0 && (
-          <p className="mt-1.5 text-[10px] text-amber-700 dark:text-amber-300">
-            Esta variante todavía no tiene una bodega asignada. Usa “Gestionar ubicaciones”.
-          </p>
-        )}
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-slate-200 bg-slate-50 font-semibold dark:border-slate-800 dark:bg-slate-800/50">
+              <td className="px-4 py-3 text-slate-900 dark:text-slate-100">Total</td>
+              <td className="px-4 py-3 text-right text-slate-900 dark:text-slate-100">
+                {numberFormatter.format(totals.physical)}
+              </td>
+              <td className="px-4 py-3 text-right text-slate-900 dark:text-slate-100">
+                {numberFormatter.format(totals.reserved)}
+              </td>
+              <td className="px-4 py-3 text-right text-slate-900 dark:text-slate-100">
+                {numberFormatter.format(totals.unavailable)}
+              </td>
+              <td className="px-4 py-3 text-right text-slate-900 dark:text-slate-100">
+                {numberFormatter.format(totals.available)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
       </section>
 
-      <section>
-        <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-          Unidades no disponibles
-        </h3>
-        <div className="overflow-hidden rounded-md border border-gray-200 dark:border-slate-700">
-          <table className="w-full text-xs">
-            <thead className="bg-gray-50 text-[9px] uppercase tracking-wider text-gray-500 dark:bg-slate-800/60 dark:text-slate-400">
-              <tr>
-                <th className="px-3 py-2 text-left font-medium">Motivo</th>
-                <th className="px-3 py-2 text-left font-medium">Bodega</th>
-                <th className="px-3 py-2 text-right font-medium">Cantidad</th>
-                <th className="px-3 py-2 text-left font-medium">Fecha</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td colSpan={4} className="px-3 py-8 text-center">
-                  <Ban className="mx-auto mb-1 h-5 w-5 text-gray-300 dark:text-slate-600" />
-                  <p className="text-xs text-gray-500 dark:text-slate-400">
-                    Sin unidades no disponibles registradas.
-                  </p>
+      {/* --- TABLA 2: UNIDADES NO DISPONIBLES --- */}
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            Unidades no disponibles
+          </h3>
+        </div>
+
+        <table className="w-full text-sm text-left">
+          <thead className="bg-white text-[11px] uppercase tracking-wider text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+            <tr>
+              <th className="px-4 py-3 font-medium">Motivo</th>
+              <th className="px-4 py-3 font-medium">Bodega</th>
+              <th className="px-4 py-3 font-medium text-right">Cantidad</th>
+              <th className="px-4 py-3 font-medium">Fecha</th>
+              <th className="px-4 py-3 font-medium text-center">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {mockUnavailableItems.map((item) => (
+              <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{item.reason}</td>
+                <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{item.warehouse}</td>
+                <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">
+                  {numberFormatter.format(item.quantity)}
+                </td>
+                <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{item.date}</td>
+                <td className="px-4 py-3 text-center">
+                  <button className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
                 </td>
               </tr>
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-slate-200 bg-slate-50 font-semibold dark:border-slate-800 dark:bg-slate-800/50">
+              <td className="px-4 py-3 text-slate-900 dark:text-slate-100">Total</td>
+              <td className="px-4 py-3"></td>
+              <td className="px-4 py-3 text-right text-slate-900 dark:text-slate-100">
+                {numberFormatter.format(totalUnavailable)}
+              </td>
+              <td className="px-4 py-3"></td>
+              <td className="px-4 py-3"></td>
+            </tr>
+          </tfoot>
+        </table>
       </section>
     </div>
   );

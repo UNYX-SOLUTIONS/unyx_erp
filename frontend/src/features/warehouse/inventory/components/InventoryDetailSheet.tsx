@@ -169,7 +169,7 @@ export function InventoryDetailSheet({
               ))}
             </TabsList>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 bg-slate-50 dark:bg-slate-900">
               <TabsContent value="stock" className="mt-0">
                 <InventoryStockTab
                   product={product}
