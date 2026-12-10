@@ -88,14 +88,14 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold text-slate-900">
+              <h2 className="text-xl font-semibold text-slate-900">
                 {movement.code}
               </h2>
-              <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', KIND_CLASSES[movement.kind])}>
+              <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', KIND_CLASSES[movement.kind])}>
                 {KIND_LABELS[movement.kind]}
               </span>
             </div>
-            <p className="mt-1 flex items-center gap-2 text-[11px] text-slate-500">
+            <p className="mt-1 flex items-center gap-2 text-sm text-slate-500">
               Fecha: {formatDateTime(movement.occurredAt)}
               <span className="h-1 w-1 rounded-full bg-slate-300" />
               <span className={cn(
@@ -115,7 +115,7 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
             onClick={() => onOpenChange(false)}
             className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
@@ -123,7 +123,7 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
         <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
           {/* PRODUCTO */}
           <section>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
               Producto
             </h3>
             <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3">
@@ -135,13 +135,13 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
                 )}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-slate-900">
+                <p className="truncate text-base font-semibold text-slate-900">
                   {movement.productName} {movement.variantName}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-sm text-slate-500">
                   SKU: {movement.variantSku} · Categoría: {movement.category ?? 'Sin categoría'}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-sm text-slate-500">
                   Bodega: {movement.warehouseName} {movement.warehouseCode ? `— ${movement.warehouseCode}` : ''}
                 </p>
               </div>
@@ -150,10 +150,10 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
 
           {/* INFO DEL MOVIMIENTO */}
           <section>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
               Información del movimiento
             </h3>
-            <div className="grid grid-cols-2 gap-y-3 rounded-lg border border-slate-200 bg-white p-4 text-[11px]">
+            <div className="grid grid-cols-2 gap-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
               <div>
                 <p className="text-slate-500">Tipo</p>
                 <p className="mt-0.5 font-medium text-slate-900">{KIND_LABELS[movement.kind]}</p>
@@ -179,11 +179,11 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
 
           {/* IMPACTO EN INVENTARIO */}
           <section>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
               Impacto en el inventario
             </h3>
             <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-              <table className="w-full text-[11px]">
+              <table className="w-full text-sm">
                 <thead className="border-b border-slate-100">
                   <tr>
                     <th className="px-4 py-2.5 text-left font-medium text-slate-500">Concepto</th>
@@ -211,17 +211,17 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
 
           {/* SINCRONIZACIÓN CON CONTIFICO */}
           <section>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
               Sincronización con Contifico
             </h3>
-            <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-[11px]">
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
               <div className="flex justify-between">
                 <span className="text-slate-500">Estado</span>
                 <span className={cn(
                   'inline-flex items-center gap-1 font-medium',
                   movement.syncStatus === 'CONTIFICO' ? 'text-emerald-600' : 'text-slate-500'
                 )}>
-                  {movement.syncStatus === 'CONTIFICO' ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                  {movement.syncStatus === 'CONTIFICO' ? <CheckCircle2 className="h-4 w-4" /> : <Clock className="h-4 w-4" />}
                   {movement.syncStatus === 'CONTIFICO' ? 'Sincronizado' : 'Solo ERP'}
                 </span>
               </div>
@@ -239,17 +239,17 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
                 className="inline-flex items-center gap-1 pt-2 font-medium text-blue-600 hover:text-blue-700"
               >
                 Ver detalle de sincronización
-                <ArrowRight className="h-3 w-3" />
+                <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           </section>
 
           {/* OBSERVACIONES */}
           <section>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
               Observaciones
             </h3>
-            <div className="rounded-lg border border-slate-200 bg-white p-3 text-[11px] text-slate-600">
+            <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-600">
               {movement.notes || 'Sin observaciones registradas.'}
             </div>
           </section>
@@ -257,17 +257,17 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
 
         {/* FOOTER */}
         <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-4">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="h-8 text-xs font-medium">
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="h-9 text-sm font-medium">
             Cerrar
           </Button>
           {movement.orderNumber && (
             <Button
               size="sm"
               onClick={() => router.push(`/operations/orders/${encodeURIComponent(movement.orderNumber!)}`)}
-              className="h-8 gap-1.5 bg-blue-600 text-xs font-medium text-white hover:bg-blue-700"
+              className="h-9 gap-1.5 bg-blue-600 text-sm font-medium text-white hover:bg-blue-700"
             >
               Ver pedido de origen
-              <ExternalLink className="h-3.5 w-3.5" />
+              <ExternalLink className="h-4 w-4" />
             </Button>
           )}
         </div>
