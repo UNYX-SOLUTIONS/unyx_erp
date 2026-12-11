@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CalendarDays,
@@ -16,6 +17,7 @@ import {
   Package,
   PackageCheck,
   Printer,
+  RefreshCw,
   Search,
   Truck,
   X,
@@ -32,10 +34,13 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useTransferStore } from '../stores/transfer-store';
 import type { TransferStatus, WarehouseTransfer } from '../types/transfer.types';
+import { formatUnits } from '../utils/transfer-incidents';
 import { TransferStatusBadge } from './TransferStatusBadge';
 import { ConfirmExitSheet } from './ConfirmExitSheet';
 import { RegisterArrivalDialog } from './RegisterArrivalDialog';
 import { RegisterReceptionSheet } from './RegisterReceptionSheet';
+import { TransferIncidentsSection } from './TransferIncidentsSection';
+import { ManageDifferencesSheet } from './ManageDifferencesSheet';
 
 interface Props {
   transferId: string;
@@ -47,7 +52,7 @@ const STEP_LABELS = [
   'Pendiente',
   'En preparación',
   'En tránsito',
-  'Pendiente de recepción',
+  'Recepción',
   'Completada',
 ];
 
@@ -57,7 +62,7 @@ const STATUS_INDEX: Record<TransferStatus, number> = {
   IN_TRANSIT: 2,
   PENDING_RECEIPT: 3,
   COMPLETED: 4,
-  WITH_DIFFERENCES: 4,
+  WITH_DIFFERENCES: 3,
 };
 
 function formatDate(value: string | null): string {
@@ -119,9 +124,15 @@ export function TransferDetailPage({ transferId }: Props) {
     state.transfers.find((item) => item.code === code)
   );
   const updateTransfer = useTransferStore((state) => state.updateTransfer);
+  const registerReception = useTransferStore((state) => state.registerReception);
+  const resolveIncident = useTransferStore((state) => state.resolveIncident);
   const [exitOpen, setExitOpen] = useState(false);
   const [arrivalOpen, setArrivalOpen] = useState(false);
   const [receptionOpen, setReceptionOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [initialIncidentId, setInitialIncidentId] = useState<string | null>(
+    null
+  );
   const [search, setSearch] = useState('');
 
   useEffect(() => {
@@ -133,7 +144,15 @@ export function TransferDetailPage({ transferId }: Props) {
     if (action === 'reception' && transfer?.status === 'PENDING_RECEIPT') {
       setReceptionOpen(true);
     }
+    if (action === 'differences' && transfer?.status === 'WITH_DIFFERENCES') {
+      setManageOpen(true);
+    }
   }, [transfer?.status]);
+
+  const openDifferences = (incidentId?: string) => {
+    setInitialIncidentId(incidentId ?? null);
+    setManageOpen(true);
+  };
 
   const filteredItems = useMemo(() => {
     if (!transfer) {
@@ -217,30 +236,39 @@ export function TransferDetailPage({ transferId }: Props) {
     reception: NonNullable<WarehouseTransfer['reception']>,
     hasDifferences: boolean
   ) => {
-    const receivedDate = new Date().toISOString().slice(0, 10);
-    updateTransfer(transfer.code, {
-      status: hasDifferences ? 'WITH_DIFFERENCES' : 'COMPLETED',
-      reception,
-      inboundDocument: {
-        number: `ING-${transfer.code.replace('TRF-', '')}`,
-        date: receivedDate,
-        status: 'RECEIVED',
-      },
-      items: transfer.items.map((item) => {
-        const receivedItem = reception.items.find(
-          (candidate) => candidate.itemId === item.id
-        );
-        return receivedItem
-          ? { ...item, received: receivedItem.received }
-          : item;
-      }),
-    });
-    setReceptionOpen(false);
-    toast.success(
-      hasDifferences
-        ? `Recepción registrada con diferencias. La transferencia ${transfer.code} permanecerá en estado Con diferencias hasta su resolución.`
-        : `Recepción registrada correctamente. La transferencia ${transfer.code} fue completada.`
+    const incidentCount = reception.items.reduce(
+      (sum, item) =>
+        sum +
+        (item.damaged > 0 ? 1 : 0) +
+        (item.missing > 0 ? 1 : 0),
+      0
     );
+    const receivedTotal = reception.items.reduce(
+      (sum, item) => sum + item.received,
+      0
+    );
+
+    registerReception(transfer.code, reception);
+    setReceptionOpen(false);
+
+    if (hasDifferences) {
+      toast.warning('Recepción registrada con diferencias', {
+        description: `Se han generado ${incidentCount} incidencia${
+          incidentCount === 1 ? '' : 's'
+        } pendiente${incidentCount === 1 ? '' : 's'} de resolución.`,
+        action: {
+          label: 'Gestionar',
+          onClick: () => openDifferences(),
+        },
+      });
+      return;
+    }
+
+    toast.success('Transferencia completada correctamente', {
+      description: transfer.orderNumber
+        ? `Las ${receivedTotal} unidades fueron recibidas y conservan su reserva para el pedido ${transfer.orderNumber}.`
+        : `Las ${receivedTotal} unidades fueron recibidas correctamente.`,
+    });
   };
 
   return (
@@ -330,6 +358,16 @@ export function TransferDetailPage({ transferId }: Props) {
             >
               <PackageCheck className="h-3.5 w-3.5" />
               Registrar recepción
+            </Button>
+          )}
+          {transfer.status === 'WITH_DIFFERENCES' && (
+            <Button
+              size="sm"
+              onClick={() => openDifferences()}
+              className="gap-1.5 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Gestionar diferencias
             </Button>
           )}
           <DropdownMenu>
@@ -453,12 +491,21 @@ export function TransferDetailPage({ transferId }: Props) {
       <div className="rounded-lg border border-gray-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
         <div className="flex overflow-x-auto pb-1">
           <ol className="flex min-w-[760px] items-start">
-            {STEP_LABELS.map((label, index) => {
-              const done = index < currentIndex || transfer.status === 'COMPLETED';
-              const active = index === currentIndex && transfer.status !== 'COMPLETED';
+            {STEP_LABELS.map((baseLabel, index) => {
+              const isCompleted = transfer.status === 'COMPLETED';
+              const done = isCompleted || index < currentIndex;
+              const active = !isCompleted && index === currentIndex;
+              const isDifferenceStep =
+                active && transfer.status === 'WITH_DIFFERENCES';
+              const label =
+                index === 3 && transfer.status === 'WITH_DIFFERENCES'
+                  ? 'Con diferencias'
+                  : index === 3 && transfer.status === 'PENDING_RECEIPT'
+                    ? 'Pendiente de recepción'
+                    : baseLabel;
               return (
                 <li
-                  key={label}
+                  key={baseLabel}
                   className="relative flex flex-1 flex-col items-center px-1 text-center"
                 >
                   {index < STEP_LABELS.length - 1 && (
@@ -466,15 +513,20 @@ export function TransferDetailPage({ transferId }: Props) {
                       aria-hidden="true"
                       className={cn(
                         'absolute left-1/2 top-3 h-[2px] w-full',
-                        done ? 'bg-blue-600' : 'bg-gray-200 dark:bg-slate-700'
+                        done
+                          ? 'bg-emerald-500'
+                          : 'bg-gray-200 dark:bg-slate-700'
                       )}
                     />
                   )}
                   <span
                     className={cn(
                       'relative z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 text-[10px] font-semibold',
-                      done && 'border-blue-600 bg-blue-600 text-white',
+                      done && 'border-emerald-500 bg-emerald-500 text-white',
+                      isDifferenceStep &&
+                        'border-amber-500 bg-amber-500 text-white ring-4 ring-amber-100 dark:ring-amber-500/20',
                       active &&
+                        !isDifferenceStep &&
                         'border-blue-600 bg-white text-blue-600 ring-4 ring-blue-100 dark:bg-slate-900 dark:text-blue-400 dark:ring-blue-500/20',
                       !done &&
                         !active &&
@@ -483,6 +535,8 @@ export function TransferDetailPage({ transferId }: Props) {
                   >
                     {done ? (
                       <CheckCircle2 className="h-3.5 w-3.5" />
+                    ) : isDifferenceStep ? (
+                      index + 1
                     ) : active ? (
                       <span className="h-2 w-2 rounded-full bg-blue-600" />
                     ) : (
@@ -492,11 +546,13 @@ export function TransferDetailPage({ transferId }: Props) {
                   <span
                     className={cn(
                       'mt-2 text-[11px] font-semibold',
-                      active
-                        ? 'text-blue-600 dark:text-blue-400'
-                        : done
-                          ? 'text-gray-900 dark:text-slate-100'
-                          : 'text-gray-500 dark:text-slate-400'
+                      isDifferenceStep
+                        ? 'text-amber-600 dark:text-amber-300'
+                        : active
+                          ? 'text-blue-600 dark:text-blue-400'
+                          : done
+                            ? 'text-gray-900 dark:text-slate-100'
+                            : 'text-gray-500 dark:text-slate-400'
                     )}
                   >
                     {label}
@@ -634,6 +690,8 @@ export function TransferDetailPage({ transferId }: Props) {
         </div>
       </section>
 
+      <TransferIncidentsSection transfer={transfer} onManage={openDifferences} />
+
       <section className="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
         <div className="border-b border-gray-100 px-4 py-3 dark:border-slate-800">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
@@ -708,65 +766,102 @@ export function TransferDetailPage({ transferId }: Props) {
                   )}
                 </td>
               </tr>
-              <tr className="border-t border-gray-100 dark:border-slate-800">
-                <td className="px-4 py-3 text-gray-700 dark:text-slate-300">
-                  Documento de ingreso
-                </td>
-                <td className="px-4 py-3 text-gray-700 dark:text-slate-300">
-                  {transfer.inboundDocument?.number ?? 'Sin generar'}
-                </td>
-                <td className="px-4 py-3 text-gray-700 dark:text-slate-300">
-                  {formatDate(transfer.inboundDocument?.date ?? null)}
-                </td>
-                <td className="px-4 py-3">
-                  {transfer.inboundDocument ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Recibido
-                    </span>
-                  ) : (
+              {transfer.inboundDocuments.length === 0 ? (
+                <tr className="border-t border-gray-100 dark:border-slate-800">
+                  <td className="px-4 py-3 text-gray-700 dark:text-slate-300">
+                    Documento de ingreso
+                  </td>
+                  <td className="px-4 py-3 text-gray-700 dark:text-slate-300">
+                    Sin generar
+                  </td>
+                  <td className="px-4 py-3 text-gray-700 dark:text-slate-300">
+                    Sin fecha
+                  </td>
+                  <td className="px-4 py-3">
                     <span className="inline-flex items-center gap-1 text-[10px] text-gray-500 dark:text-slate-400">
                       <CalendarDays className="h-3 w-3" />
                       Pendiente de recepción
                     </span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-right">
-                  {transfer.inboundDocument ? (
-                    <span className="inline-flex items-center gap-2 text-gray-400">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          toast('Vista previa de ingreso', {
-                            description: transfer.inboundDocument?.number,
-                          })
-                        }
-                        aria-label="Ver ingreso"
-                        className="rounded p-1 hover:bg-gray-100 dark:hover:bg-slate-800"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          toast('Descarga de ingreso', {
-                            description: transfer.inboundDocument?.number,
-                          })
-                        }
-                        aria-label="Descargar ingreso"
-                        className="rounded p-1 hover:bg-gray-100 dark:hover:bg-slate-800"
-                      >
-                        <Download className="h-4 w-4" />
-                      </button>
-                    </span>
-                  ) : (
+                  </td>
+                  <td className="px-4 py-3 text-right">
                     <span className="text-gray-300 dark:text-slate-600">—</span>
-                  )}
-                </td>
-              </tr>
+                  </td>
+                </tr>
+              ) : (
+                transfer.inboundDocuments.map((document) => {
+                  const label =
+                    transfer.inboundDocuments.length > 1
+                      ? document.kind === 'INITIAL'
+                        ? `Documento de ingreso inicial (${formatUnits(
+                            document.units
+                          )})`
+                        : `Documento de ingreso complementario (${formatUnits(
+                            document.units
+                          )})`
+                      : 'Documento de ingreso';
+                  return (
+                    <tr
+                      key={document.number}
+                      className="border-t border-gray-100 dark:border-slate-800"
+                    >
+                      <td className="px-4 py-3 text-gray-700 dark:text-slate-300">
+                        {label}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700 dark:text-slate-300">
+                        {document.number}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700 dark:text-slate-300">
+                        {formatDate(document.date)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Generado
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <span className="inline-flex items-center gap-2 text-gray-400">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toast('Vista previa de ingreso', {
+                                description: document.number,
+                              })
+                            }
+                            aria-label="Ver ingreso"
+                            className="rounded p-1 hover:bg-gray-100 dark:hover:bg-slate-800"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toast('Descarga de ingreso', {
+                                description: document.number,
+                              })
+                            }
+                            aria-label="Descargar ingreso"
+                            className="rounded p-1 hover:bg-gray-100 dark:hover:bg-slate-800"
+                          >
+                            <Download className="h-4 w-4" />
+                          </button>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
+        {transfer.status === 'COMPLETED' && (
+          <div className="flex items-center gap-1.5 border-t border-gray-100 bg-emerald-50/50 px-4 py-2 text-[10px] font-medium text-emerald-700 dark:border-slate-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+            <RefreshCw className="h-3.5 w-3.5" />
+            {transfer.incidents.length > 0
+              ? 'Sincronización correcta con Contifico'
+              : 'Sincronizado con Contifico'}
+          </div>
+        )}
       </section>
 
       <ConfirmExitSheet
@@ -788,6 +883,21 @@ export function TransferDetailPage({ transferId }: Props) {
         open={receptionOpen}
         onOpenChange={setReceptionOpen}
         onConfirm={handleReception}
+      />
+
+      <ManageDifferencesSheet
+        transfer={transfer}
+        open={manageOpen}
+        onOpenChange={(next) => {
+          setManageOpen(next);
+          if (!next) {
+            setInitialIncidentId(null);
+          }
+        }}
+        initialIncidentId={initialIncidentId}
+        onResolve={(incidentId, resolution) =>
+          resolveIncident(transfer.code, incidentId, resolution)
+        }
       />
     </div>
   );

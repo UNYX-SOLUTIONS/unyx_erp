@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
+  TransferIncident,
+  TransferIncidentResolutionInput,
+  TransferReception,
   TransferStatus,
   TransferType,
   TransferWarehouse,
@@ -9,9 +12,16 @@ import type {
 
 interface TransferStoreState {
   transfers: WarehouseTransfer[];
+  incidentSequence: number;
   updateTransfer: (
     code: string,
     patch: Partial<WarehouseTransfer>
+  ) => void;
+  registerReception: (code: string, reception: TransferReception) => void;
+  resolveIncident: (
+    code: string,
+    incidentId: string,
+    resolution: TransferIncidentResolutionInput
   ) => void;
 }
 
@@ -36,12 +46,18 @@ const CUE: TransferWarehouse = {
   responsible: 'Andrea Rivera',
 };
 
+const CURRENT_USER = 'Xavier Naranjo';
+
 function guide(number: number, date: string) {
   return {
     number: `001-001-${String(number).padStart(9, '0')}`,
     date,
     status: 'AUTHORIZED' as const,
   };
+}
+
+function padIncident(value: number): string {
+  return `INC-${String(value).padStart(4, '0')}`;
 }
 
 function makeTransfer({
@@ -61,6 +77,8 @@ function makeTransfer({
   guideNumber,
   transporter = null,
   items,
+  incidents = [],
+  reception = null,
 }: {
   code: string;
   orderNumber?: string | null;
@@ -78,6 +96,8 @@ function makeTransfer({
   guideNumber?: number;
   transporter?: WarehouseTransfer['transporter'];
   items?: WarehouseTransfer['items'];
+  incidents?: TransferIncident[];
+  reception?: WarehouseTransfer['reception'];
 }): WarehouseTransfer {
   return {
     id: code,
@@ -94,15 +114,20 @@ function makeTransfer({
     arrivalTime,
     transporter,
     guide: guideNumber ? guide(guideNumber, shipDate ?? requestDate) : null,
-    inboundDocument:
-      status === 'COMPLETED' || status === 'WITH_DIFFERENCES'
-        ? {
-            number: `ING-${code.replace('TRF-', '')}`,
-            date: arrivalDate ?? requestDate,
-            status: 'RECEIVED',
-          }
-        : null,
-    reception: null,
+    inboundDocuments:
+      status === 'COMPLETED'
+        ? [
+            {
+              number: `ING-${code.replace('TRF-', '')}`,
+              date: arrivalDate ?? requestDate,
+              status: 'RECEIVED',
+              kind: 'INITIAL',
+              units: received,
+            },
+          ]
+        : [],
+    reception,
+    incidents,
     items:
       items ??
       [
@@ -128,13 +153,16 @@ function createSeedTransfers(): WarehouseTransfer[] {
       code: 'TRF-0085',
       orderNumber: 'PED-1048',
       type: 'ORDER',
-      status: 'IN_TRANSIT',
+      status: 'WITH_DIFFERENCES',
       source: UIO,
       destination: GYE,
       requestDate: '2026-12-09',
       shipDate: '2026-12-10',
       estimatedArrivalDate: '2026-12-11',
+      arrivalDate: '2026-12-11',
+      arrivalTime: '10:30',
       units: 12,
+      received: 11,
       guideNumber: 85,
       transporter: {
         name: 'Luis Ramírez',
@@ -149,7 +177,7 @@ function createSeedTransfers(): WarehouseTransfer[] {
           originLocation: 'A01-R02-N01',
           requested: 8,
           sent: 8,
-          received: 0,
+          received: 7,
           imageUrl: null,
         },
         {
@@ -159,8 +187,69 @@ function createSeedTransfers(): WarehouseTransfer[] {
           originLocation: 'A02-R01-N02',
           requested: 4,
           sent: 4,
-          received: 0,
+          received: 4,
           imageUrl: null,
+        },
+      ],
+      reception: {
+        items: [
+          {
+            itemId: 'TRF-0085-1',
+            received: 7,
+            good: 5,
+            damaged: 2,
+            missing: 1,
+            locations: [{ code: 'A01-R02-N01', quantity: 5 }],
+            description:
+              'Dos unidades presentan daños físicos y una unidad no llegó a la bodega de destino.',
+            evidenceName: 'evidencia-fotografica.jpg',
+          },
+          {
+            itemId: 'TRF-0085-2',
+            received: 4,
+            good: 4,
+            damaged: 0,
+            missing: 0,
+            locations: [{ code: 'A02-R01-N02', quantity: 4 }],
+            description: '',
+            evidenceName: null,
+          },
+        ],
+        receivedAt: '2026-12-11T10:30:00.000Z',
+        notes: '',
+      },
+      incidents: [
+        {
+          id: 'INC-0029',
+          type: 'DAMAGED',
+          itemId: 'TRF-0085-1',
+          productName: 'ADAHIA GRIS',
+          sku: 'WR211-G',
+          imageUrl: null,
+          affected: 2,
+          location: 'Zona de productos no disponibles',
+          description:
+            'Dos unidades presentan daños físicos y una unidad no llegó a la bodega de destino.',
+          evidenceName: 'evidencia-fotografica.jpg',
+          status: 'PENDING',
+          createdAt: '2026-12-11T10:30:00.000Z',
+          resolution: null,
+        },
+        {
+          id: 'INC-0030',
+          type: 'MISSING',
+          itemId: 'TRF-0085-1',
+          productName: 'ADAHIA GRIS',
+          sku: 'WR211-G',
+          imageUrl: null,
+          affected: 1,
+          location: null,
+          description:
+            'Dos unidades presentan daños físicos y una unidad no llegó a la bodega de destino.',
+          evidenceName: null,
+          status: 'PENDING',
+          createdAt: '2026-12-11T10:30:00.000Z',
+          resolution: null,
         },
       ],
     }),
@@ -239,6 +328,41 @@ function createSeedTransfers(): WarehouseTransfer[] {
         idNumber: '0912345678',
         plate: 'PBC-4421',
       },
+      reception: {
+        items: [
+          {
+            itemId: 'TRF-0080-1',
+            received: 8,
+            good: 8,
+            damaged: 0,
+            missing: 2,
+            locations: [{ code: 'A01-R02-N01', quantity: 8 }],
+            description:
+              'Dos unidades no llegaron en el despacho del transportista.',
+            evidenceName: null,
+          },
+        ],
+        receivedAt: '2026-12-09T16:20:00.000Z',
+        notes: '',
+      },
+      incidents: [
+        {
+          id: 'INC-0027',
+          type: 'MISSING',
+          itemId: 'TRF-0080-1',
+          productName: 'ADAHIA GRIS',
+          sku: 'WR211-G',
+          imageUrl: null,
+          affected: 2,
+          location: null,
+          description:
+            'Dos unidades no llegaron en el despacho del transportista.',
+          evidenceName: null,
+          status: 'PENDING',
+          createdAt: '2026-12-09T16:20:00.000Z',
+          resolution: null,
+        },
+      ],
     }),
     makeTransfer({
       code: 'TRF-0079',
@@ -348,20 +472,208 @@ function createSeedTransfers(): WarehouseTransfer[] {
   ];
 }
 
+function buildInboundDocuments(
+  transfer: WarehouseTransfer,
+  incidents: TransferIncident[]
+): WarehouseTransfer['inboundDocuments'] {
+  const baseNumber = `ING-${transfer.code.replace('TRF-', '')}`;
+  const initialUnits = transfer.reception
+    ? transfer.reception.items.reduce((sum, item) => sum + item.received, 0)
+    : transfer.items.reduce((sum, item) => sum + item.received, 0);
+  const initialDate = transfer.reception
+    ? transfer.reception.receivedAt.slice(0, 10)
+    : (transfer.arrivalDate ?? transfer.requestDate);
+
+  const complementary = incidents
+    .filter(
+      (incident) =>
+        incident.status === 'RESOLVED' &&
+        incident.resolution?.type === 'RECEIVE_LATER'
+    )
+    .map((incident, index) => ({
+      number: `${baseNumber}-C${index + 1}`,
+      date:
+        incident.resolution?.receivedAt?.slice(0, 10) ??
+        incident.resolution?.resolvedAt.slice(0, 10) ??
+        initialDate,
+      status: 'RECEIVED' as const,
+      kind: 'COMPLEMENTARY' as const,
+      units: incident.resolution?.quantity ?? 0,
+    }));
+
+  return [
+    {
+      number: baseNumber,
+      date: initialDate,
+      status: 'RECEIVED',
+      kind: 'INITIAL',
+      units: initialUnits,
+    },
+    ...complementary,
+  ];
+}
+
 export const useTransferStore = create<TransferStoreState>()(
   persist(
     (set) => ({
       transfers: createSeedTransfers(),
+      incidentSequence: 31,
       updateTransfer: (code, patch) =>
         set((state) => ({
           transfers: state.transfers.map((transfer) =>
             transfer.code === code ? { ...transfer, ...patch } : transfer
           ),
         })),
+      registerReception: (code, reception) =>
+        set((state) => {
+          let sequence = state.incidentSequence;
+          const transfers = state.transfers.map((transfer) => {
+            if (transfer.code !== code) {
+              return transfer;
+            }
+
+            const incidents: TransferIncident[] = [];
+            for (const receivedItem of reception.items) {
+              const item = transfer.items.find(
+                (candidate) => candidate.id === receivedItem.itemId
+              );
+              if (!item) {
+                continue;
+              }
+              if (receivedItem.damaged > 0) {
+                incidents.push({
+                  id: padIncident(sequence++),
+                  type: 'DAMAGED',
+                  itemId: item.id,
+                  productName: item.productName,
+                  sku: item.sku,
+                  imageUrl: item.imageUrl,
+                  affected: receivedItem.damaged,
+                  location: 'Zona de productos no disponibles',
+                  description:
+                    receivedItem.description ||
+                    'Unidades dañadas durante el transporte.',
+                  evidenceName: receivedItem.evidenceName,
+                  status: 'PENDING',
+                  createdAt: reception.receivedAt,
+                  resolution: null,
+                });
+              }
+              if (receivedItem.missing > 0) {
+                incidents.push({
+                  id: padIncident(sequence++),
+                  type: 'MISSING',
+                  itemId: item.id,
+                  productName: item.productName,
+                  sku: item.sku,
+                  imageUrl: item.imageUrl,
+                  affected: receivedItem.missing,
+                  location: null,
+                  description:
+                    receivedItem.description ||
+                    'Unidades no recibidas en la bodega de destino.',
+                  evidenceName: receivedItem.evidenceName,
+                  status: 'PENDING',
+                  createdAt: reception.receivedAt,
+                  resolution: null,
+                });
+              }
+            }
+
+            const hasDifferences = incidents.length > 0;
+            const next: WarehouseTransfer = {
+              ...transfer,
+              status: hasDifferences ? 'WITH_DIFFERENCES' : 'COMPLETED',
+              reception,
+              incidents,
+              inboundDocuments: [],
+              items: transfer.items.map((item) => {
+                const receivedItem = reception.items.find(
+                  (candidate) => candidate.itemId === item.id
+                );
+                return receivedItem
+                  ? { ...item, received: receivedItem.received }
+                  : item;
+              }),
+            };
+
+            next.inboundDocuments = hasDifferences
+              ? []
+              : buildInboundDocuments(next, incidents);
+
+            return next;
+          });
+
+          return { transfers, incidentSequence: sequence };
+        }),
+      resolveIncident: (code, incidentId, resolution) =>
+        set((state) => {
+          const transfers = state.transfers.map((transfer) => {
+            if (transfer.code !== code) {
+              return transfer;
+            }
+            const incident = transfer.incidents.find(
+              (candidate) => candidate.id === incidentId
+            );
+            if (!incident || incident.status === 'RESOLVED') {
+              return transfer;
+            }
+
+            const resolvedAt = new Date().toISOString();
+            const incidents = transfer.incidents.map((candidate) =>
+              candidate.id === incidentId
+                ? {
+                    ...candidate,
+                    status: 'RESOLVED' as const,
+                    resolution: {
+                      ...resolution,
+                      resolvedAt,
+                      resolvedBy: CURRENT_USER,
+                    },
+                  }
+                : candidate
+            );
+
+            const items =
+              resolution.type === 'RECEIVE_LATER'
+                ? transfer.items.map((item) =>
+                    item.id === incident.itemId
+                      ? { ...item, received: item.received + resolution.quantity }
+                      : item
+                  )
+                : transfer.items;
+
+            const allResolved = incidents.every(
+              (candidate) => candidate.status === 'RESOLVED'
+            );
+            const next: WarehouseTransfer = {
+              ...transfer,
+              incidents,
+              items,
+              status: allResolved ? 'COMPLETED' : transfer.status,
+            };
+
+            next.inboundDocuments = allResolved
+              ? buildInboundDocuments(next, incidents)
+              : transfer.inboundDocuments;
+
+            return next;
+          });
+
+          return { transfers };
+        }),
     }),
     {
       name: 'unyx-warehouse-transfers',
-      partialize: (state) => ({ transfers: state.transfers }),
+      version: 3,
+      migrate: () => ({
+        transfers: createSeedTransfers(),
+        incidentSequence: 31,
+      }),
+      partialize: (state) => ({
+        transfers: state.transfers,
+        incidentSequence: state.incidentSequence,
+      }),
     }
   )
 );

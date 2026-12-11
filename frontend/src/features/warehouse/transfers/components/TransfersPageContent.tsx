@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   Clock,
   Download,
   History,
@@ -544,6 +545,20 @@ export function TransfersPageContent() {
                               >
                                 <PackageCheck className="mr-2 h-4 w-4" />
                                 Registrar recepción
+                              </DropdownMenuItem>
+                            )}
+                            {transfer.status === 'WITH_DIFFERENCES' && (
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  router.push(
+                                    `/operations/warehouse/transfers/${encodeURIComponent(
+                                      transfer.code
+                                    )}?action=differences`
+                                  )
+                                }
+                              >
+                                <AlertTriangle className="mr-2 h-4 w-4" />
+                                Gestionar diferencias
                               </DropdownMenuItem>
                             )}
                             <DropdownMenuItem

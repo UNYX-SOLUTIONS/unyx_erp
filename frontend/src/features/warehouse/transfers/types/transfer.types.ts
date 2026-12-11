@@ -38,6 +38,8 @@ export interface TransferInboundDocument {
   number: string;
   date: string;
   status: 'PENDING' | 'RECEIVED';
+  kind: 'INITIAL' | 'COMPLEMENTARY';
+  units: number;
 }
 
 export interface TransferTransporter {
@@ -68,6 +70,48 @@ export interface TransferReception {
   notes: string;
 }
 
+export type TransferIncidentType = 'DAMAGED' | 'MISSING';
+
+export type TransferIncidentStatus = 'PENDING' | 'RESOLVED';
+
+export type TransferIncidentResolutionType =
+  | 'RECOVER'
+  | 'WRITE_OFF'
+  | 'RECEIVE_LATER'
+  | 'CANCEL';
+
+export interface TransferIncidentResolution {
+  type: TransferIncidentResolutionType;
+  quantity: number;
+  destinationLocation: string | null;
+  receivedAt: string | null;
+  justification: string;
+  evidenceName: string | null;
+  resolvedAt: string;
+  resolvedBy: string;
+}
+
+export type TransferIncidentResolutionInput = Omit<
+  TransferIncidentResolution,
+  'resolvedAt' | 'resolvedBy'
+>;
+
+export interface TransferIncident {
+  id: string;
+  type: TransferIncidentType;
+  itemId: string;
+  productName: string;
+  sku: string;
+  imageUrl: string | null;
+  affected: number;
+  location: string | null;
+  description: string;
+  evidenceName: string | null;
+  status: TransferIncidentStatus;
+  createdAt: string;
+  resolution: TransferIncidentResolution | null;
+}
+
 export interface WarehouseTransfer {
   id: string;
   code: string;
@@ -83,8 +127,9 @@ export interface WarehouseTransfer {
   arrivalTime: string | null;
   transporter: TransferTransporter | null;
   guide: TransferGuide | null;
-  inboundDocument: TransferInboundDocument | null;
+  inboundDocuments: TransferInboundDocument[];
   reception: TransferReception | null;
+  incidents: TransferIncident[];
   items: TransferItem[];
   notes: string;
   createdAt: string;
