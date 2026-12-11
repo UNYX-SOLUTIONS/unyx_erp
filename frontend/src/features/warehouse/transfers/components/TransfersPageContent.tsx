@@ -532,6 +532,20 @@ export function TransfersPageContent() {
                                 Registrar llegada
                               </DropdownMenuItem>
                             )}
+                            {transfer.status === 'PENDING_RECEIPT' && (
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  router.push(
+                                    `/operations/warehouse/transfers/${encodeURIComponent(
+                                      transfer.code
+                                    )}?action=reception`
+                                  )
+                                }
+                              >
+                                <PackageCheck className="mr-2 h-4 w-4" />
+                                Registrar recepción
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem
                               onClick={() =>
                                 toast('Historial de transferencia', {

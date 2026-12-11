@@ -35,6 +35,7 @@ import type { TransferStatus, WarehouseTransfer } from '../types/transfer.types'
 import { TransferStatusBadge } from './TransferStatusBadge';
 import { ConfirmExitSheet } from './ConfirmExitSheet';
 import { RegisterArrivalDialog } from './RegisterArrivalDialog';
+import { RegisterReceptionSheet } from './RegisterReceptionSheet';
 
 interface Props {
   transferId: string;
@@ -120,12 +121,17 @@ export function TransferDetailPage({ transferId }: Props) {
   const updateTransfer = useTransferStore((state) => state.updateTransfer);
   const [exitOpen, setExitOpen] = useState(false);
   const [arrivalOpen, setArrivalOpen] = useState(false);
+  const [receptionOpen, setReceptionOpen] = useState(false);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('action') === 'arrival' && transfer?.status === 'IN_TRANSIT') {
+    const action = params.get('action');
+    if (action === 'arrival' && transfer?.status === 'IN_TRANSIT') {
       setArrivalOpen(true);
+    }
+    if (action === 'reception' && transfer?.status === 'PENDING_RECEIPT') {
+      setReceptionOpen(true);
     }
   }, [transfer?.status]);
 
@@ -204,6 +210,36 @@ export function TransferDetailPage({ transferId }: Props) {
     setArrivalOpen(false);
     toast.success(
       `Llegada registrada correctamente. La transferencia ${transfer.code} está pendiente de recepción en ${transfer.destination.city} — ${transfer.destination.code}.`
+    );
+  };
+
+  const handleReception = (
+    reception: NonNullable<WarehouseTransfer['reception']>,
+    hasDifferences: boolean
+  ) => {
+    const receivedDate = new Date().toISOString().slice(0, 10);
+    updateTransfer(transfer.code, {
+      status: hasDifferences ? 'WITH_DIFFERENCES' : 'COMPLETED',
+      reception,
+      inboundDocument: {
+        number: `ING-${transfer.code.replace('TRF-', '')}`,
+        date: receivedDate,
+        status: 'RECEIVED',
+      },
+      items: transfer.items.map((item) => {
+        const receivedItem = reception.items.find(
+          (candidate) => candidate.itemId === item.id
+        );
+        return receivedItem
+          ? { ...item, received: receivedItem.received }
+          : item;
+      }),
+    });
+    setReceptionOpen(false);
+    toast.success(
+      hasDifferences
+        ? `Recepción registrada con diferencias. La transferencia ${transfer.code} permanecerá en estado Con diferencias hasta su resolución.`
+        : `Recepción registrada correctamente. La transferencia ${transfer.code} fue completada.`
     );
   };
 
@@ -288,13 +324,12 @@ export function TransferDetailPage({ transferId }: Props) {
           )}
           {transfer.status === 'PENDING_RECEIPT' && (
             <Button
-              variant="outline"
               size="sm"
-              disabled
-              className="gap-1.5"
+              onClick={() => setReceptionOpen(true)}
+              className="gap-1.5 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
             >
-              <CalendarDays className="h-3.5 w-3.5" />
-              Recepción pendiente
+              <PackageCheck className="h-3.5 w-3.5" />
+              Registrar recepción
             </Button>
           )}
           <DropdownMenu>
@@ -746,6 +781,13 @@ export function TransferDetailPage({ transferId }: Props) {
         open={arrivalOpen}
         onOpenChange={setArrivalOpen}
         onConfirm={handleArrival}
+      />
+
+      <RegisterReceptionSheet
+        transfer={transfer}
+        open={receptionOpen}
+        onOpenChange={setReceptionOpen}
+        onConfirm={handleReception}
       />
     </div>
   );
