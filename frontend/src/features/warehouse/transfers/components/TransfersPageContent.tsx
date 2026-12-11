@@ -34,6 +34,7 @@ import type {
   TransferType,
   WarehouseTransfer,
 } from '../types/transfer.types';
+import { NewTransferSheet } from './NewTransferSheet';
 import { TRANSFER_STATUS_META } from './TransferStatusBadge';
 
 const numberFormatter = new Intl.NumberFormat('es-EC');
@@ -70,6 +71,7 @@ export function TransfersPageContent() {
   const [period, setPeriod] = useState<'30' | '90' | 'all'>('30');
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(10);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const warehouseOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -247,11 +249,10 @@ export function TransfersPageContent() {
           </Button>
           <Button
             size="sm"
-            onClick={() =>
-              toast('Nueva transferencia', {
-                description: 'El formulario de creación se conectará al backend.',
-              })
-            }
+            onClick={() => {
+              setPageIndex(0);
+              setCreateOpen(true);
+            }}
             className="gap-1.5 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -595,6 +596,8 @@ export function TransfersPageContent() {
           itemLabel="transferencias"
         />
       </div>
+
+      <NewTransferSheet open={createOpen} onOpenChange={setCreateOpen} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
+  CreateTransferInput,
   TransferIncident,
   TransferIncidentResolutionInput,
   TransferReception,
@@ -9,10 +10,12 @@ import type {
   TransferWarehouse,
   WarehouseTransfer,
 } from '../types/transfer.types';
+import { CUE, GYE, UIO } from '../utils/transfer-catalog';
 
 interface TransferStoreState {
   transfers: WarehouseTransfer[];
   incidentSequence: number;
+  createTransfer: (input: CreateTransferInput) => WarehouseTransfer;
   updateTransfer: (
     code: string,
     patch: Partial<WarehouseTransfer>
@@ -24,27 +27,6 @@ interface TransferStoreState {
     resolution: TransferIncidentResolutionInput
   ) => void;
 }
-
-const UIO: TransferWarehouse = {
-  code: 'UIO',
-  city: 'Quito',
-  name: 'Quito',
-  responsible: 'Luis Torres',
-};
-
-const GYE: TransferWarehouse = {
-  code: 'GYE',
-  city: 'Guayaquil',
-  name: 'Guayaquil',
-  responsible: 'Carlos Vera',
-};
-
-const CUE: TransferWarehouse = {
-  code: 'CUE',
-  city: 'Cuenca',
-  name: 'Cuenca',
-  responsible: 'Andrea Rivera',
-};
 
 const CURRENT_USER = 'Xavier Naranjo';
 
@@ -515,9 +497,51 @@ function buildInboundDocuments(
 
 export const useTransferStore = create<TransferStoreState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       transfers: createSeedTransfers(),
       incidentSequence: 31,
+      createTransfer: (input) => {
+        const current = get().transfers;
+        const maxCode = current.reduce((max, transfer) => {
+          const match = /^TRF-(\d+)$/.exec(transfer.code);
+          return match ? Math.max(max, Number(match[1])) : max;
+        }, 0);
+        const code = `TRF-${String(maxCode + 1).padStart(4, '0')}`;
+        const requestDate = input.requestDate;
+        const transfer: WarehouseTransfer = {
+          id: code,
+          code,
+          orderNumber: null,
+          type: 'INTERNAL',
+          status: 'PENDING',
+          source: input.source,
+          destination: input.destination,
+          requestDate,
+          shipDate: null,
+          estimatedArrivalDate: input.estimatedArrivalDate,
+          arrivalDate: null,
+          arrivalTime: null,
+          transporter: null,
+          guide: null,
+          inboundDocuments: [],
+          reception: null,
+          incidents: [],
+          items: input.items.map((item, index) => ({
+            id: `${code}-${index + 1}`,
+            productName: item.productName,
+            sku: item.sku,
+            originLocation: item.originLocation,
+            requested: item.requested,
+            sent: 0,
+            received: 0,
+            imageUrl: item.imageUrl ?? null,
+          })),
+          notes: input.notes,
+          createdAt: new Date().toISOString(),
+        };
+        set((state) => ({ transfers: [transfer, ...state.transfers] }));
+        return transfer;
+      },
       updateTransfer: (code, patch) =>
         set((state) => ({
           transfers: state.transfers.map((transfer) =>

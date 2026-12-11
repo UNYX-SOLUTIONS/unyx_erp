@@ -134,3 +134,18 @@ export interface WarehouseTransfer {
   notes: string;
   createdAt: string;
 }
+
+export interface CreateTransferInput {
+  source: TransferWarehouse;
+  destination: TransferWarehouse;
+  requestDate: string;
+  estimatedArrivalDate: string | null;
+  notes: string;
+  items: Array<{
+    productName: string;
+    sku: string;
+    originLocation: string;
+    requested: number;
+    imageUrl?: string | null;
+  }>;
+}
