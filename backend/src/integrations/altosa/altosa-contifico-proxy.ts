@@ -5,6 +5,7 @@ import { requirePermission } from '../../middlewares/rbac-middleware';
 import { validate } from '../../middlewares/validate-middleware';
 import { asyncHandler } from '../../utils/async-handler';
 import { sendSuccess } from '../../utils/api-response';
+import { requireTenantIntegration } from '../tenant-integration-resolver';
 import { altosaRequest } from './altosa-client';
 
 const searchQuerySchema = z.object({
@@ -50,10 +51,14 @@ const pushBodySchema = z.object({
  */
 export const contificoProxyRoutes = Router();
 
-contificoProxyRoutes.use(authenticate);
+contificoProxyRoutes.use(
+  authenticate,
+  requireTenantIntegration('ALTOSA', { requiredMode: 'EXTERNAL_DEDICATED' })
+);
 
 contificoProxyRoutes.get(
   '/status',
+  requirePermission('products.read'),
   asyncHandler(async (_req, res) => {
     const { data } = await altosaRequest<unknown>('GET', '/api/v1/contifico/status');
     sendSuccess(res, data);
@@ -62,6 +67,7 @@ contificoProxyRoutes.get(
 
 contificoProxyRoutes.get(
   '/search',
+  requirePermission('products.read'),
   validate(searchQuerySchema, 'query'),
   asyncHandler(async (req, res) => {
     const query = req.query as unknown as z.infer<typeof searchQuerySchema>;
@@ -75,6 +81,7 @@ contificoProxyRoutes.get(
 
 contificoProxyRoutes.get(
   '/products',
+  requirePermission('products.read'),
   validate(productsQuerySchema, 'query'),
   asyncHandler(async (req, res) => {
     const query = req.query as unknown as z.infer<typeof productsQuerySchema>;
@@ -88,6 +95,7 @@ contificoProxyRoutes.get(
 
 contificoProxyRoutes.get(
   '/products/:id',
+  requirePermission('products.read'),
   validate(idParamSchema, 'params'),
   asyncHandler(async (req, res) => {
     const { data } = await altosaRequest<unknown>(
@@ -101,6 +109,7 @@ contificoProxyRoutes.get(
 
 contificoProxyRoutes.get(
   '/categories',
+  requirePermission('products.read'),
   asyncHandler(async (_req, res) => {
     const { data } = await altosaRequest<unknown>(
       'GET',
@@ -113,6 +122,7 @@ contificoProxyRoutes.get(
 
 contificoProxyRoutes.post(
   '/import',
+  requirePermission('products.create'),
   validate(importBodySchema),
   asyncHandler(async (req, res) => {
     const { data } = await altosaRequest<unknown>('POST', '/api/v1/contifico/import', {

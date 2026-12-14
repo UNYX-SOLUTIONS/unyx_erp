@@ -4,8 +4,7 @@ RUN corepack enable && apk add --no-cache openssl
 COPY package.json ./
 RUN pnpm install --no-frozen-lockfile
 COPY prisma ./prisma
-ENV DATABASE_URL_ALTOSA="postgresql://build:build@localhost:5432/build"
-RUN ./node_modules/.bin/prisma generate && ./node_modules/.bin/prisma generate --schema prisma/schema-altosa.prisma
+RUN ./node_modules/.bin/prisma generate
 COPY tsconfig.json ./
 COPY src ./src
 COPY scripts ./scripts

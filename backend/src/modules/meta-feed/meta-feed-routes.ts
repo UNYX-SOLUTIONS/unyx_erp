@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { authenticate } from '../../middlewares/auth-middleware';
 import { requireRole } from '../../middlewares/rbac-middleware';
+import { requireTenantIntegration } from '../../integrations/tenant-integration-resolver';
 import { buildErrorBody } from '../../utils/api-response';
 import {
   downloadAdminFeed,
@@ -35,10 +36,14 @@ metaFeedPublicRoutes.get(
   downloadPublicFeed
 );
 
-/** Endpoints administrativos: JWT del ERP + rol OWNER/ADMIN. */
+/** Endpoints administrativos: JWT del ERP + tenant Altosa habilitado + rol OWNER/ADMIN. */
 export const metaFeedAdminRoutes = Router();
 
-metaFeedAdminRoutes.use(authenticate, requireRole('OWNER', 'ADMIN'));
+metaFeedAdminRoutes.use(
+  authenticate,
+  requireTenantIntegration('ALTOSA', { requiredMode: 'EXTERNAL_DEDICATED' }),
+  requireRole('OWNER', 'ADMIN')
+);
 
 metaFeedAdminRoutes.get('/feed/status', getFeedStatus);
 metaFeedAdminRoutes.post('/feed/regenerate', regenerateFeed);

@@ -25,11 +25,19 @@ export async function syncOrderStatusToKommo(
   input: SyncOrderStatusInput
 ): Promise<KommoSyncResult> {
   try {
-    await notifyKommoLeadStatus(input.leadId, {
-      status: input.status,
-      orderNumber: input.orderNumber,
-      ...(input.comment ? { comment: input.comment } : {}),
-    });
+    const { data } = await notifyKommoLeadStatus(
+      input.leadId,
+      {
+        status: input.status,
+        orderNumber: input.orderNumber,
+        ...(input.comment ? { comment: input.comment } : {}),
+      },
+      input.companyId
+    );
+
+    if (!data.noted) {
+      return { synced: false };
+    }
 
     await prisma.order.updateMany({
       where: { id: input.orderId, companyId: input.companyId },

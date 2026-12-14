@@ -1,5 +1,5 @@
 import { altosaGet, altosaRequest } from './altosa-client';
-import { isLocalMode } from './altosa-orchestrator';
+import { isLocalModeForTenant } from './altosa-orchestrator';
 import type {
   AltosaExternalHealthQuery,
   AltosaExternalImportItem,
@@ -75,9 +75,10 @@ let cache: { key: string; expiresAt: number; data: ExternalPendingResult } | nul
  * la bandeja unificada. Aquí solo se hace un proxy con cache corto.
  */
 export async function getExternalPending(
-  query: AltosaExternalPendingQuery
+  query: AltosaExternalPendingQuery,
+  companyId: string
 ): Promise<ExternalPendingResult> {
-  if (isLocalMode()) {
+  if (await isLocalModeForTenant(companyId)) {
     return {
       items: [],
       counts: { meta: 0, contifico: 0, total: 0 },
@@ -86,6 +87,7 @@ export async function getExternalPending(
   }
 
   const cacheKey = JSON.stringify({
+    companyId,
     limit: query.limit,
     search: query.search ?? '',
     source: query.source,
@@ -123,9 +125,10 @@ export async function importExternalItems(
 }
 
 export async function getExternalHealth(
-  query: AltosaExternalHealthQuery
+  query: AltosaExternalHealthQuery,
+  companyId: string
 ): Promise<ExternalHealthResult> {
-  if (isLocalMode()) {
+  if (await isLocalModeForTenant(companyId)) {
     return {
       checkedAt: new Date().toISOString(),
       counts: {

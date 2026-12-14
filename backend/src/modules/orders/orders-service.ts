@@ -52,6 +52,7 @@ interface ResponsibleSnapshot {
 }
 
 interface ComputedOrderItemData {
+  variantId: string | null;
   altosaProductId: string | null;
   altosaVariantId: string | null;
   productSku: string;
@@ -211,6 +212,7 @@ function computeOrderItem(
 
   return {
     data: {
+      variantId: item.variantId,
       altosaProductId: item.altosaProductId,
       altosaVariantId: item.altosaVariantId,
       productSku: item.productSku,
@@ -347,7 +349,7 @@ export async function createOrder(
   const [customer, actorName, validation] = await Promise.all([
     resolveCustomer(actor, input.customer),
     resolveActorName(actor),
-    validateOrderForCreation(input),
+    validateOrderForCreation(actor.companyId, input),
   ]);
   const responsible = await resolveResponsible(
     actor,
@@ -502,7 +504,7 @@ export async function updateOrderStatus(
   let proposedTotals: OrderTotalsSnapshot | null = null;
 
   if (toStatus === 'RESERVED') {
-    const reservation = await validateOrderForReservation(order.items);
+    const reservation = await validateOrderForReservation(actor.companyId, order.items);
     currentBySku = reservation.currentBySku;
     priceChanges = reservation.priceChanges;
     proposedTotals = reservation.proposedTotals;

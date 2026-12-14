@@ -45,14 +45,14 @@ function actor(req: Request): AuthUser {
 
 export const listProducts = asyncHandler(async (req: Request, res: Response) => {
   const query = req.query as unknown as AltosaProductsQuery;
-  const { data, meta } = await altosaOrchestrator.listProducts(query, req.user?.companyId);
+  const { data, meta } = await altosaOrchestrator.listProducts(query, actor(req).companyId);
   sendSuccess(res, data, meta);
 });
 
 export const getProductById = asyncHandler(async (req: Request, res: Response) => {
   const { data } = await altosaOrchestrator.getProductById(
     Number(req.params.id),
-    req.user?.companyId
+    actor(req).companyId
   );
   sendSuccess(res, data);
 });
@@ -60,7 +60,7 @@ export const getProductById = asyncHandler(async (req: Request, res: Response) =
 export const getProductBySku = asyncHandler(async (req: Request, res: Response) => {
   const { data } = await altosaOrchestrator.getProductByVariantSku(
     String(req.params.sku),
-    req.user?.companyId
+    actor(req).companyId
   );
   sendSuccess(res, data);
 });
@@ -68,7 +68,7 @@ export const getProductBySku = asyncHandler(async (req: Request, res: Response) 
 export const listCategories = asyncHandler(
   async (req: Request, res: Response) => {
     const { scope } = altosaCategoriesQuerySchema.parse(req.query);
-    const { data } = await altosaOrchestrator.listCategories(scope, req.user?.companyId);
+    const { data } = await altosaOrchestrator.listCategories(scope, actor(req).companyId);
     sendSuccess(res, data);
   }
 );
@@ -134,7 +134,7 @@ export const deleteSubcategory = asyncHandler(
 );
 
 export const listCatalogs = asyncHandler(async (req: Request, res: Response) => {
-  if (altosaOrchestrator.isLocalMode()) {
+  if (await altosaOrchestrator.isLocalModeForTenant(actor(req).companyId)) {
     sendSuccess(res, []);
     return;
   }
@@ -162,13 +162,13 @@ export const listLocations = asyncHandler(async (req: Request, res: Response) =>
   const query = req.query as unknown as AltosaActiveQuery;
   const { data } = await altosaOrchestrator.listLocations(
     query.active ?? true,
-    req.user?.companyId
+    actor(req).companyId
   );
   sendSuccess(res, data);
 });
 
 export const listWarranties = asyncHandler(async (req: Request, res: Response) => {
-  if (altosaOrchestrator.isLocalMode()) {
+  if (await altosaOrchestrator.isLocalModeForTenant(actor(req).companyId)) {
     sendSuccess(res, []);
     return;
   }
@@ -198,7 +198,7 @@ export const deleteWarranty = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const listDocuments = asyncHandler(async (req: Request, res: Response) => {
-  if (altosaOrchestrator.isLocalMode()) {
+  if (await altosaOrchestrator.isLocalModeForTenant(actor(req).companyId)) {
     sendSuccess(res, []);
     return;
   }
@@ -213,20 +213,22 @@ export const listDocuments = asyncHandler(async (req: Request, res: Response) =>
 
 export const createProduct = asyncHandler(async (req: Request, res: Response) => {
   const input = req.body as AltosaCreateProductBody;
-  if (altosaOrchestrator.isLocalMode()) {
-    const data = await altosaOrchestrator.createLocalProduct(actor(req), input);
+  const currentUser = actor(req);
+  if (await altosaOrchestrator.isLocalModeForTenant(currentUser.companyId)) {
+    const data = await altosaOrchestrator.createLocalProduct(currentUser, input);
     sendSuccess(res, data, undefined, StatusCodes.CREATED);
     return;
   }
-  const data = await altosaWriteThrough.createProduct(actor(req), input);
+  const data = await altosaWriteThrough.createProduct(currentUser, input);
   sendSuccess(res, data, undefined, StatusCodes.CREATED);
 });
 
 export const updateProduct = asyncHandler(async (req: Request, res: Response) => {
   const input = req.body as AltosaUpdateProductBody;
-  if (altosaOrchestrator.isLocalMode()) {
+  const currentUser = actor(req);
+  if (await altosaOrchestrator.isLocalModeForTenant(currentUser.companyId)) {
     const data = await altosaOrchestrator.updateLocalProduct(
-      actor(req),
+      currentUser,
       Number(req.params.id),
       input
     );
@@ -234,7 +236,7 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
     return;
   }
   const data = await altosaWriteThrough.updateProduct(
-    actor(req),
+    currentUser,
     Number(req.params.id),
     input
   );
@@ -242,9 +244,10 @@ export const updateProduct = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const deleteProduct = asyncHandler(async (req: Request, res: Response) => {
-  if (altosaOrchestrator.isLocalMode()) {
+  const currentUser = actor(req);
+  if (await altosaOrchestrator.isLocalModeForTenant(currentUser.companyId)) {
     const data = await altosaOrchestrator.deleteLocalProduct(
-      actor(req),
+      currentUser,
       Number(req.params.id),
       req.query.permanent === 'true'
     );
@@ -252,7 +255,7 @@ export const deleteProduct = asyncHandler(async (req: Request, res: Response) =>
     return;
   }
   const data = await altosaWriteThrough.deleteProduct(
-    actor(req),
+    currentUser,
     Number(req.params.id),
     req.query.permanent === 'true'
   );
@@ -261,9 +264,10 @@ export const deleteProduct = asyncHandler(async (req: Request, res: Response) =>
 
 export const createVariant = asyncHandler(async (req: Request, res: Response) => {
   const input = req.body as AltosaVariantBody;
-  if (altosaOrchestrator.isLocalMode()) {
+  const currentUser = actor(req);
+  if (await altosaOrchestrator.isLocalModeForTenant(currentUser.companyId)) {
     const data = await altosaOrchestrator.createLocalVariant(
-      actor(req),
+      currentUser,
       Number(req.params.id),
       input
     );
@@ -283,9 +287,10 @@ export const createVariant = asyncHandler(async (req: Request, res: Response) =>
 
 export const updateVariant = asyncHandler(async (req: Request, res: Response) => {
   const input = req.body as AltosaUpdateVariantBody;
-  if (altosaOrchestrator.isLocalMode()) {
+  const currentUser = actor(req);
+  if (await altosaOrchestrator.isLocalModeForTenant(currentUser.companyId)) {
     const data = await altosaOrchestrator.updateLocalVariant(
-      actor(req),
+      currentUser,
       Number(req.params.id),
       input
     );
@@ -293,7 +298,6 @@ export const updateVariant = asyncHandler(async (req: Request, res: Response) =>
     return;
   }
   const query = req.query as unknown as { productId?: number };
-  const currentUser = actor(req);
   const data = await altosaWriteThrough.updateVariant(
     currentUser,
     Number(req.params.id),
@@ -311,9 +315,10 @@ export const updateVariant = asyncHandler(async (req: Request, res: Response) =>
 
 export const deleteVariant = asyncHandler(async (req: Request, res: Response) => {
   const query = req.query as unknown as { productId?: number; permanent?: string };
-  if (altosaOrchestrator.isLocalMode()) {
+  const currentUser = actor(req);
+  if (await altosaOrchestrator.isLocalModeForTenant(currentUser.companyId)) {
     const data = await altosaOrchestrator.deleteLocalVariant(
-      actor(req),
+      currentUser,
       Number(req.params.id),
       query.permanent === 'true'
     );
@@ -321,7 +326,7 @@ export const deleteVariant = asyncHandler(async (req: Request, res: Response) =>
     return;
   }
   const data = await altosaWriteThrough.deleteVariant(
-    actor(req),
+    currentUser,
     Number(req.params.id),
     query.productId,
     query.permanent === 'true'
@@ -365,7 +370,7 @@ export const downloadMetaFeed = asyncHandler(async (req: Request, res: Response)
 
 export const getExternalPending = asyncHandler(async (req: Request, res: Response) => {
   const query = req.query as unknown as AltosaExternalPendingQuery;
-  const data = await altosaExternalService.getExternalPending(query);
+  const data = await altosaExternalService.getExternalPending(query, actor(req).companyId);
   sendSuccess(res, data);
 });
 
@@ -378,7 +383,7 @@ export const importExternalItems = asyncHandler(async (req: Request, res: Respon
 
 export const getExternalHealth = asyncHandler(async (req: Request, res: Response) => {
   const query = req.query as unknown as AltosaExternalHealthQuery;
-  const data = await altosaExternalService.getExternalHealth(query);
+  const data = await altosaExternalService.getExternalHealth(query, actor(req).companyId);
   sendSuccess(res, data);
 });
 

@@ -23,8 +23,9 @@ export interface ValidatedLeadSnapshot {
 }
 
 export interface ValidatedOrderItemSnapshot {
-  altosaProductId: string;
-  altosaVariantId: string;
+  variantId: string | null;
+  altosaProductId: string | null;
+  altosaVariantId: string | null;
   productSku: string;
   variantSku: string;
   productName: string;
@@ -101,7 +102,10 @@ function differencesInPrice(
   );
 }
 
-async function validateLead(input: CreateOrderInput['lead']): Promise<ValidatedLeadSnapshot> {
+async function validateLead(
+  companyId: string,
+  input: CreateOrderInput['lead']
+): Promise<ValidatedLeadSnapshot> {
   const leadId = Number(input.id);
   if (!Number.isInteger(leadId) || leadId <= 0) {
     throw new ApiError(
@@ -112,7 +116,7 @@ async function validateLead(input: CreateOrderInput['lead']): Promise<ValidatedL
   }
 
   try {
-    const { data: lead } = await getKommoLead(String(leadId));
+    const { data: lead } = await getKommoLead(String(leadId), companyId);
     return {
       id: String(lead.id),
       code: input.code,
@@ -208,7 +212,10 @@ function validateCurrentItem(
   return true;
 }
 
-async function validateCreationItems(input: CreateOrderInput): Promise<{
+async function validateCreationItems(
+  companyId: string,
+  input: CreateOrderInput
+): Promise<{
   items: ValidatedOrderItemSnapshot[];
   priceAdjusted: boolean;
 }> {
@@ -216,7 +223,8 @@ async function validateCreationItems(input: CreateOrderInput): Promise<{
     input.items.map((item) => ({
       sku: item.variantSku,
       quantity: item.quantity,
-    }))
+    })),
+    companyId
   );
   const bySku = mapValidationBySku(data.items);
   const issues: ValidationIssue[] = [];
@@ -271,10 +279,15 @@ async function validateCreationItems(input: CreateOrderInput): Promise<{
       priceAdjusted = true;
     }
 
+    const isNativeCatalog = Boolean(current.localVariantId);
+
     items.push({
-      altosaProductId: String(current.productId),
-      altosaVariantId: String(current.variantId),
-      productSku: `ALT-${current.productId}`,
+      variantId: current.localVariantId ?? null,
+      altosaProductId: isNativeCatalog ? null : String(current.productId),
+      altosaVariantId: isNativeCatalog ? null : String(current.variantId),
+      productSku: isNativeCatalog
+        ? (current.localProductSku ?? current.sku)
+        : `ALT-${current.productId}`,
       variantSku: current.sku,
       productName: current.productName ?? inputItem.productName,
       variantName: current.variantName ?? inputItem.variantName ?? null,
@@ -296,11 +309,12 @@ async function validateCreationItems(input: CreateOrderInput): Promise<{
 }
 
 export async function validateOrderForCreation(
+  companyId: string,
   input: CreateOrderInput
 ): Promise<CreationValidationResult> {
   const [lead, itemValidation] = await Promise.all([
-    validateLead(input.lead),
-    validateCreationItems(input),
+    validateLead(companyId, input.lead),
+    validateCreationItems(companyId, input),
   ]);
 
   return {
@@ -311,13 +325,15 @@ export async function validateOrderForCreation(
 }
 
 export async function validateOrderForReservation(
+  companyId: string,
   orderItems: OrderItem[]
 ): Promise<ReservationValidationResult> {
   const { data } = await validateOrderItems(
     orderItems.map((item) => ({
       sku: item.variantSku,
       quantity: Number(item.quantity),
-    }))
+    })),
+    companyId
   );
   const bySku = mapValidationBySku(data.items);
   const issues: ValidationIssue[] = [];

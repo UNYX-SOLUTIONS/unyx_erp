@@ -18,6 +18,9 @@ export interface AltosaOrderValidationItem {
   active: boolean;
   productId: number | null;
   variantId: number | null;
+  localProductId?: string | null;
+  localVariantId?: string | null;
+  localProductSku?: string | null;
   productName: string | null;
   variantName: string | null;
   productLine: string | null;

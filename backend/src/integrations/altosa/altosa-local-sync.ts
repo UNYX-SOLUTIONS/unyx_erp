@@ -2,7 +2,7 @@ import type { Product, ProductVariant, KbSyncStatus } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
-import { isLocalMode } from './altosa-orchestrator';
+import { isLocalModeForTenant } from './altosa-orchestrator';
 import { syncProducts as syncAltosaProducts } from './altosa-sync-client';
 import type { AltosaSyncProduct } from './altosa-schema';
 
@@ -124,7 +124,7 @@ export async function syncLocalProductToAltosa(
     writeThroughContifico?: boolean;
   } = {}
 ): Promise<boolean> {
-  if (isLocalMode() || !env.ALTOSA_API_KEY) {
+  if (!env.ALTOSA_API_KEY) {
     return false;
   }
 
@@ -133,6 +133,10 @@ export async function syncLocalProductToAltosa(
     include: { variants: { where: { deletedAt: null } } },
   });
   if (!product) {
+    return false;
+  }
+
+  if (await isLocalModeForTenant(product.companyId)) {
     return false;
   }
 

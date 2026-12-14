@@ -4,6 +4,11 @@ import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { ApiError } from '../../utils/api-error';
 import { buildPaginationMeta, getPagination } from '../../utils/pagination';
+import {
+  hasDedicatedAltosaIntegration,
+  resolveTenantCatalogMode,
+  type CatalogExecutionMode,
+} from '../tenant-integration-resolver';
 import * as altosaService from './altosa-service';
 import type {
   AltosaKommoLead,
@@ -21,26 +26,36 @@ import type {
   AltosaVariantBody,
 } from './altosa-schema';
 
-export type IntegrationMode = 'local' | 'altosa';
+export type IntegrationMode = CatalogExecutionMode;
 
 const DEFAULT_LOCAL_TAX_RATE = 15;
 
 /**
- * Resuelve si el backend opera contra la BD local del ERP o contra altosa-api.
- * En `auto`: `production` -> `altosa`; `development`/`test` -> `local`.
+ * Resuelve por tenant (companyId) si el backend opera contra la BD nativa del ERP
+ * (`local`) o contra `altosa-api` (`altosa`), usando `TenantIntegration`.
  */
-export function resolveIntegrationMode(): IntegrationMode {
-  if (env.ALTOSA_INTEGRATION_MODE === 'local') {
-    return 'local';
-  }
-  if (env.ALTOSA_INTEGRATION_MODE === 'altosa') {
-    return 'altosa';
-  }
-  return env.NODE_ENV === 'production' ? 'altosa' : 'local';
+export async function resolveIntegrationModeForTenant(
+  companyId: string
+): Promise<IntegrationMode> {
+  return resolveTenantCatalogMode(companyId);
 }
 
-export function isLocalMode(): boolean {
-  return resolveIntegrationMode() === 'local';
+export async function isLocalModeForTenant(companyId: string): Promise<boolean> {
+  return (await resolveTenantCatalogMode(companyId)) === 'local';
+}
+
+async function shouldUseAltosaKommo(companyId: string): Promise<boolean> {
+  if (env.ALTOSA_INTEGRATION_MODE === 'local') {
+    return false;
+  }
+  const hasAltosa = await hasDedicatedAltosaIntegration(companyId);
+  if (!hasAltosa) {
+    return false;
+  }
+  if (env.ALTOSA_INTEGRATION_MODE === 'altosa' || env.NODE_ENV === 'production') {
+    return true;
+  }
+  return Boolean(env.ALTOSA_API_KEY);
 }
 
 function roundTwo(value: number): number {
@@ -153,9 +168,9 @@ function mapLocalProductToAltosaDto(
 
 export async function validateOrderItems(
   items: AltosaOrderValidationItemInput[],
-  companyId?: string
+  companyId: string
 ): Promise<{ data: AltosaOrderValidationResult }> {
-  if (!isLocalMode()) {
+  if (!(await isLocalModeForTenant(companyId))) {
     return altosaService.validateOrderItems(items);
   }
 
@@ -164,7 +179,7 @@ export async function validateOrderItems(
     where: {
       deletedAt: null,
       sku: { in: uniqueSkus },
-      ...(companyId ? { companyId } : {}),
+      companyId,
     },
     include: {
       product: true,
@@ -224,6 +239,7 @@ export async function validateOrderItems(
 
     const active = variant.isActive && variant.product.isActive;
     const unitPrice = variant.price === null ? null : Number(variant.price);
+    const taxRate = Number(variant.taxRate ?? DEFAULT_LOCAL_TAX_RATE);
 
     if (!active) {
       return {
@@ -234,14 +250,17 @@ export async function validateOrderItems(
         active: false,
         productId: stableNumericId(variant.product.id),
         variantId: stableNumericId(variant.id),
+        localProductId: variant.product.id,
+        localVariantId: variant.id,
+        localProductSku: variant.product.sku,
         productName: variant.product.name,
         variantName: variant.name,
         productLine: variant.product.line,
         imageUrl: variant.imageUrl ?? variant.product.thumbnailUrl,
         unitPrice,
-        taxRate: DEFAULT_LOCAL_TAX_RATE,
+        taxRate,
         priceWithIva:
-          unitPrice === null ? null : roundTwo(unitPrice * (1 + DEFAULT_LOCAL_TAX_RATE / 100)),
+          unitPrice === null ? null : roundTwo(unitPrice * (1 + taxRate / 100)),
         stock: variant.stock,
       };
     }
@@ -255,12 +274,15 @@ export async function validateOrderItems(
         active: true,
         productId: stableNumericId(variant.product.id),
         variantId: stableNumericId(variant.id),
+        localProductId: variant.product.id,
+        localVariantId: variant.id,
+        localProductSku: variant.product.sku,
         productName: variant.product.name,
         variantName: variant.name,
         productLine: variant.product.line,
         imageUrl: variant.imageUrl ?? variant.product.thumbnailUrl,
         unitPrice: null,
-        taxRate: DEFAULT_LOCAL_TAX_RATE,
+        taxRate,
         priceWithIva: null,
         stock: variant.stock,
       };
@@ -274,13 +296,16 @@ export async function validateOrderItems(
       active: true,
       productId: stableNumericId(variant.product.id),
       variantId: stableNumericId(variant.id),
+      localProductId: variant.product.id,
+      localVariantId: variant.id,
+      localProductSku: variant.product.sku,
       productName: variant.product.name,
       variantName: variant.name,
       productLine: variant.product.line,
       imageUrl: variant.imageUrl ?? variant.product.thumbnailUrl,
       unitPrice,
-      taxRate: DEFAULT_LOCAL_TAX_RATE,
-      priceWithIva: roundTwo(unitPrice * (1 + DEFAULT_LOCAL_TAX_RATE / 100)),
+      taxRate,
+      priceWithIva: roundTwo(unitPrice * (1 + taxRate / 100)),
       stock: variant.stock,
     };
   });
@@ -289,11 +314,14 @@ export async function validateOrderItems(
 }
 
 /**
- * Kommo se mantiene conectado a altosa-api siempre que ALTOSA_API_KEY esté configurada.
- * Solo cae a stub local si no hay API key en el entorno de pruebas.
+ * Kommo se consulta vía `altosa-api` únicamente para tenants con integración
+ * dedicada Altosa habilitada. Los tenants nativos no leen leads de Altosa.
  */
-export async function getKommoLead(id: string): Promise<{ data: AltosaKommoLead }> {
-  if (!isLocalMode() || Boolean(env.ALTOSA_API_KEY)) {
+export async function getKommoLead(
+  id: string,
+  companyId: string
+): Promise<{ data: AltosaKommoLead }> {
+  if (await shouldUseAltosaKommo(companyId)) {
     return altosaService.getKommoLead(id);
   }
 
@@ -311,15 +339,16 @@ export async function getKommoLead(id: string): Promise<{ data: AltosaKommoLead 
 
 export async function notifyKommoLeadStatus(
   id: string,
-  input: AltosaKommoLeadStatusInput
+  input: AltosaKommoLeadStatusInput,
+  companyId: string
 ): Promise<{ data: AltosaKommoLeadNotification }> {
-  if (!isLocalMode() || Boolean(env.ALTOSA_API_KEY)) {
+  if (await shouldUseAltosaKommo(companyId)) {
     return altosaService.notifyKommoLeadStatus(id, input);
   }
 
   logger.info(
-    { leadId: id, orderNumber: input.orderNumber, status: input.status },
-    'Modo local sin ALTOSA_API_KEY: se omite notificación de estado a Kommo'
+    { companyId, leadId: id, orderNumber: input.orderNumber, status: input.status },
+    'Tenant sin integración Kommo/Altosa activa: se omite notificación de estado a Kommo'
   );
 
   return {
@@ -331,8 +360,8 @@ export async function notifyKommoLeadStatus(
   };
 }
 
-export async function listProducts(query: AltosaProductsQuery, companyId?: string) {
-  if (!isLocalMode()) {
+export async function listProducts(query: AltosaProductsQuery, companyId: string) {
+  if (!(await isLocalModeForTenant(companyId))) {
     return altosaService.listProducts(query);
   }
 
@@ -343,7 +372,7 @@ export async function listProducts(query: AltosaProductsQuery, companyId?: strin
 
   const where = {
     deletedAt: null,
-    ...(companyId ? { companyId } : {}),
+    companyId,
     ...(query.active === 'true'
       ? { isActive: true }
       : query.active === 'false'
@@ -392,15 +421,15 @@ export async function listProducts(query: AltosaProductsQuery, companyId?: strin
   };
 }
 
-export async function getProductById(id: number, companyId?: string) {
-  if (!isLocalMode()) {
+export async function getProductById(id: number, companyId: string) {
+  if (!(await isLocalModeForTenant(companyId))) {
     return altosaService.getProductById(id);
   }
 
   const products = await prisma.product.findMany({
     where: {
       deletedAt: null,
-      ...(companyId ? { companyId } : {}),
+      companyId,
     },
     include: {
       variants: {
@@ -418,8 +447,8 @@ export async function getProductById(id: number, companyId?: string) {
   return { data: mapLocalProductToAltosaDto(found) };
 }
 
-export async function getProductByVariantSku(sku: string, companyId?: string) {
-  if (!isLocalMode()) {
+export async function getProductByVariantSku(sku: string, companyId: string) {
+  if (!(await isLocalModeForTenant(companyId))) {
     return altosaService.getProductByVariantSku(sku);
   }
 
@@ -427,7 +456,7 @@ export async function getProductByVariantSku(sku: string, companyId?: string) {
     where: {
       sku,
       deletedAt: null,
-      ...(companyId ? { companyId } : {}),
+      companyId,
       product: { deletedAt: null },
     },
     include: {
@@ -449,15 +478,18 @@ export async function getProductByVariantSku(sku: string, companyId?: string) {
   return { data: mapLocalProductToAltosaDto(variant.product) };
 }
 
-export async function listCategories(scope: 'visible' | 'admin' = 'visible', companyId?: string) {
-  if (!isLocalMode()) {
+export async function listCategories(
+  scope: 'visible' | 'admin' = 'visible',
+  companyId: string
+) {
+  if (!(await isLocalModeForTenant(companyId))) {
     return altosaService.listCategories(scope);
   }
 
   const categories = await prisma.category.findMany({
     where: {
       deletedAt: null,
-      ...(companyId ? { companyId } : {}),
+      companyId,
       ...(scope === 'visible' ? { isActive: true } : {}),
     },
     orderBy: { name: 'asc' },
@@ -479,15 +511,15 @@ export async function listCategories(scope: 'visible' | 'admin' = 'visible', com
   };
 }
 
-export async function listLocations(activeOnly = true, companyId?: string) {
-  if (!isLocalMode()) {
+export async function listLocations(activeOnly = true, companyId: string) {
+  if (!(await isLocalModeForTenant(companyId))) {
     return altosaService.listLocations({ active: activeOnly });
   }
 
   const warehouses = await prisma.warehouse.findMany({
     where: {
       deletedAt: null,
-      ...(companyId ? { companyId } : {}),
+      companyId,
       ...(activeOnly ? { isActive: true } : {}),
     },
     orderBy: { name: 'asc' },
