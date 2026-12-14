@@ -35,6 +35,8 @@ interface Props {
   onViewVariant: (product: InventoryProduct, variant: InventoryVariant) => void;
   onEditVariant: (product: InventoryProduct, variant: InventoryVariant) => void;
   onManageLocations: (product: InventoryProduct, variant: InventoryVariant) => void;
+  onGenerateProductQr: (product: InventoryProduct) => void;
+  onGenerateVariantQr: (product: InventoryProduct, variant: InventoryVariant) => void;
   footer?: ReactNode;
 }
 
@@ -51,6 +53,8 @@ export function InventoryTable({
   onViewVariant,
   onEditVariant,
   onManageLocations,
+  onGenerateProductQr,
+  onGenerateVariantQr,
   footer,
 }: Props) {
   const codeById = useMemo(
@@ -181,6 +185,7 @@ export function InventoryTable({
                     onManageLocations(product, variant);
                   }
                 }}
+                onGenerateQr={() => onGenerateProductQr(product)}
               />
             </div>
           );
@@ -191,6 +196,7 @@ export function InventoryTable({
       codeById,
       defaultWarehouseId,
       distributions,
+      onGenerateProductQr,
       onManageLocations,
       onViewProduct,
       reservedBySku,
@@ -215,6 +221,7 @@ export function InventoryTable({
           onViewVariant={onViewVariant}
           onEditVariant={onEditVariant}
           onManageLocations={onManageLocations}
+          onGenerateQr={onGenerateVariantQr}
         />
       )}
       getRowId={(product) => product.id}

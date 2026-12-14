@@ -1,7 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, EyeOff, MoreVertical, Plus, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, MoreVertical, Plus, QrCode, Trash2 } from 'lucide-react';
+import {
+  WarehouseQrLabelDialog,
+  formatProductVariantDescription,
+  generateShortProductCode,
+} from '@/features/warehouse/components/WarehouseQrLabelDialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -34,6 +39,7 @@ export function ProductActions({ product }: { product: Product }) {
   const toggleAnnulled = useProductVariantsUiStore((state) => state.toggleAnnulled);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmPermanentOpen, setConfirmPermanentOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const isAnnulled = product.estadoId === 3;
   const annulledCount = product.variantDetails.filter(
     (variant) => variant.estadoId === 3
@@ -51,6 +57,22 @@ export function ProductActions({ product }: { product: Product }) {
       ...(createVariant ? { createVariant: true } : {}),
     });
   };
+
+  const singleVariant =
+    product.variantDetails.length === 1 ? product.variantDetails[0] : null;
+  const qrLabelCode = generateShortProductCode({
+    productName: product.name,
+    variantName: singleVariant?.name,
+    color: singleVariant?.color,
+    fallbackCode: singleVariant?.sku || product.sku || product.id,
+  });
+  const qrLabelDescription = singleVariant
+    ? formatProductVariantDescription(
+        product.name,
+        singleVariant.name,
+        singleVariant.color
+      )
+    : product.name;
 
   return (
     <div
@@ -86,6 +108,10 @@ export function ProductActions({ product }: { product: Product }) {
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => openVariants()}>
             Ver variantes
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setQrOpen(true)}>
+            <QrCode className="mr-2 h-4 w-4" />
+            Generar código QR
           </DropdownMenuItem>
           {!isAnnulled ? (
             <DropdownMenuItem onClick={() => openVariants(true)}>
@@ -201,6 +227,16 @@ export function ProductActions({ product }: { product: Product }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <WarehouseQrLabelDialog
+        open={qrOpen}
+        onOpenChange={setQrOpen}
+        variant="product"
+        labelCode={qrLabelCode}
+        labelDescription={qrLabelDescription}
+        qrValue={String(product.id)}
+        subtitle={qrLabelDescription}
+      />
     </div>
   );
 }

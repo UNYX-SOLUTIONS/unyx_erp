@@ -2,10 +2,13 @@
 
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAuthStore } from '@/features/auth/stores/auth-store';
+import { warehouseOpsApi } from '@/features/warehouse/api/warehouse-ops-api';
 import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
+import { getApiErrorMessage } from '@/lib/utils';
 import { fetchInventoryProducts } from '../api/inventory-api';
 import type {
   InventoryLocalReservation,
@@ -13,13 +16,7 @@ import type {
   InventoryVariant,
   WarehouseAllocation,
 } from '../types/inventory.types';
-import {
-  appendMovement,
-  readDistributions,
-  readLocalReservations,
-  readMovements,
-  writeDistribution,
-} from '../utils/inventory-local';
+import { readLocalReservations } from '../utils/inventory-local';
 
 export function useInventoryProducts() {
   return useQuery({
@@ -43,16 +40,30 @@ export function useInventoryLocalState() {
     Record<string, Record<string, number>>
   >({});
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
-  const [reservations, setReservations] = useState<InventoryLocalReservation[]>([]);
+  const [dbReservations, setDbReservations] = useState<InventoryLocalReservation[]>([]);
+  const [sessionReservations, setSessionReservations] = useState<
+    InventoryLocalReservation[]
+  >([]);
 
-  const reloadReservations = () => {
-    setReservations(readLocalReservations());
-  };
+  const syncFromServer = useCallback(async () => {
+    try {
+      const state = await warehouseOpsApi.getInventoryState();
+      setDistributions(state.distributions);
+      setMovements(state.movements);
+      setDbReservations(state.reservations);
+    } catch {
+      // Mantiene el último estado conocido si hay error momentáneo de red.
+    }
+  }, []);
+
+  const reloadReservations = useCallback(() => {
+    setSessionReservations(readLocalReservations());
+    void syncFromServer();
+  }, [syncFromServer]);
 
   useEffect(() => {
-    setDistributions(readDistributions());
-    setMovements(readMovements());
-    reloadReservations();
+    setSessionReservations(readLocalReservations());
+    void syncFromServer();
 
     const handleFocus = () => reloadReservations();
     const handleVisibility = () => {
@@ -66,7 +77,18 @@ export function useInventoryLocalState() {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, []);
+  }, [reloadReservations, syncFromServer]);
+
+  const reservations = useMemo(() => {
+    const merged = new Map<string, InventoryLocalReservation>();
+    for (const item of dbReservations) {
+      merged.set(`${item.orderNumber}:${item.variantSku}`, item);
+    }
+    for (const item of sessionReservations) {
+      merged.set(`${item.orderNumber}:${item.variantSku}`, item);
+    }
+    return Array.from(merged.values());
+  }, [dbReservations, sessionReservations]);
 
   const responsible =
     [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
@@ -84,23 +106,44 @@ export function useInventoryLocalState() {
         map[allocation.warehouseId] = allocation.quantity;
       }
     }
-    writeDistribution(variant.id, map);
-    setDistributions((current) => ({ ...current, [variant.id]: map }));
 
-    const movement: InventoryMovement = {
-      id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    setDistributions((current) => ({
+      ...current,
+      [variant.id]: map,
+      [variant.sku]: map,
+    }));
+
+    const tempMovement: InventoryMovement = {
+      id: `mov-temp-${Date.now()}`,
       variantId: variant.id,
       variantSku: variant.sku,
       type: 'LOCATION_UPDATE',
       reference: note || `Distribución ${variant.sku}`,
       quantity: allocations.reduce((sum, allocation) => sum + allocation.quantity, 0),
       warehouseId:
-        allocations.length === 1 ? allocations[0]?.warehouseId ?? null : null,
+        allocations.length === 1 ? (allocations[0]?.warehouseId ?? null) : null,
       responsible,
       createdAt: new Date().toISOString(),
     };
-    const nextMovements = appendMovement(movement);
-    setMovements(nextMovements);
+    setMovements((current) => [tempMovement, ...current]);
+
+    void warehouseOpsApi
+      .saveDistribution(variant.sku, {
+        variantId: variant.id,
+        productName: variant.name,
+        note,
+        allocations,
+      })
+      .then((serverState) => {
+        setDistributions(serverState.distributions);
+        setMovements(serverState.movements);
+        setDbReservations(serverState.reservations);
+      })
+      .catch((error) => {
+        toast.error(
+          getApiErrorMessage(error, 'No se pudo guardar la distribución en base de datos.')
+        );
+      });
   };
 
   const reservedBySku = useMemo(() => {
@@ -117,15 +160,30 @@ export function useInventoryLocalState() {
       responsible?: string;
     }
   ): InventoryMovement => {
-    const movement: InventoryMovement = {
+    const tempId = `mov-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimistic: InventoryMovement = {
       ...input,
-      id: `mov-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: tempId,
       responsible: input.responsible || responsible,
       createdAt: new Date().toISOString(),
     };
-    const next = appendMovement(movement);
-    setMovements(next);
-    return movement;
+    setMovements((current) => [optimistic, ...current]);
+
+    void warehouseOpsApi
+      .createMovement(input)
+      .then((created) => {
+        setMovements((current) =>
+          current.map((item) => (item.id === tempId ? created : item))
+        );
+        void syncFromServer();
+      })
+      .catch((error) => {
+        toast.error(
+          getApiErrorMessage(error, 'No se pudo registrar el movimiento en base de datos.')
+        );
+      });
+
+    return optimistic;
   };
 
   const authorizedBySku = useMemo(() => {

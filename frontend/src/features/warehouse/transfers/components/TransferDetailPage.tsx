@@ -123,9 +123,14 @@ export function TransferDetailPage({ transferId }: Props) {
   const transfer = useTransferStore((state) =>
     state.transfers.find((item) => item.code === code)
   );
+  const fetchTransfers = useTransferStore((state) => state.fetchTransfers);
   const updateTransfer = useTransferStore((state) => state.updateTransfer);
   const registerReception = useTransferStore((state) => state.registerReception);
   const resolveIncident = useTransferStore((state) => state.resolveIncident);
+
+  useEffect(() => {
+    void fetchTransfers();
+  }, [fetchTransfers]);
   const [exitOpen, setExitOpen] = useState(false);
   const [arrivalOpen, setArrivalOpen] = useState(false);
   const [receptionOpen, setReceptionOpen] = useState(false);

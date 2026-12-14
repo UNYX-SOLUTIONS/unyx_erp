@@ -16,7 +16,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '@/lib/utils';
+import { cn, getApiErrorMessage } from '@/lib/utils';
+import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
 import { useLocationStore } from '../stores/location-store';
 import type {
   LocationType,
@@ -30,10 +31,10 @@ interface Props {
   location?: WarehouseLocationItem | null;
 }
 
-const WAREHOUSES = [
-  { code: 'GYE', city: 'Guayaquil' },
-  { code: 'UIO', city: 'Quito' },
-  { code: 'CUE', city: 'Cuenca' },
+const FALLBACK_WAREHOUSES = [
+  { id: '', code: 'GYE', city: 'Guayaquil' },
+  { id: '', code: 'UIO', city: 'Quito' },
+  { id: '', code: 'CUE', city: 'Cuenca' },
 ];
 
 const ZONES = ['Zona A', 'Zona B', 'Zona C', 'Despacho', 'Especial'];
@@ -127,13 +128,6 @@ function computeNextLevel(
   ).padStart(2, '0');
 }
 
-function cityFor(warehouseCode: string): string {
-  return (
-    WAREHOUSES.find((warehouse) => warehouse.code === warehouseCode)?.city ??
-    'Guayaquil'
-  );
-}
-
 export function LocationFormSheet({
   open,
   onOpenChange,
@@ -143,7 +137,20 @@ export function LocationFormSheet({
   const locations = useLocationStore((state) => state.locations);
   const addLocation = useLocationStore((state) => state.addLocation);
   const updateLocation = useLocationStore((state) => state.updateLocation);
+  const warehousesQuery = useWarehouses({ page: 1, limit: 100, status: 'ACTIVE' });
+  const warehouseList =
+    warehousesQuery.data?.data.items && warehousesQuery.data.data.items.length > 0
+      ? warehousesQuery.data.data.items.map((w) => ({
+          id: w.id,
+          code: w.code,
+          city: w.city || w.name,
+        }))
+      : FALLBACK_WAREHOUSES;
   const initializedRef = useRef<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const cityFor = (targetCode: string): string =>
+    warehouseList.find((w) => w.code === targetCode)?.city ?? 'Guayaquil';
 
   const [warehouseCode, setWarehouseCode] = useState('GYE');
   const [type, setType] = useState<LocationType>('RACK');
@@ -177,14 +184,15 @@ export function LocationFormSheet({
       setObservations(location.observations);
       return;
     }
+    const defaultCode = warehouseList[0]?.code ?? 'GYE';
     const nextLevel = computeNextLevel(
       locations,
-      'GYE',
+      defaultCode,
       'RACK',
       'Zona A',
       '01'
     );
-    setWarehouseCode('GYE');
+    setWarehouseCode(defaultCode);
     setType('RACK');
     setZone('Zona A');
     setRack('01');
@@ -193,7 +201,7 @@ export function LocationFormSheet({
     setCodeTouched(false);
     setName('');
     setObservations('');
-  }, [location, locations, mode, open]);
+  }, [location, locations, mode, open, warehouseList]);
 
   const trimmedCode = code.trim().toUpperCase();
   const duplicate = locations.some(
@@ -297,14 +305,16 @@ export function LocationFormSheet({
     }
   };
 
-  const handleSubmit = () => {
-    if (!canSubmit) {
+  const handleSubmit = async () => {
+    if (!canSubmit || submitting) {
       if (duplicate) {
         toast.error('El código de ubicación ya existe en esta bodega.');
       }
       return;
     }
+    const matchedWh = warehouseList.find((w) => w.code === warehouseCode);
     const input = {
+      ...(matchedWh?.id ? { warehouseId: matchedWh.id } : {}),
       warehouseCode,
       warehouseCity: cityFor(warehouseCode),
       type,
@@ -315,16 +325,23 @@ export function LocationFormSheet({
       name,
       observations,
     };
-    if (mode === 'edit' && location) {
-      updateLocation(location.id, input);
-      toast.success('Ubicación actualizada correctamente.');
-    } else {
-      const created = addLocation(input);
-      toast.success('Ubicación creada correctamente', {
-        description: `La ubicación ${created.code} ha sido registrada en la bodega ${created.warehouseCity} — ${created.warehouseCode}.`,
-      });
+    setSubmitting(true);
+    try {
+      if (mode === 'edit' && location) {
+        await updateLocation(location.id, input);
+        toast.success('Ubicación actualizada correctamente.');
+      } else {
+        const created = await addLocation(input);
+        toast.success('Ubicación creada correctamente', {
+          description: `La ubicación ${created.code} ha sido registrada en la bodega ${created.warehouseCity} — ${created.warehouseCode}.`,
+        });
+      }
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'No se pudo guardar la ubicación.'));
+    } finally {
+      setSubmitting(false);
     }
-    onOpenChange(false);
   };
 
   return (
@@ -360,7 +377,7 @@ export function LocationFormSheet({
               onChange={(event) => changeWarehouse(event.target.value)}
               className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
-              {WAREHOUSES.map((warehouse) => (
+              {warehouseList.map((warehouse) => (
                 <option key={warehouse.code} value={warehouse.code}>
                   {warehouse.city} — {warehouse.code}
                 </option>
@@ -499,11 +516,15 @@ export function LocationFormSheet({
             Cancelar
           </Button>
           <Button
-            onClick={handleSubmit}
-            disabled={!canSubmit}
+            onClick={() => void handleSubmit()}
+            disabled={!canSubmit || submitting}
             className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
           >
-            {mode === 'edit' ? 'Guardar cambios' : 'Crear ubicación'}
+            {submitting
+              ? 'Guardando...'
+              : mode === 'edit'
+                ? 'Guardar cambios'
+                : 'Crear ubicación'}
           </Button>
         </DialogFooter>
       </DialogContent>

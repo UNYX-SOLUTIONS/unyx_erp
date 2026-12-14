@@ -8,8 +8,14 @@ import {
   Package,
   PackageOpen,
   Plus,
+  QrCode,
   SquarePen,
 } from 'lucide-react';
+import {
+  WarehouseQrLabelDialog,
+  formatProductVariantDescription,
+  generateShortProductCode,
+} from '@/features/warehouse/components/WarehouseQrLabelDialog';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TableCell, TableRow } from '@/components/ui/table';
@@ -107,6 +113,7 @@ export function ProductVariantsPanel({
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [contificoVariant, setContificoVariant] = useState<VariantDto | null>(null);
   const [metaVariant, setMetaVariant] = useState<VariantDto | null>(null);
+  const [qrVariant, setQrVariant] = useState<VariantDto | null>(null);
   const [healthOpen, setHealthOpen] = useState(false);
   const healthQuery = useExternalHealth();
   const healthByVariant = new Map(
@@ -429,6 +436,15 @@ export function ProductVariantsPanel({
                 )}
                 <button
                   type="button"
+                  onClick={() => setQrVariant(variant)}
+                  title="Generar código QR"
+                  aria-label="Generar código QR"
+                  className="rounded p-1.5 text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-slate-800 dark:hover:text-gray-300"
+                >
+                  <QrCode className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => onEditVariant(variant.id)}
                   title="Editar variante"
                   aria-label="Editar variante"
@@ -493,6 +509,35 @@ export function ProductVariantsPanel({
       )}
 
       <ExternalHealthDialog open={healthOpen} onOpenChange={setHealthOpen} />
+
+      {qrVariant && (
+        <WarehouseQrLabelDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setQrVariant(null);
+            }
+          }}
+          variant="product"
+          labelCode={generateShortProductCode({
+            productName: product.name,
+            variantName: qrVariant.name,
+            color: qrVariant.color,
+            fallbackCode: qrVariant.sku || product.sku || product.id,
+          })}
+          labelDescription={formatProductVariantDescription(
+            product.name,
+            qrVariant.name,
+            qrVariant.color
+          )}
+          qrValue={String(product.id)}
+          subtitle={formatProductVariantDescription(
+            product.name,
+            qrVariant.name,
+            qrVariant.color
+          )}
+        />
+      )}
     </>
   );
 }

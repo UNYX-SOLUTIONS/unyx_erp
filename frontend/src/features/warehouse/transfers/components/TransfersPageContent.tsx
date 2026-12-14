@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
@@ -63,6 +63,13 @@ function transferUnits(transfer: WarehouseTransfer): number {
 export function TransfersPageContent() {
   const router = useRouter();
   const transfers = useTransferStore((state) => state.transfers);
+  const fetchTransfers = useTransferStore((state) => state.fetchTransfers);
+
+  useEffect(() => {
+    void fetchTransfers().catch(() => {
+      toast.error('No se pudieron cargar las transferencias.');
+    });
+  }, [fetchTransfers]);
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
   const [destFilter, setDestFilter] = useState('all');

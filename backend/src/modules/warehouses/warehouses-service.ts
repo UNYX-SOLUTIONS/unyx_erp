@@ -264,6 +264,51 @@ export async function getWarehouseById(actor: AuthUser, id: string): Promise<War
   return toWarehouseDto(record);
 }
 
+export async function resolveActorFullName(userId: string): Promise<string> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { firstName: true, lastName: true, email: true },
+  });
+  if (!user) return 'Usuario';
+  const full = `${user.firstName} ${user.lastName}`.trim();
+  return full || user.email || 'Usuario';
+}
+
+export async function resolveOrCreateWarehouseByCode(
+  companyId: string,
+  actorUserId: string,
+  codeOrId: string,
+  defaults?: { city?: string; name?: string; responsibleUserId?: string | null }
+) {
+  const normalized = codeOrId.trim().toUpperCase();
+  const existing = await prisma.warehouse.findFirst({
+    where: {
+      companyId,
+      deletedAt: null,
+      OR: [{ id: codeOrId }, { code: normalized }],
+    },
+  });
+  if (existing) {
+    return existing;
+  }
+
+  const branchId = await resolveBranchId(companyId);
+  return prisma.warehouse.create({
+    data: {
+      companyId,
+      branchId,
+      createdById: actorUserId,
+      responsibleUserId: defaults?.responsibleUserId ?? actorUserId,
+      code: normalized.slice(0, 30),
+      name: defaults?.name?.trim() || `Bodega ${defaults?.city || normalized}`,
+      city: defaults?.city?.trim() || null,
+      status: 'ACTIVE',
+      isDefault: false,
+      isActive: true,
+    },
+  });
+}
+
 export async function createWarehouse(
   actor: AuthUser,
   input: {
@@ -316,6 +361,7 @@ export async function createWarehouse(
         companyId,
         branchId,
         responsibleUserId: input.responsibleUserId ?? null,
+        createdById: actor.id,
         code: normalizedCode,
         name: input.name.trim(),
         description: input.description ?? null,

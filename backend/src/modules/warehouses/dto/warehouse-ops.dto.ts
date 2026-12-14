@@ -1,0 +1,231 @@
+import { z } from 'zod';
+
+const emptyToUndefined = (value: unknown) =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
+export const codeOrIdParamSchema = z.object({
+  code: z.string().min(1),
+});
+
+export const incidentParamsSchema = z.object({
+  code: z.string().min(1),
+  incidentId: z.string().min(1),
+});
+
+export const variantSkuParamSchema = z.object({
+  variantSku: z.string().min(1),
+});
+
+// ==================== UBICACIONES ====================
+export const locationTypeEnum = z.enum(['RACK', 'FLOOR', 'DISPATCH', 'UNAVAILABLE']);
+
+export const createLocationSchema = z.object({
+  warehouseId: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  warehouseCode: z.string().trim().min(1).max(30),
+  warehouseCity: z.string().trim().max(80).optional().default(''),
+  type: locationTypeEnum.default('RACK'),
+  zone: z.string().trim().min(1).max(80),
+  rack: z.string().trim().max(20).optional().default(''),
+  level: z.string().trim().min(1).max(20),
+  code: z.string().trim().min(1, 'El código de ubicación es obligatorio').max(40),
+  name: z.string().trim().max(120).optional().default(''),
+  observations: z.string().trim().max(500).optional().default(''),
+});
+
+export const updateLocationSchema = createLocationSchema.partial();
+
+export const toggleLocationReasonSchema = z.object({
+  reason: z.string().trim().min(1, 'El motivo es obligatorio').max(500),
+});
+
+// ==================== INVENTARIO Y MOVIMIENTOS ====================
+export const saveDistributionSchema = z.object({
+  variantId: z.string().optional(),
+  productName: z.string().optional(),
+  note: z.string().trim().max(500).optional(),
+  allocations: z.array(
+    z.object({
+      warehouseId: z.string().min(1),
+      quantity: z.coerce.number().int().min(0),
+    })
+  ),
+});
+
+export const createMovementSchema = z.object({
+  variantId: z.string().min(1),
+  variantSku: z.string().min(1),
+  productSku: z.string().optional(),
+  productName: z.string().optional(),
+  variantName: z.string().optional(),
+  imageUrl: z.string().nullable().optional(),
+  category: z.string().nullable().optional(),
+  type: z.enum([
+    'RESERVATION',
+    'AUTHORIZATION',
+    'LOCATION_UPDATE',
+    'ADJUSTMENT',
+    'BLOCK',
+    'RELEASE',
+    'TRANSFER',
+    'INITIAL',
+    'IN',
+    'OUT',
+    'RETURN',
+  ]),
+  reference: z.string().trim().min(1).max(160),
+  quantity: z.coerce.number().int(),
+  warehouseId: z.string().nullable().optional(),
+  responsible: z.string().optional(),
+  notes: z.string().nullable().optional(),
+  reason: z.string().nullable().optional(),
+  locationCode: z.string().nullable().optional(),
+  evidenceName: z.string().nullable().optional(),
+  sourceReference: z.string().nullable().optional(),
+  orderNumber: z.string().nullable().optional(),
+  impact: z.record(z.unknown()).optional(),
+});
+
+// ==================== PICKING ====================
+export const syncPickingOrdersSchema = z.object({
+  orders: z.array(
+    z.object({
+      code: z.string().min(1),
+      orderNumber: z.string().min(1),
+      customerName: z.string().min(1),
+      authorizedUnits: z.coerce.number().int().min(0),
+      authorizedValue: z.coerce.number().min(0),
+      deliveryDate: z.string().default(''),
+      toBeArranged: z.boolean().default(false),
+      authorizedAt: z.string().optional(),
+      warehouseId: z.string().nullable().optional(),
+      warehouseCode: z.string().nullable().optional(),
+      items: z.array(
+        z.object({
+          itemId: z.string().optional(),
+          productName: z.string().min(1),
+          variantSku: z.string().min(1),
+          authorizedQuantity: z.coerce.number().min(0),
+          unitPrice: z.coerce.number().min(0),
+        })
+      ),
+    })
+  ),
+});
+
+export const assignPickingSchema = z.object({
+  responsibleId: z.string().min(1).nullable(),
+  responsibleName: z.string().nullable().optional(),
+  status: z.enum(['PENDING', 'IN_PROGRESS', 'IN_TRANSFER', 'READY', 'COMPLETED', 'CANCELLED']).optional(),
+  preparedUnits: z.coerce.number().int().min(0).optional(),
+});
+
+// ==================== TRANSFERENCIAS ====================
+const transferWarehouseSchema = z.object({
+  code: z.string().min(1),
+  city: z.string().default(''),
+  name: z.string().default(''),
+  responsible: z.string().default(''),
+});
+
+export const createTransferSchema = z.object({
+  source: transferWarehouseSchema,
+  destination: transferWarehouseSchema,
+  requestDate: z.string().min(1),
+  estimatedArrivalDate: z.string().nullable().optional(),
+  notes: z.string().default(''),
+  orderNumber: z.string().nullable().optional(),
+  type: z.enum(['ORDER', 'INTERNAL']).optional().default('INTERNAL'),
+  items: z
+    .array(
+      z.object({
+        productName: z.string().min(1),
+        sku: z.string().min(1),
+        originLocation: z.string().default(''),
+        requested: z.coerce.number().min(1),
+        imageUrl: z.string().nullable().optional(),
+      })
+    )
+    .min(1),
+});
+
+export const updateTransferSchema = z.object({
+  status: z
+    .enum([
+      'DRAFT',
+      'PENDING',
+      'PREPARING',
+      'IN_TRANSIT',
+      'PENDING_RECEIPT',
+      'RECEIVED',
+      'COMPLETED',
+      'WITH_DIFFERENCES',
+      'CANCELLED',
+    ])
+    .optional(),
+  shipDate: z.string().nullable().optional(),
+  estimatedArrivalDate: z.string().nullable().optional(),
+  arrivalDate: z.string().nullable().optional(),
+  arrivalTime: z.string().nullable().optional(),
+  transporter: z.record(z.unknown()).nullable().optional(),
+  guide: z.record(z.unknown()).nullable().optional(),
+  inboundDocuments: z.array(z.record(z.unknown())).optional(),
+  notes: z.string().optional(),
+});
+
+export const registerReceptionSchema = z.object({
+  receivedAt: z.string(),
+  notes: z.string().default(''),
+  items: z.array(
+    z.object({
+      itemId: z.string().min(1),
+      received: z.coerce.number().min(0),
+      good: z.coerce.number().min(0),
+      damaged: z.coerce.number().min(0),
+      missing: z.coerce.number().min(0),
+      locations: z.array(
+        z.object({
+          code: z.string(),
+          quantity: z.coerce.number().min(0),
+        })
+      ),
+      description: z.string().default(''),
+      evidenceName: z.string().nullable().optional(),
+    })
+  ),
+});
+
+export const resolveIncidentSchema = z.object({
+  type: z.enum(['RECOVER', 'WRITE_OFF', 'RECEIVE_LATER', 'CANCEL']),
+  quantity: z.coerce.number().min(0),
+  destinationLocation: z.string().nullable().optional(),
+  receivedAt: z.string().nullable().optional(),
+  justification: z.string().trim().min(1),
+  evidenceName: z.string().nullable().optional(),
+});
+
+// ==================== CONTEOS ====================
+export const createCountSchema = z.object({
+  warehouse: transferWarehouseSchema,
+  type: z.enum(['GENERAL', 'LOCATION', 'SELECTIVE']),
+  responsible: z.string().min(1),
+  scheduledDate: z.string().min(1),
+  observations: z.string().default(''),
+  estimatedLocations: z.coerce.number().int().min(0).default(0),
+  estimatedVariants: z.coerce.number().int().min(0).default(0),
+  estimatedRecords: z.coerce.number().int().min(0).default(0),
+  zones: z.array(z.string()).default([]),
+  locations: z.array(z.record(z.unknown())).default([]),
+  variants: z.array(z.record(z.unknown())).default([]),
+});
+
+export const updateCountSchema = z.object({
+  status: z.enum(['PENDING', 'IN_PROGRESS', 'REVIEW', 'COMPLETED']).optional(),
+  countedRecords: z.coerce.number().int().min(0).optional(),
+  differences: z.coerce.number().int().nullable().optional(),
+  observations: z.string().optional(),
+  locations: z.array(z.record(z.unknown())).optional(),
+  variants: z.array(z.record(z.unknown())).optional(),
+  adjustments: z.array(z.record(z.unknown())).optional(),
+  approval: z.record(z.unknown()).nullable().optional(),
+  activity: z.array(z.record(z.unknown())).optional(),
+});

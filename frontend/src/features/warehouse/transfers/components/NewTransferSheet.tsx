@@ -35,7 +35,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '@/lib/utils';
+import { cn, getApiErrorMessage } from '@/lib/utils';
 import { useTransferStore } from '../stores/transfer-store';
 import type { TransferWarehouse } from '../types/transfer.types';
 import {
@@ -231,6 +231,7 @@ function WarehouseRoute({
 
 export function NewTransferSheet({ open, onOpenChange }: Props) {
   const createTransfer = useTransferStore((state) => state.createTransfer);
+  const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState<Step>(1);
   const [sourceCode, setSourceCode] = useState('UIO');
   const [destinationCode, setDestinationCode] = useState('GYE');
@@ -419,7 +420,8 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
     );
   };
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
+    if (submitting) return;
     if (cart.length === 0) {
       toast.error('Agrega al menos un producto para crear la transferencia.');
       return;
@@ -436,24 +438,31 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
       return;
     }
 
-    const created = createTransfer({
-      source,
-      destination,
-      requestDate: todayIso(),
-      estimatedArrivalDate: estimatedDate || null,
-      notes: [reason, notes.trim()].filter(Boolean).join(' · '),
-      items: cart.map((line) => ({
-        productName: line.productName,
-        sku: line.sku,
-        originLocation: line.originLocation,
-        requested: line.quantity,
-      })),
-    });
+    setSubmitting(true);
+    try {
+      const created = await createTransfer({
+        source,
+        destination,
+        requestDate: todayIso(),
+        estimatedArrivalDate: estimatedDate || null,
+        notes: [reason, notes.trim()].filter(Boolean).join(' · '),
+        items: cart.map((line) => ({
+          productName: line.productName,
+          sku: line.sku,
+          originLocation: line.originLocation,
+          requested: line.quantity,
+        })),
+      });
 
-    toast.success('Transferencia creada correctamente', {
-      description: `La transferencia #${created.code} ha sido registrada y está pendiente de preparación.`,
-    });
-    onOpenChange(false);
+      toast.success('Transferencia creada correctamente', {
+        description: `La transferencia #${created.code} ha sido registrada y está pendiente de preparación.`,
+      });
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'No se pudo crear la transferencia.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -990,10 +999,11 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
               <Button
                 type="button"
                 size="sm"
-                onClick={handleCreate}
+                onClick={() => void handleCreate()}
+                disabled={submitting}
                 className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
               >
-                Crear transferencia
+                {submitting ? 'Creando...' : 'Crear transferencia'}
               </Button>
             )}
           </div>

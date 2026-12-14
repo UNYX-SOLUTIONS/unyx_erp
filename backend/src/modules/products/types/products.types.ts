@@ -62,6 +62,7 @@ export interface ProductDto {
   priceFrom: boolean;
   primaryColor: string | null;
   stock: number;
+  variants?: VariantDto[];
   createdAt: string;
   updatedAt: string;
 }

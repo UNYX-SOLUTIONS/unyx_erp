@@ -1,0 +1,218 @@
+import { apiClient } from '@/lib/api-client';
+import type { ApiResponse } from '@/types/api-types';
+import type { InventoryCount, CreateCountInput } from '../counts/types/inventory-count.types';
+import type {
+  InventoryLocalReservation,
+  InventoryMovement,
+} from '../inventory/types/inventory.types';
+import type {
+  LocationFormInput,
+  WarehouseLocationItem,
+} from '../locations/types/warehouse-location.types';
+import type { PreparationOrder } from '../preparation/types/preparation.types';
+import type {
+  CreateTransferInput,
+  TransferIncidentResolutionInput,
+  TransferReception,
+  WarehouseTransfer,
+} from '../transfers/types/transfer.types';
+
+export interface InventoryStatePayload {
+  distributions: Record<string, Record<string, number>>;
+  movements: InventoryMovement[];
+  reservations: InventoryLocalReservation[];
+}
+
+export const warehouseOpsApi = {
+  // ==================== UBICACIONES ====================
+  listLocations: async () => {
+    const response = await apiClient.get<ApiResponse<WarehouseLocationItem[]>>(
+      '/api/v1/warehouses/locations'
+    );
+    return response.data.data;
+  },
+
+  getLocationByQrCode: async (code: string) => {
+    const response = await apiClient.get<ApiResponse<WarehouseLocationItem>>(
+      `/api/v1/warehouses/locations/scan/${encodeURIComponent(code)}`
+    );
+    return response.data.data;
+  },
+
+  createLocation: async (input: LocationFormInput & { warehouseId?: string }) => {
+    const response = await apiClient.post<ApiResponse<WarehouseLocationItem>>(
+      '/api/v1/warehouses/locations',
+      input
+    );
+    return response.data.data;
+  },
+
+  updateLocation: async (
+    id: string,
+    input: Partial<LocationFormInput> & { warehouseId?: string }
+  ) => {
+    const response = await apiClient.patch<ApiResponse<WarehouseLocationItem>>(
+      `/api/v1/warehouses/locations/${encodeURIComponent(id)}`,
+      input
+    );
+    return response.data.data;
+  },
+
+  deactivateLocation: async (id: string, reason: string) => {
+    const response = await apiClient.post<ApiResponse<WarehouseLocationItem>>(
+      `/api/v1/warehouses/locations/${encodeURIComponent(id)}/deactivate`,
+      { reason }
+    );
+    return response.data.data;
+  },
+
+  reactivateLocation: async (id: string, reason: string) => {
+    const response = await apiClient.post<ApiResponse<WarehouseLocationItem>>(
+      `/api/v1/warehouses/locations/${encodeURIComponent(id)}/reactivate`,
+      { reason }
+    );
+    return response.data.data;
+  },
+
+  // ==================== INVENTARIO Y MOVIMIENTOS ====================
+  getInventoryState: async () => {
+    const response = await apiClient.get<ApiResponse<InventoryStatePayload>>(
+      '/api/v1/warehouses/inventory/state'
+    );
+    return response.data.data;
+  },
+
+  saveDistribution: async (
+    variantSku: string,
+    payload: {
+      variantId?: string;
+      productName?: string;
+      note?: string;
+      allocations: Array<{ warehouseId: string; quantity: number }>;
+    }
+  ) => {
+    const response = await apiClient.put<ApiResponse<InventoryStatePayload>>(
+      `/api/v1/warehouses/inventory/distributions/${encodeURIComponent(variantSku)}`,
+      payload
+    );
+    return response.data.data;
+  },
+
+  createMovement: async (
+    input: Omit<InventoryMovement, 'id' | 'responsible' | 'createdAt'> & {
+      responsible?: string;
+      productSku?: string;
+      productName?: string;
+      variantName?: string;
+      imageUrl?: string | null;
+      category?: string | null;
+      orderNumber?: string | null;
+    }
+  ) => {
+    const response = await apiClient.post<ApiResponse<InventoryMovement>>(
+      '/api/v1/warehouses/inventory/movements',
+      input
+    );
+    return response.data.data;
+  },
+
+  // ==================== PICKING / PREPARACION ====================
+  listPickingOrders: async () => {
+    const response = await apiClient.get<ApiResponse<PreparationOrder[]>>(
+      '/api/v1/warehouses/picking'
+    );
+    return response.data.data;
+  },
+
+  syncPickingOrders: async (orders: PreparationOrder[]) => {
+    const response = await apiClient.post<ApiResponse<PreparationOrder[]>>(
+      '/api/v1/warehouses/picking/sync',
+      { orders }
+    );
+    return response.data.data;
+  },
+
+  assignPicking: async (
+    id: string,
+    payload: {
+      responsibleId: string | null;
+      responsibleName?: string | null;
+      status?: PreparationOrder['status'];
+      preparedUnits?: number;
+    }
+  ) => {
+    const response = await apiClient.patch<ApiResponse<PreparationOrder>>(
+      `/api/v1/warehouses/picking/${encodeURIComponent(id)}/assign`,
+      payload
+    );
+    return response.data.data;
+  },
+
+  // ==================== TRANSFERENCIAS ====================
+  listTransfers: async () => {
+    const response = await apiClient.get<ApiResponse<WarehouseTransfer[]>>(
+      '/api/v1/warehouses/transfers'
+    );
+    return response.data.data;
+  },
+
+  createTransfer: async (input: CreateTransferInput) => {
+    const response = await apiClient.post<ApiResponse<WarehouseTransfer>>(
+      '/api/v1/warehouses/transfers',
+      input
+    );
+    return response.data.data;
+  },
+
+  updateTransfer: async (code: string, patch: Partial<WarehouseTransfer>) => {
+    const response = await apiClient.patch<ApiResponse<WarehouseTransfer>>(
+      `/api/v1/warehouses/transfers/${encodeURIComponent(code)}`,
+      patch
+    );
+    return response.data.data;
+  },
+
+  registerReception: async (code: string, reception: TransferReception) => {
+    const response = await apiClient.post<ApiResponse<WarehouseTransfer>>(
+      `/api/v1/warehouses/transfers/${encodeURIComponent(code)}/reception`,
+      reception
+    );
+    return response.data.data;
+  },
+
+  resolveIncident: async (
+    code: string,
+    incidentId: string,
+    resolution: TransferIncidentResolutionInput
+  ) => {
+    const response = await apiClient.post<ApiResponse<WarehouseTransfer>>(
+      `/api/v1/warehouses/transfers/${encodeURIComponent(code)}/incidents/${encodeURIComponent(incidentId)}/resolve`,
+      resolution
+    );
+    return response.data.data;
+  },
+
+  // ==================== CONTEOS ====================
+  listCounts: async () => {
+    const response = await apiClient.get<ApiResponse<InventoryCount[]>>(
+      '/api/v1/warehouses/counts'
+    );
+    return response.data.data;
+  },
+
+  createCount: async (input: CreateCountInput) => {
+    const response = await apiClient.post<ApiResponse<InventoryCount>>(
+      '/api/v1/warehouses/counts',
+      input
+    );
+    return response.data.data;
+  },
+
+  updateCount: async (code: string, patch: Partial<InventoryCount>) => {
+    const response = await apiClient.patch<ApiResponse<InventoryCount>>(
+      `/api/v1/warehouses/counts/${encodeURIComponent(code)}`,
+      patch
+    );
+    return response.data.data;
+  },
+};

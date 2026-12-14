@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -16,6 +16,7 @@ import {
   Pencil,
   Plus,
   Power,
+  QrCode,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -30,7 +31,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
+import { cn, getApiErrorMessage } from '@/lib/utils';
+import { WarehouseQrLabelDialog } from '@/features/warehouse/components/WarehouseQrLabelDialog';
 import { useLocationStore } from '../stores/location-store';
 import type {
   LocationStatus,
@@ -75,12 +77,19 @@ function StatusIndicator({ status }: { status: LocationStatus }) {
 export function LocationsPageContent() {
   const router = useRouter();
   const locations = useLocationStore((state) => state.locations);
+  const fetchLocations = useLocationStore((state) => state.fetchLocations);
   const deactivateLocation = useLocationStore(
     (state) => state.deactivateLocation
   );
   const reactivateLocation = useLocationStore(
     (state) => state.reactivateLocation
   );
+
+  useEffect(() => {
+    void fetchLocations().catch(() => {
+      toast.error('No se pudieron cargar las ubicaciones desde el servidor.');
+    });
+  }, [fetchLocations]);
   const [search, setSearch] = useState('');
   const [warehouseFilter, setWarehouseFilter] = useState('all');
   const [zoneFilter, setZoneFilter] = useState('all');
@@ -98,6 +107,7 @@ export function LocationsPageContent() {
   const [statusDialog, setStatusDialog] = useState<
     'deactivate' | 'blocked' | 'reactivate' | null
   >(null);
+  const [qrTarget, setQrTarget] = useState<WarehouseLocationItem | null>(null);
 
   const summary = useMemo(
     () => ({
@@ -265,28 +275,36 @@ export function LocationsPageContent() {
     setStatusTarget(null);
   };
 
-  const handleDeactivateConfirm = (reason: string) => {
+  const handleDeactivateConfirm = async (reason: string) => {
     if (!statusTarget) {
       return;
     }
     const targetCode = statusTarget.code;
-    deactivateLocation(statusTarget.id, reason);
-    closeStatusDialog();
-    toast.success('Ubicación desactivada correctamente.', {
-      description: `La ubicación ${targetCode} ha sido desactivada.`,
-    });
+    try {
+      await deactivateLocation(statusTarget.id, reason);
+      closeStatusDialog();
+      toast.success('Ubicación desactivada correctamente.', {
+        description: `La ubicación ${targetCode} ha sido desactivada.`,
+      });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'No se pudo desactivar la ubicación.'));
+    }
   };
 
-  const handleReactivateConfirm = (reason: string) => {
+  const handleReactivateConfirm = async (reason: string) => {
     if (!statusTarget) {
       return;
     }
     const targetCode = statusTarget.code;
-    reactivateLocation(statusTarget.id, reason);
-    closeStatusDialog();
-    toast.success('Ubicación reactivada correctamente.', {
-      description: `La ubicación ${targetCode} está disponible nuevamente para operaciones de inventario.`,
-    });
+    try {
+      await reactivateLocation(statusTarget.id, reason);
+      closeStatusDialog();
+      toast.success('Ubicación reactivada correctamente.', {
+        description: `La ubicación ${targetCode} está disponible nuevamente para operaciones de inventario.`,
+      });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'No se pudo reactivar la ubicación.'));
+    }
   };
 
   return (
@@ -556,6 +574,12 @@ export function LocationsPageContent() {
                             <Pencil className="mr-2 h-4 w-4" />
                             Editar ubicación
                           </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => setQrTarget(location)}
+                          >
+                            <QrCode className="mr-2 h-4 w-4" />
+                            Generar código QR
+                          </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             onClick={() => handleStatusAction(location)}
@@ -600,6 +624,19 @@ export function LocationsPageContent() {
         mode={editingLocation ? 'edit' : 'create'}
         location={editingLocation}
       />
+
+      {qrTarget && (
+        <WarehouseQrLabelDialog
+          open={Boolean(qrTarget)}
+          onOpenChange={(next) => {
+            if (!next) {
+              setQrTarget(null);
+            }
+          }}
+          labelCode={`${qrTarget.warehouseCode}-${qrTarget.code}`}
+          subtitle={`${qrTarget.warehouseCity} — ${qrTarget.warehouseCode} · ${qrTarget.zone}`}
+        />
+      )}
 
       {statusTarget && (
         <>

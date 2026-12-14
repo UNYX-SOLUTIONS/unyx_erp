@@ -28,7 +28,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '@/lib/utils';
+import { cn, getApiErrorMessage } from '@/lib/utils';
 import { useCountStore } from '../stores/count-store';
 import type {
   CountLocationScope,
@@ -192,6 +192,7 @@ function StatBox({ label, value }: { label: string; value: number }) {
 
 export function NewCountSheet({ open, onOpenChange }: Props) {
   const createCount = useCountStore((state) => state.createCount);
+  const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState<Step>(1);
   const [warehouseCode, setWarehouseCode] = useState('GYE');
   const [type, setType] = useState<CountType>('LOCATION');
@@ -367,12 +368,12 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
     };
   })();
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
+    if (submitting) return;
     const locationScopes =
       type === 'LOCATION' ? buildLocationScopes() : [];
     const variantScopes =
       type === 'SELECTIVE' ? buildVariantScopes() : [];
-
     if (type === 'LOCATION' && locationScopes.length === 0) {
       toast.error('Selecciona al menos una ubicación para el conteo.');
       return;
@@ -387,24 +388,31 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
         ? Array.from(new Set(locationScopes.map((location) => location.zone)))
         : zones.map((zone) => zone.name);
 
-    const created = createCount({
-      warehouse,
-      type,
-      responsible,
-      scheduledDate,
-      observations: observations.trim(),
-      estimatedLocations: scopeSummary.locations,
-      estimatedVariants: scopeSummary.variants,
-      estimatedRecords: scopeSummary.records,
-      zones: selectedZones,
-      locations: locationScopes,
-      variants: variantScopes,
-    });
+    setSubmitting(true);
+    try {
+      const created = await createCount({
+        warehouse,
+        type,
+        responsible,
+        scheduledDate,
+        observations: observations.trim(),
+        estimatedLocations: scopeSummary.locations,
+        estimatedVariants: scopeSummary.variants,
+        estimatedRecords: scopeSummary.records,
+        zones: selectedZones,
+        locations: locationScopes,
+        variants: variantScopes,
+      });
 
-    toast.success('Conteo creado correctamente', {
-      description: `El conteo ${created.code} ha sido registrado y asignado a ${responsible}.`,
-    });
-    onOpenChange(false);
+      toast.success('Conteo creado correctamente', {
+        description: `El conteo ${created.code} ha sido registrado y asignado a ${responsible}.`,
+      });
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'No se pudo crear el conteo.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -1199,10 +1207,11 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
             <Button
               type="button"
               size="sm"
-              onClick={handleCreate}
+              onClick={() => void handleCreate()}
+              disabled={submitting}
               className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
             >
-              Crear conteo
+              {submitting ? 'Creando...' : 'Crear conteo'}
             </Button>
           )}
         </div>

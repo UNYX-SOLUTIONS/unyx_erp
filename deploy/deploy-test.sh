@@ -96,6 +96,10 @@ set_env_value() {
     printf '%s=%s\n' "$key" "$value" >> "$ENV_FILE"
   fi
 }
+COOKIE_SECURE_VALUE="false"
+if printf '%s' "$PUBLIC_ORIGIN" | grep -Eq '^https://'; then
+  COOKIE_SECURE_VALUE="true"
+fi
 if [ ! -f "$ENV_FILE" ]; then
   cat > "$ENV_FILE" <<EOF
 POSTGRES_USER=unyx
@@ -105,6 +109,8 @@ JWT_ACCESS_SECRET=$(gen_secret)
 JWT_REFRESH_SECRET=$(gen_secret)
 PUBLIC_ORIGIN=${PUBLIC_ORIGIN}
 PUBLIC_DOMAIN=${PUBLIC_DOMAIN}
+APP_PUBLIC_URL=${PUBLIC_ORIGIN}
+COOKIE_SECURE=${COOKIE_SECURE_VALUE}
 NEXT_PUBLIC_API_URL=
 FRONTEND_PORT=${FRONTEND_PORT}
 TRAEFIK_NETWORK=${TRAEFIK_NETWORK}
@@ -117,6 +123,8 @@ EOF
 else
   set_env_value PUBLIC_ORIGIN "$PUBLIC_ORIGIN"
   set_env_value PUBLIC_DOMAIN "$PUBLIC_DOMAIN"
+  set_env_value APP_PUBLIC_URL "$PUBLIC_ORIGIN"
+  set_env_value COOKIE_SECURE "$COOKIE_SECURE_VALUE"
   set_env_value TRAEFIK_NETWORK "$TRAEFIK_NETWORK"
   set_env_value FRONTEND_PORT "$FRONTEND_PORT"
   grep -q '^ALTOSA_API_URL=' "$ENV_FILE" || printf 'ALTOSA_API_URL=https://api.altosamobiliario.com\n' >> "$ENV_FILE"

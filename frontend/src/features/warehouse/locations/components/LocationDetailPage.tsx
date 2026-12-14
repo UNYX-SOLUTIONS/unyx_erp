@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -15,6 +15,7 @@ import {
   Pencil,
   Power,
   Printer,
+  QrCode,
   RefreshCw,
   Search,
   StickyNote,
@@ -31,7 +32,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import { cn, getApiErrorMessage } from '@/lib/utils';
+import { WarehouseQrLabelDialog } from '@/features/warehouse/components/WarehouseQrLabelDialog';
 import { useLocationStore } from '../stores/location-store';
 import type {
   LocationActivityKind,
@@ -144,17 +146,23 @@ function StatBox({
 export function LocationDetailPage({ locationId }: Props) {
   const router = useRouter();
   const locations = useLocationStore((state) => state.locations);
+  const fetchLocations = useLocationStore((state) => state.fetchLocations);
   const deactivateLocation = useLocationStore(
     (state) => state.deactivateLocation
   );
   const reactivateLocation = useLocationStore(
     (state) => state.reactivateLocation
   );
+
+  useEffect(() => {
+    void fetchLocations();
+  }, [fetchLocations]);
   const [tab, setTab] = useState<DetailTab>('EXISTENCIAS');
   const [editOpen, setEditOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const [reactivateOpen, setReactivateOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [productSearch, setProductSearch] = useState('');
   const [movementSearch, setMovementSearch] = useState('');
   const [movementType, setMovementType] = useState('all');
@@ -285,20 +293,28 @@ export function LocationDetailPage({ locationId }: Props) {
     }
   };
 
-  const handleDeactivateConfirm = (reason: string) => {
-    deactivateLocation(location.id, reason);
-    setDeactivateOpen(false);
-    toast.success('Ubicación desactivada correctamente.', {
-      description: `La ubicación ${location.code} ha sido desactivada.`,
-    });
+  const handleDeactivateConfirm = async (reason: string) => {
+    try {
+      await deactivateLocation(location.id, reason);
+      setDeactivateOpen(false);
+      toast.success('Ubicación desactivada correctamente.', {
+        description: `La ubicación ${location.code} ha sido desactivada.`,
+      });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'No se pudo desactivar la ubicación.'));
+    }
   };
 
-  const handleReactivateConfirm = (reason: string) => {
-    reactivateLocation(location.id, reason);
-    setReactivateOpen(false);
-    toast.success('Ubicación reactivada correctamente.', {
-      description: `La ubicación ${location.code} está disponible nuevamente para operaciones de inventario.`,
-    });
+  const handleReactivateConfirm = async (reason: string) => {
+    try {
+      await reactivateLocation(location.id, reason);
+      setReactivateOpen(false);
+      toast.success('Ubicación reactivada correctamente.', {
+        description: `La ubicación ${location.code} está disponible nuevamente para operaciones de inventario.`,
+      });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'No se pudo reactivar la ubicación.'));
+    }
   };
 
   const exportStock = () => {
@@ -409,6 +425,10 @@ export function LocationDetailPage({ locationId }: Props) {
               <DropdownMenuItem onClick={() => setEditOpen(true)}>
                 <Pencil className="mr-2 h-4 w-4" />
                 Editar ubicación
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setQrOpen(true)}>
+                <QrCode className="mr-2 h-4 w-4" />
+                Generar código QR
               </DropdownMenuItem>
               {active ? (
                 <DropdownMenuItem onClick={handleDeactivateClick}>
@@ -981,6 +1001,13 @@ export function LocationDetailPage({ locationId }: Props) {
         open={reactivateOpen}
         onOpenChange={setReactivateOpen}
         onConfirm={handleReactivateConfirm}
+      />
+
+      <WarehouseQrLabelDialog
+        open={qrOpen}
+        onOpenChange={setQrOpen}
+        labelCode={`${location.warehouseCode}-${location.code}`}
+        subtitle={`${location.warehouseCity} — ${location.warehouseCode} · ${location.zone}`}
       />
     </div>
   );

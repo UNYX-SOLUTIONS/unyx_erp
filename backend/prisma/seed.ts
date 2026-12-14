@@ -13,18 +13,10 @@ const PERMISSION_MODULES = [
   'roles',
   'permissions',
   'categories',
-  'units',
-  'taxes',
-  'brands',
   'products',
   'inventory',
   'customers',
-  'suppliers',
   'orders',
-  'purchases',
-  'sales',
-  'accounting',
-  'hr',
   'reports',
   'audit',
   'settings',
@@ -125,6 +117,61 @@ async function main() {
       isEnabled: true,
     },
   });
+
+  const mainBranch = await prisma.branch.upsert({
+    where: { companyId_code: { companyId: demoCompany.id, code: 'SUC-01' } },
+    update: { isActive: true },
+    create: {
+      companyId: demoCompany.id,
+      code: 'SUC-01',
+      name: 'Sede Central',
+      isActive: true,
+    },
+  });
+
+  const baseWarehouses = [
+    {
+      code: 'GYE',
+      name: 'Bodega Guayaquil',
+      city: 'Guayaquil',
+      address: 'Parque Industrial Inmaconsa',
+      isDefault: true,
+    },
+    {
+      code: 'UIO',
+      name: 'Bodega Quito',
+      city: 'Quito',
+      address: 'Sector Industrial Sur, Nave A',
+      isDefault: false,
+    },
+    {
+      code: 'CUE',
+      name: 'Bodega Cuenca',
+      city: 'Cuenca',
+      address: 'Parque Industrial, Mz. 4',
+      isDefault: false,
+    },
+  ] as const;
+
+  for (const wh of baseWarehouses) {
+    await prisma.warehouse.upsert({
+      where: { companyId_code: { companyId: demoCompany.id, code: wh.code } },
+      update: {},
+      create: {
+        companyId: demoCompany.id,
+        branchId: mainBranch.id,
+        responsibleUserId: adminUser.id,
+        createdById: adminUser.id,
+        code: wh.code,
+        name: wh.name,
+        city: wh.city,
+        address: wh.address,
+        status: 'ACTIVE',
+        isDefault: wh.isDefault,
+        isActive: true,
+      },
+    });
+  }
 
   console.log(
     `Seed completado: ${permissionCount} permisos, ${roles.length} roles, admin ${DEMO_ADMIN_EMAIL}`

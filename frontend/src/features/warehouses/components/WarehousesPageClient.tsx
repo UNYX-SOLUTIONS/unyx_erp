@@ -1,7 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { MoreHorizontal, Pencil, Plus, Search, Trash2, Wrench, CheckCircle2 } from 'lucide-react';
+import {
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  QrCode,
+  Search,
+  Trash2,
+  Wrench,
+  CheckCircle2,
+} from 'lucide-react';
+import { WarehouseQrLabelDialog } from '@/features/warehouse/components/WarehouseQrLabelDialog';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -62,6 +72,7 @@ export function WarehousesPageClient() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingWarehouse, setEditingWarehouse] = useState<Warehouse | null>(null);
+  const [qrWarehouse, setQrWarehouse] = useState<Warehouse | null>(null);
 
   const query = useWarehouses({
     page,
@@ -363,64 +374,67 @@ export function WarehousesPageClient() {
                         <StatusBadge status={warehouse.status} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                        {(canUpdate || canDelete) && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8">
-                                <MoreHorizontal className="h-4 w-4" />
-                                <span className="sr-only">Acciones</span>
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {canUpdate && (
-                                <>
-                                  <DropdownMenuItem onClick={() => openEdit(warehouse)}>
-                                    <Pencil className="mr-2 h-4 w-4" />
-                                    Editar bodega
-                                  </DropdownMenuItem>
-                                  {warehouse.status !== 'ACTIVE' && (
-                                    <DropdownMenuItem
-                                      onClick={() =>
-                                        statusMutation.mutate({
-                                          id: warehouse.id,
-                                          status: 'ACTIVE',
-                                        })
-                                      }
-                                    >
-                                      <CheckCircle2 className="mr-2 h-4 w-4" />
-                                      Marcar como Activa
-                                    </DropdownMenuItem>
-                                  )}
-                                  {warehouse.status !== 'MAINTENANCE' && (
-                                    <DropdownMenuItem
-                                      onClick={() =>
-                                        statusMutation.mutate({
-                                          id: warehouse.id,
-                                          status: 'MAINTENANCE',
-                                        })
-                                      }
-                                    >
-                                      <Wrench className="mr-2 h-4 w-4" />
-                                      Pasar a Mantenimiento
-                                    </DropdownMenuItem>
-                                  )}
-                                </>
-                              )}
-                              {canDelete && (
-                                <>
-                                  <DropdownMenuSeparator />
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" />
+                              <span className="sr-only">Acciones</span>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setQrWarehouse(warehouse)}>
+                              <QrCode className="mr-2 h-4 w-4" />
+                              Generar código QR
+                            </DropdownMenuItem>
+                            {canUpdate && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={() => openEdit(warehouse)}>
+                                  <Pencil className="mr-2 h-4 w-4" />
+                                  Editar bodega
+                                </DropdownMenuItem>
+                                {warehouse.status !== 'ACTIVE' && (
                                   <DropdownMenuItem
-                                    onClick={() => handleDelete(warehouse)}
-                                    className="text-rose-600 focus:text-rose-600"
+                                    onClick={() =>
+                                      statusMutation.mutate({
+                                        id: warehouse.id,
+                                        status: 'ACTIVE',
+                                      })
+                                    }
                                   >
-                                    <Trash2 className="mr-2 h-4 w-4" />
-                                    Eliminar
+                                    <CheckCircle2 className="mr-2 h-4 w-4" />
+                                    Marcar como Activa
                                   </DropdownMenuItem>
-                                </>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
+                                )}
+                                {warehouse.status !== 'MAINTENANCE' && (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      statusMutation.mutate({
+                                        id: warehouse.id,
+                                        status: 'MAINTENANCE',
+                                      })
+                                    }
+                                  >
+                                    <Wrench className="mr-2 h-4 w-4" />
+                                    Pasar a Mantenimiento
+                                  </DropdownMenuItem>
+                                )}
+                              </>
+                            )}
+                            {canDelete && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() => handleDelete(warehouse)}
+                                  className="text-rose-600 focus:text-rose-600"
+                                >
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Eliminar
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </td>
                     </tr>
                   );
@@ -442,6 +456,19 @@ export function WarehousesPageClient() {
         onOpenChange={setDialogOpen}
         warehouse={editingWarehouse}
       />
+
+      {qrWarehouse && (
+        <WarehouseQrLabelDialog
+          open={Boolean(qrWarehouse)}
+          onOpenChange={(next) => {
+            if (!next) {
+              setQrWarehouse(null);
+            }
+          }}
+          labelCode={qrWarehouse.code}
+          subtitle={`${qrWarehouse.name}${qrWarehouse.city ? ` · ${qrWarehouse.city}` : ''}`}
+        />
+      )}
     </div>
   );
 }

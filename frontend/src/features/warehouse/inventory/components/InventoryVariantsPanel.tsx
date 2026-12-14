@@ -32,6 +32,7 @@ interface Props {
   onViewVariant: (product: InventoryProduct, variant: InventoryVariant) => void;
   onEditVariant: (product: InventoryProduct, variant: InventoryVariant) => void;
   onManageLocations: (product: InventoryProduct, variant: InventoryVariant) => void;
+  onGenerateQr: (product: InventoryProduct, variant: InventoryVariant) => void;
 }
 
 export function InventoryVariantsPanel({
@@ -43,6 +44,7 @@ export function InventoryVariantsPanel({
   onViewVariant,
   onEditVariant,
   onManageLocations,
+  onGenerateQr,
 }: Props) {
   const savedOrder = useInventoryVariantsUiStore(
     (state) => state.orderByProduct[product.id]
@@ -168,6 +170,7 @@ export function InventoryVariantsPanel({
             <TableCell className="px-4 py-3 text-right ml-20">
               <InventoryVariantsActions
                 onEditVariant={() => onEditVariant(product, variant)}
+                onGenerateQr={() => onGenerateQr(product, variant)}
               />
             </TableCell>
           </TableRow>

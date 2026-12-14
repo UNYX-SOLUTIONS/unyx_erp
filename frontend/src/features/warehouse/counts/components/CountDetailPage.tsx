@@ -158,7 +158,12 @@ function scopeInfoMessage(count: InventoryCount): string {
 export function CountDetailPage({ countId }: Props) {
   const router = useRouter();
   const counts = useCountStore((state) => state.counts);
+  const fetchCounts = useCountStore((state) => state.fetchCounts);
   const startCount = useCountStore((state) => state.startCount);
+
+  useEffect(() => {
+    void fetchCounts();
+  }, [fetchCounts]);
   const initializeCountRecords = useCountStore(
     (state) => state.initializeCountRecords
   );

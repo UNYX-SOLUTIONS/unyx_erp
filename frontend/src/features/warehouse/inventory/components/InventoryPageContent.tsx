@@ -25,6 +25,11 @@ import { InventoryFilters } from './InventoryFilters';
 import { InventorySummaryCards } from './InventorySummaryCards';
 import { InventoryTable } from './InventoryTable';
 import { ManageLocationsDialog } from './ManageLocationsDialog';
+import {
+  WarehouseQrLabelDialog,
+  formatProductVariantDescription,
+  generateShortProductCode,
+} from '@/features/warehouse/components/WarehouseQrLabelDialog';
 
 interface DetailTarget {
   product: InventoryProduct;
@@ -34,6 +39,13 @@ interface DetailTarget {
 interface ManageTarget {
   product: InventoryProduct;
   variant: InventoryVariant;
+}
+
+interface QrTarget {
+  labelCode: string;
+  labelDescription: string;
+  qrValue: string;
+  subtitle: string;
 }
 
 const numberFormatter = new Intl.NumberFormat('es-EC');
@@ -58,6 +70,7 @@ export function InventoryPageContent() {
   const [expandedProductId, setExpandedProductId] = useState<string | null>(null);
   const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null);
   const [manageTarget, setManageTarget] = useState<ManageTarget | null>(null);
+  const [qrTarget, setQrTarget] = useState<QrTarget | null>(null);
 
   const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
   const defaultWarehouseId = defaultWarehouse?.id ?? null;
@@ -232,6 +245,51 @@ export function InventoryPageContent() {
     }
     setManageTarget({ product, variant: target });
   };
+
+  const openProductQr = useCallback((product: InventoryProduct) => {
+    const singleVariant =
+      product.variants.length === 1 ? product.variants[0] : null;
+    const description = singleVariant
+      ? formatProductVariantDescription(
+          product.name,
+          singleVariant.name,
+          singleVariant.color
+        )
+      : product.name;
+    setQrTarget({
+      labelCode: generateShortProductCode({
+        productName: product.name,
+        variantName: singleVariant?.name,
+        color: singleVariant?.color,
+        fallbackCode: singleVariant?.sku || product.sku || product.id,
+      }),
+      labelDescription: description,
+      qrValue: String(product.id),
+      subtitle: description,
+    });
+  }, []);
+
+  const openVariantQr = useCallback(
+    (product: InventoryProduct, variant: InventoryVariant) => {
+      const description = formatProductVariantDescription(
+        product.name,
+        variant.name,
+        variant.color
+      );
+      setQrTarget({
+        labelCode: generateShortProductCode({
+          productName: product.name,
+          variantName: variant.name,
+          color: variant.color,
+          fallbackCode: variant.sku || product.sku || product.id,
+        }),
+        labelDescription: description,
+        qrValue: String(product.id),
+        subtitle: description,
+      });
+    },
+    []
+  );
 
   const exportCsv = () => {
     const header = [
@@ -435,6 +493,8 @@ export function InventoryPageContent() {
         onViewVariant={openDetail}
         onEditVariant={openDetail}
         onManageLocations={openManage}
+        onGenerateProductQr={openProductQr}
+        onGenerateVariantQr={openVariantQr}
         footer={
           <DataTablePagination
             page={pageIndex + 1}
@@ -501,6 +561,20 @@ export function InventoryPageContent() {
             : 0
         }
         onSave={handleSaveManage}
+      />
+
+      <WarehouseQrLabelDialog
+        open={Boolean(qrTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setQrTarget(null);
+          }
+        }}
+        variant="product"
+        labelCode={qrTarget?.labelCode ?? ''}
+        labelDescription={qrTarget?.labelDescription}
+        qrValue={qrTarget?.qrValue ?? ''}
+        subtitle={qrTarget?.subtitle}
       />
     </div>
   );

@@ -168,7 +168,10 @@ export async function listProducts(
   ]);
 
   return {
-    items: products.map((product) => toProductDto(product, product.variants)),
+    items: products.map((product) => ({
+      ...toProductDto(product, product.variants),
+      variants: product.variants.map(toVariantDto),
+    })),
     meta: buildPaginationMeta(total, { skip, take, page, limit }),
   };
 }

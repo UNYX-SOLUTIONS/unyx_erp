@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
@@ -101,7 +101,14 @@ function CountProgress({ count }: { count: InventoryCount }) {
 export function CountsPageContent() {
   const router = useRouter();
   const counts = useCountStore((state) => state.counts);
+  const fetchCounts = useCountStore((state) => state.fetchCounts);
   const startCount = useCountStore((state) => state.startCount);
+
+  useEffect(() => {
+    void fetchCounts().catch(() => {
+      toast.error('No se pudieron cargar los conteos.');
+    });
+  }, [fetchCounts]);
   const [search, setSearch] = useState('');
   const [warehouseFilter, setWarehouseFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<'all' | CountType>('all');
