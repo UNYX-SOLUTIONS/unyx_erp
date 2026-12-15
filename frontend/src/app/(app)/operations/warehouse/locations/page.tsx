@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import { LocationsPageContent } from '@/features/warehouse/locations/components/LocationsPageContent';
+import { WarehouseLocationsPage } from '@/features/warehouse/locations/components/WarehouseLocationsPage';
 
 export const metadata: Metadata = {
-  title: 'Ubicaciones de bodega',
+  title: 'Bodegas y ubicaciones',
 };
 
 export default function LocationsPage() {
-  return <LocationsPageContent />;
+  return <WarehouseLocationsPage />;
 }

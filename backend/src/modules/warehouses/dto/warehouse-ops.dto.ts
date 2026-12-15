@@ -51,6 +51,18 @@ export const saveDistributionSchema = z.object({
   ),
 });
 
+export const saveLocationDistributionSchema = z.object({
+  warehouseId: z.string().min(1),
+  productName: z.string().optional(),
+  note: z.string().trim().max(500).optional(),
+  locations: z.array(
+    z.object({
+      locationId: z.string().min(1),
+      quantity: z.coerce.number().int().min(0),
+    })
+  ),
+});
+
 export const createMovementSchema = z.object({
   variantId: z.string().min(1),
   variantSku: z.string().min(1),

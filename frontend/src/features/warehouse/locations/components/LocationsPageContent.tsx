@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { WarehouseQrLabelDialog } from '@/features/warehouse/components/WarehouseQrLabelDialog';
+import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
 import { useLocationStore } from '../stores/location-store';
 import type {
   LocationStatus,
@@ -74,7 +75,11 @@ function StatusIndicator({ status }: { status: LocationStatus }) {
   );
 }
 
-export function LocationsPageContent() {
+export function LocationsPageContent({
+  initialWarehouseFilter,
+}: {
+  initialWarehouseFilter?: string | null;
+}) {
   const router = useRouter();
   const locations = useLocationStore((state) => state.locations);
   const fetchLocations = useLocationStore((state) => state.fetchLocations);
@@ -84,6 +89,7 @@ export function LocationsPageContent() {
   const reactivateLocation = useLocationStore(
     (state) => state.reactivateLocation
   );
+  const warehousesQuery = useWarehouses({ page: 1, limit: 100 });
 
   useEffect(() => {
     void fetchLocations().catch(() => {
@@ -91,7 +97,9 @@ export function LocationsPageContent() {
     });
   }, [fetchLocations]);
   const [search, setSearch] = useState('');
-  const [warehouseFilter, setWarehouseFilter] = useState('all');
+  const [warehouseFilter, setWarehouseFilter] = useState(
+    initialWarehouseFilter || 'all'
+  );
   const [zoneFilter, setZoneFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState<'all' | LocationType>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | LocationStatus>(
@@ -109,6 +117,13 @@ export function LocationsPageContent() {
   >(null);
   const [qrTarget, setQrTarget] = useState<WarehouseLocationItem | null>(null);
 
+  useEffect(() => {
+    if (initialWarehouseFilter) {
+      setWarehouseFilter(initialWarehouseFilter);
+      setPageIndex(0);
+    }
+  }, [initialWarehouseFilter]);
+
   const summary = useMemo(
     () => ({
       total: locations.length,
@@ -125,16 +140,25 @@ export function LocationsPageContent() {
 
   const warehouseOptions = useMemo(() => {
     const seen = new Map<string, string>();
+    for (const warehouse of warehousesQuery.data?.data.items ?? []) {
+      seen.set(
+        warehouse.code,
+        `${warehouse.city || warehouse.name} — ${warehouse.code}`
+      );
+    }
     for (const location of locations) {
       if (!seen.has(location.warehouseCode)) {
-        seen.set(location.warehouseCode, location.warehouseCity);
+        seen.set(
+          location.warehouseCode,
+          `${location.warehouseCity} — ${location.warehouseCode}`
+        );
       }
     }
-    return Array.from(seen.entries()).map(([code, city]) => ({
+    return Array.from(seen.entries()).map(([code, label]) => ({
       value: code,
-      label: `${city} — ${code}`,
+      label,
     }));
-  }, [locations]);
+  }, [locations, warehousesQuery.data]);
 
   const zoneOptions = useMemo(
     () =>
@@ -309,23 +333,6 @@ export function LocationsPageContent() {
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-5">
-      <nav className="flex flex-wrap items-center gap-1.5 text-xs text-gray-400 dark:text-slate-500">
-        <Link href="/" className="hover:text-gray-600 dark:hover:text-slate-300">
-          Inicio
-        </Link>
-        <span>›</span>
-        <Link
-          href="/operations/warehouse/inventory"
-          className="hover:text-gray-600 dark:hover:text-slate-300"
-        >
-          Bodega
-        </Link>
-        <span>›</span>
-        <span className="font-medium text-gray-600 dark:text-slate-300">
-          Ubicaciones
-        </span>
-      </nav>
-
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">

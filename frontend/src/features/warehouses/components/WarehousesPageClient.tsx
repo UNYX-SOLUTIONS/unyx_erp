@@ -125,10 +125,10 @@ export function WarehousesPageClient() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
-            Ubicaciones
+            Bodegas
           </h1>
           <p className="text-sm text-gray-500 dark:text-slate-400">
-            Gestión de bodegas, sucursales y capacidad de almacenamiento
+            Administra las bodegas, sedes y su capacidad de almacenamiento
           </p>
         </div>
 
@@ -139,7 +139,7 @@ export function WarehousesPageClient() {
             className="gap-1.5 bg-blue-700 text-white hover:bg-blue-800"
           >
             <Plus className="h-4 w-4" />
-            Registrar bodega
+            Nueva bodega
           </Button>
         )}
       </div>
@@ -185,7 +185,7 @@ export function WarehousesPageClient() {
               {summary.totalZones}
             </span>
             <span className="text-sm text-gray-500 dark:text-slate-400">
-              Ubicaciones físicas activas
+              Zonas y racks registrados
             </span>
           </div>
         </div>

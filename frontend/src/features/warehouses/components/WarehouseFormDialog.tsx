@@ -121,10 +121,10 @@ export function WarehouseFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>{isEditing ? 'Editar bodega' : 'Registrar bodega'}</DialogTitle>
-          <DialogDescription>
-            Configura la ubicación física, capacidad en m² y usuario responsable.
-          </DialogDescription>
+            <DialogTitle>{isEditing ? 'Editar bodega' : 'Nueva bodega'}</DialogTitle>
+            <DialogDescription>
+              Configura la bodega, su capacidad en m² y usuario responsable.
+            </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -310,7 +310,7 @@ export function WarehouseFormDialog({
               Cancelar
             </Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? 'Guardando...' : isEditing ? 'Guardar cambios' : 'Registrar bodega'}
+              {isPending ? 'Guardando...' : isEditing ? 'Guardar cambios' : 'Crear bodega'}
             </Button>
           </DialogFooter>
         </form>

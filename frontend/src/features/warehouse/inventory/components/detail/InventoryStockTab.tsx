@@ -15,7 +15,7 @@ interface Props {
   warehouses: Warehouse[];
   allocations: WarehouseAllocation[];
   reservedQuantity: number;
-  onManageLocations: () => void;
+  onManageDistribution: () => void;
 }
 
 const numberFormatter = new Intl.NumberFormat('es-EC');
@@ -39,7 +39,7 @@ export function InventoryStockTab({
   warehouses,
   allocations,
   reservedQuantity,
-  onManageLocations,
+  onManageDistribution,
 }: Props) {
   const warehouseById = new Map(warehouses.map((warehouse) => [warehouse.id, warehouse]));
   const reservedShares = allocateReservedProportionally(reservedQuantity, allocations);
@@ -90,10 +90,10 @@ export function InventoryStockTab({
           </h3>
           {/* Botón de Gestionar ubicaciones (puedes mantenerlo, la imagen no lo muestra pero es útil) */}
           <button
-            onClick={onManageLocations}
+            onClick={onManageDistribution}
             className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"
           >
-            Gestionar
+            Gestionar bodegas
           </button>
         </div>
 

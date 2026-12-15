@@ -25,6 +25,7 @@ import { InventoryLocationsTab } from './detail/InventoryLocationsTab';
 import { InventoryReservationsTab } from './detail/InventoryReservationsTab';
 import { InventoryStockTab } from './detail/InventoryStockTab';
 import { ManageLocationsDialog } from './ManageLocationsDialog';
+import { ManageWarehouseDistributionDialog } from './ManageWarehouseDistributionDialog';
 
 interface Props {
   open: boolean;
@@ -60,7 +61,11 @@ export function InventoryDetailSheet({
   onRefresh,
 }: Props) {
   const [activeTab, setActiveTab] = useState<InventoryTab>('stock');
-  const [manageOpen, setManageOpen] = useState(false);
+  const [manageDistributionOpen, setManageDistributionOpen] = useState(false);
+  const [manageLocationsOpen, setManageLocationsOpen] = useState(false);
+  const [locationsWarehouseId, setLocationsWarehouseId] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     if (open) {
@@ -155,7 +160,7 @@ export function InventoryDetailSheet({
             <TabsList className="h-auto w-full justify-start gap-0 rounded-none border-b border-gray-100 bg-transparent p-0 px-6 dark:border-slate-800">
               {[
                 ['stock', 'Existencias'],
-                ['locations', 'Ubicaciones'],
+                ['locations', 'Bodegas y ubicaciones'],
                 ['reservations', 'Reservas'],
                 ['history', 'Historial'],
               ].map(([value, label]) => (
@@ -177,7 +182,7 @@ export function InventoryDetailSheet({
                   warehouses={warehouses}
                   allocations={allocations}
                   reservedQuantity={reservedQuantity}
-                  onManageLocations={() => setManageOpen(true)}
+                  onManageDistribution={() => setManageDistributionOpen(true)}
                 />
               </TabsContent>
               <TabsContent value="locations" className="mt-0">
@@ -186,7 +191,10 @@ export function InventoryDetailSheet({
                   warehouses={warehouses}
                   allocations={allocations}
                   reservedQuantity={reservedQuantity}
-                  onManageLocations={() => setManageOpen(true)}
+                  onManageLocations={(warehouseId) => {
+                    setLocationsWarehouseId(warehouseId ?? null);
+                    setManageLocationsOpen(true);
+                  }}
                   onViewHistory={() => setActiveTab('history')}
                 />
               </TabsContent>
@@ -240,9 +248,9 @@ export function InventoryDetailSheet({
         </SheetContent>
       </Sheet>
 
-      <ManageLocationsDialog
-        open={manageOpen}
-        onOpenChange={setManageOpen}
+      <ManageWarehouseDistributionDialog
+        open={manageDistributionOpen}
+        onOpenChange={setManageDistributionOpen}
         product={product}
         variant={variant}
         warehouses={warehouses}
@@ -250,7 +258,26 @@ export function InventoryDetailSheet({
         reservedQuantity={reservedQuantity}
         onSave={(nextAllocations, note) => {
           onSaveDistribution(variant, nextAllocations, note);
+          toast.success('Distribución por bodega actualizada.');
+        }}
+      />
+
+      <ManageLocationsDialog
+        open={manageLocationsOpen}
+        onOpenChange={(next) => {
+          setManageLocationsOpen(next);
+          if (!next) {
+            setLocationsWarehouseId(null);
+          }
+        }}
+        product={product}
+        variant={variant}
+        warehouses={warehouses}
+        allocations={allocations}
+        initialWarehouseId={locationsWarehouseId}
+        onSaved={() => {
           toast.success('Distribución de ubicaciones actualizada.');
+          onRefresh();
         }}
       />
     </>

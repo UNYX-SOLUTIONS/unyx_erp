@@ -71,6 +71,15 @@ export const saveDistribution = asyncHandler(async (req: Request, res: Response)
   sendSuccess(res, data);
 });
 
+export const saveLocationsDistribution = asyncHandler(async (req: Request, res: Response) => {
+  const data = await inventoryService.saveVariantLocationDistribution(
+    actor(req),
+    decodeURIComponent(String(req.params.variantSku ?? '')),
+    req.body
+  );
+  sendSuccess(res, data);
+});
+
 export const createMovement = asyncHandler(async (req: Request, res: Response) => {
   const data = await inventoryService.registerInventoryMovement(actor(req), req.body);
   sendSuccess(res, data, undefined, StatusCodes.CREATED);

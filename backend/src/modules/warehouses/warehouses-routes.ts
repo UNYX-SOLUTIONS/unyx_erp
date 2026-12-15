@@ -22,6 +22,7 @@ import {
   registerReceptionSchema,
   resolveIncidentSchema,
   saveDistributionSchema,
+  saveLocationDistributionSchema,
   syncPickingOrdersSchema,
   toggleLocationReasonSchema,
   updateCountSchema,
@@ -92,6 +93,13 @@ warehousesRoutes.put(
   validate(variantSkuParamSchema, 'params'),
   validate(saveDistributionSchema),
   opsController.saveDistribution
+);
+warehousesRoutes.put(
+  '/inventory/distributions/:variantSku/locations',
+  requirePermission('warehouses.update'),
+  validate(variantSkuParamSchema, 'params'),
+  validate(saveLocationDistributionSchema),
+  opsController.saveLocationsDistribution
 );
 warehousesRoutes.post(
   '/inventory/movements',

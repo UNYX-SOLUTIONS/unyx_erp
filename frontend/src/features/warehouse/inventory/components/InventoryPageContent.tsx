@@ -17,7 +17,6 @@ import {
 import type {
   InventoryProduct,
   InventoryVariant,
-  WarehouseAllocation,
 } from '../types/inventory.types';
 import { getVariantAllocations } from '../utils/inventory-local';
 import { InventoryDetailSheet } from './InventoryDetailSheet';
@@ -349,17 +348,6 @@ export function InventoryPageContent() {
       )
     : [];
 
-  const handleSaveManage = (
-    allocations: WarehouseAllocation[],
-    note: string
-  ) => {
-    if (!manageTarget) {
-      return;
-    }
-    local.saveDistribution(manageTarget.variant, allocations, note);
-    toast.success('Distribución de ubicaciones actualizada.');
-  };
-
   if (productsQuery.isError) {
     return (
       <div className="mx-auto max-w-[1600px] space-y-4">
@@ -544,12 +532,10 @@ export function InventoryPageContent() {
         variant={manageTarget?.variant ?? null}
         warehouses={warehouses}
         allocations={manageAllocations}
-        reservedQuantity={
-          manageTarget
-            ? local.reservedBySku[manageTarget.variant.sku] ?? 0
-            : 0
-        }
-        onSave={handleSaveManage}
+        onSaved={() => {
+          toast.success('Distribución de ubicaciones actualizada.');
+          refresh();
+        }}
       />
 
       <WarehouseQrLabelDialog

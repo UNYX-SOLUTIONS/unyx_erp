@@ -4,12 +4,15 @@
 
 import { useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   Loader2,
   Minus,
   Package,
   Plus,
   Search,
   ShoppingCart,
+  Store,
   Trash2,
   X,
 } from 'lucide-react';
@@ -42,6 +45,24 @@ interface Props {
   ) => void;
   onUpdateQuantity: (itemId: string, quantity: number) => void;
   onRemoveItem: (itemId: string) => void;
+}
+
+const ORDER_WAREHOUSES = [
+  { code: 'GYE', city: 'Guayaquil' },
+  { code: 'UIO', city: 'Quito' },
+  { code: 'CUE', city: 'Cuenca' },
+] as const;
+
+function distributeWarehouseStock(stock: number): Record<string, number> {
+  if (stock <= 0) {
+    return { GYE: 0, UIO: 0, CUE: 0 };
+  }
+  if (stock < 3) {
+    return { GYE: stock, UIO: 0, CUE: 0 };
+  }
+  const gye = Math.floor(stock * 0.7);
+  const uio = stock - gye;
+  return { GYE: gye, UIO: uio, CUE: 0 };
 }
 
 function getStockMeta(stock: number): { label: string; tone: string; dot: string } {
@@ -104,7 +125,8 @@ export function ProductsStep({
 }: Props) {
   const [search, setSearch] = useState('');
   const [dialogProduct, setDialogProduct] = useState<OrderCatalogProduct | null>(null);
-  const [dialogQuantities, setDialogQuantities] = useState<Record<string, number>>({});
+  const [warehouseQuantities, setWarehouseQuantities] = useState<Record<string, number>>({});
+  const [expandedVariantId, setExpandedVariantId] = useState<string | null>(null);
 
   const catalogQuery = useOrderCatalog(search);
   const products = catalogQuery.data?.items ?? [];
@@ -117,26 +139,58 @@ export function ProductsStep({
   );
   const total = subtotal + tax;
 
+  const variantSelectedQuantity = (variantId: string): number =>
+    ORDER_WAREHOUSES.reduce(
+      (sum, warehouse) =>
+        sum + (warehouseQuantities[`${variantId}:${warehouse.code}`] ?? 0),
+      0
+    );
+
   const dialogTotalUnits =
     dialogProduct?.variants.reduce(
-      (sum, variant) => sum + (dialogQuantities[variant.id] ?? 0),
+      (sum, variant) => sum + variantSelectedQuantity(variant.id),
       0
     ) ?? 0;
   const dialogTotal =
     dialogProduct?.variants.reduce(
       (sum, variant) =>
-        sum + variant.price * (dialogQuantities[variant.id] ?? 0),
+        sum + variant.price * variantSelectedQuantity(variant.id),
       0
     ) ?? 0;
+  const originWarehousesCount = ORDER_WAREHOUSES.filter((warehouse) =>
+    (dialogProduct?.variants ?? []).some(
+      (variant) =>
+        (warehouseQuantities[`${variant.id}:${warehouse.code}`] ?? 0) > 0
+    )
+  ).length;
 
   const openVariantDialog = (product: OrderCatalogProduct) => {
     setDialogProduct(product);
-    setDialogQuantities({});
+    setWarehouseQuantities({});
+    const withStock = [...product.variants]
+      .filter((variant) => variant.stock > 0)
+      .sort((a, b) => b.stock - a.stock);
+    setExpandedVariantId(withStock[0]?.id ?? product.variants[0]?.id ?? null);
   };
 
-  const updateDialogQuantity = (variant: OrderCatalogVariant, next: number) => {
-    const clamped = Math.max(0, Math.min(variant.stock, next));
-    setDialogQuantities((current) => ({ ...current, [variant.id]: clamped }));
+  const closeVariantDialog = () => {
+    setDialogProduct(null);
+    setWarehouseQuantities({});
+    setExpandedVariantId(null);
+  };
+
+  const updateWarehouseQuantity = (
+    variant: OrderCatalogVariant,
+    warehouseCode: string,
+    next: number
+  ) => {
+    const available =
+      distributeWarehouseStock(variant.stock)[warehouseCode] ?? 0;
+    const clamped = Math.max(0, Math.min(available, next));
+    setWarehouseQuantities((current) => ({
+      ...current,
+      [`${variant.id}:${warehouseCode}`]: clamped,
+    }));
   };
 
   const handleAddFromDialog = () => {
@@ -144,13 +198,12 @@ export function ProductsStep({
       return;
     }
     dialogProduct.variants.forEach((variant) => {
-      const quantity = dialogQuantities[variant.id] ?? 0;
+      const quantity = variantSelectedQuantity(variant.id);
       if (quantity > 0) {
         onAddItem(dialogProduct, variant, quantity);
       }
     });
-    setDialogProduct(null);
-    setDialogQuantities({});
+    closeVariantDialog();
   };
 
   return (
@@ -441,149 +494,267 @@ export function ProductsStep({
         open={Boolean(dialogProduct)}
         onOpenChange={(open) => {
           if (!open) {
-            setDialogProduct(null);
-            setDialogQuantities({});
+            closeVariantDialog();
           }
         }}
       >
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Agregar producto</DialogTitle>
             <DialogDescription>
-              Selecciona las variantes y cantidades que deseas agregar al pedido.
+              Selecciona las variantes y las bodegas de origen.
             </DialogDescription>
           </DialogHeader>
 
           {dialogProduct && (
-            <div className="flex items-center gap-3 rounded-md border border-gray-100 bg-gray-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
-              <ProductThumb
-                imageUrl={
-                  dialogProduct.variants.find((variant) => variant.imageUrl)?.imageUrl ?? null
-                }
-                name={dialogProduct.name}
-              />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">
-                  {dialogProduct.name}
-                </p>
-                <p className="text-xs text-gray-500 dark:text-slate-400">
-                  {dialogProduct.productLine ?? 'Sin línea'} · {dialogProduct.variants.length}{' '}
-                  {dialogProduct.variants.length === 1 ? 'variante' : 'variantes'}
-                </p>
-              </div>
-            </div>
-          )}
-
-          <div className="max-h-80 space-y-2 overflow-auto">
-            {dialogProduct?.variants.map((variant) => {
-              const stock = getStockMeta(variant.stock);
-              const quantity = dialogQuantities[variant.id] ?? 0;
-
-              return (
-                <div
-                  key={variant.id}
-                  className={cn(
-                    'flex items-center gap-3 rounded-md border p-3 transition-colors',
-                    quantity > 0
-                      ? 'border-blue-500 bg-blue-50/40 dark:border-blue-500 dark:bg-blue-500/10'
-                      : 'border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900'
-                  )}
-                >
-                  <ProductThumb imageUrl={variant.imageUrl} name={variant.name} className="h-9 w-9" />
-
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-gray-900 dark:text-slate-100">
-                      {variant.name}
-                    </p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500 dark:text-slate-400">
-                      <span className="font-mono text-[10px]">{variant.sku}</span>
-                      <span className={cn('inline-flex items-center gap-1 font-medium', stock.tone)}>
-                        <span className={cn('h-1.5 w-1.5 rounded-full', stock.dot)} />
-                        {stock.label} · {variant.stock}
-                      </span>
-                    </p>
-                  </div>
-
-                  <span className="shrink-0 text-sm font-medium text-gray-900 dark:text-slate-100">
-                    {formatOrderMoney(variant.price)}
-                  </span>
-
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={quantity <= 0}
-                      onClick={() => updateDialogQuantity(variant, quantity - 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                      aria-label={`Disminuir ${variant.name}`}
-                    >
-                      <Minus className="h-3 w-3" />
-                    </button>
-                    <span className="w-7 text-center text-sm font-medium dark:text-slate-200">
-                      {quantity}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={variant.stock <= 0 || quantity >= variant.stock}
-                      onClick={() => updateDialogQuantity(variant, quantity + 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                      aria-label={`Aumentar ${variant.name}`}
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                  </div>
+            <>
+              <div className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                <ProductThumb
+                  imageUrl={
+                    dialogProduct.variants.find((variant) => variant.imageUrl)?.imageUrl ??
+                    null
+                  }
+                  name={dialogProduct.name}
+                  className="h-11 w-11"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">
+                    {dialogProduct.name}
+                  </p>
+                  <p className="mt-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">
+                    {dialogProduct.productLine ?? 'Sin línea'} ·{' '}
+                    {dialogProduct.variants.length}{' '}
+                    {dialogProduct.variants.length === 1 ? 'variante' : 'variantes'}
+                  </p>
                 </div>
-              );
-            })}
-          </div>
+              </div>
 
-          <div className="grid grid-cols-3 gap-2 rounded-md border border-gray-200 bg-gray-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-800/50">
-            <div>
-              <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-slate-500">
-                Cantidad total
-              </p>
-              <p className="mt-0.5 font-semibold text-gray-900 dark:text-slate-100">
-                {dialogTotalUnits} unidades
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-slate-500">
-                Origen
-              </p>
-              <p className="mt-0.5 font-semibold text-gray-900 dark:text-slate-100">Altosa</p>
-            </div>
-            <div className="text-right">
-              <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-slate-500">
-                Total del producto
-              </p>
-              <p className="mt-0.5 font-semibold text-gray-900 dark:text-slate-100">
-                {formatOrderMoney(dialogTotal)}
-              </p>
-            </div>
-          </div>
+              <div>
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                  Variantes del producto
+                </p>
+                <div className="max-h-[400px] space-y-2 overflow-y-auto pr-1">
+                  {dialogProduct.variants.map((variant) => {
+                    const stock = getStockMeta(variant.stock);
+                    const expanded = expandedVariantId === variant.id;
+                    const selectedQuantity = variantSelectedQuantity(variant.id);
+                    const warehouseStock = distributeWarehouseStock(variant.stock);
+                    const variantImage =
+                      variant.imageUrl ??
+                      dialogProduct.variants.find((candidate) => candidate.imageUrl)
+                        ?.imageUrl ??
+                      null;
 
-          <p className="text-[10px] text-gray-400 dark:text-slate-500">
-            El stock y precio se validan nuevamente contra Altosa al confirmar el pedido.
-          </p>
+                    return (
+                      <div
+                        key={variant.id}
+                        className={cn(
+                          'overflow-hidden rounded-lg border bg-white transition-colors dark:bg-slate-900',
+                          expanded
+                            ? 'border-blue-500 ring-1 ring-blue-500'
+                            : 'border-gray-200 dark:border-slate-700'
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedVariantId(expanded ? null : variant.id)
+                          }
+                          className={cn(
+                            'flex w-full items-center gap-3 p-3 text-left transition-colors',
+                            expanded && 'bg-blue-50/20 dark:bg-blue-500/5'
+                          )}
+                        >
+                          <ProductThumb
+                            imageUrl={variantImage}
+                            name={variant.name}
+                            className="h-10 w-10"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">
+                              {variant.name}
+                            </p>
+                            <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                              SKU: {variant.sku}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                              {variant.stock}
+                            </p>
+                            <p
+                              className={cn(
+                                'text-[10px] font-medium',
+                                stock.tone
+                              )}
+                            >
+                              {stock.label}
+                            </p>
+                          </div>
+                          <div className="w-20 shrink-0 text-right text-sm font-medium text-gray-900 dark:text-slate-100">
+                            {formatOrderMoney(variant.price)}
+                          </div>
+                          {expanded ? (
+                            <ChevronUp className="h-4 w-4 shrink-0 text-gray-500 dark:text-slate-400" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4 shrink-0 text-gray-400 dark:text-slate-500" />
+                          )}
+                        </button>
 
-          <DialogFooter className="gap-2 sm:space-x-0">
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setDialogProduct(null);
-                setDialogQuantities({});
-              }}
-            >
-              Cancelar
-            </Button>
-            <Button
-              onClick={handleAddFromDialog}
-              disabled={dialogTotalUnits === 0}
-              className="gap-2 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-            >
-              <ShoppingCart className="h-4 w-4" />
-              Agregar al pedido
-            </Button>
-          </DialogFooter>
+                        {expanded && (
+                          <div className="border-t border-gray-100 px-3 pb-3 pt-2 dark:border-slate-800">
+                            <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                              Disponibilidad por bodega
+                            </p>
+                            <table className="mt-2 w-full text-xs">
+                              <thead>
+                                <tr className="border-b border-gray-100 text-[9px] uppercase tracking-wider text-gray-400 dark:border-slate-800 dark:text-slate-500">
+                                  <th className="py-1.5 text-left font-medium">
+                                    Bodega
+                                  </th>
+                                  <th className="py-1.5 text-right font-medium">
+                                    Disponible
+                                  </th>
+                                  <th className="w-36 py-1.5 text-right font-medium">
+                                    Cantidad
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {ORDER_WAREHOUSES.map((warehouse) => {
+                                  const available =
+                                    warehouseStock[warehouse.code] ?? 0;
+                                  const quantity =
+                                    warehouseQuantities[
+                                      `${variant.id}:${warehouse.code}`
+                                    ] ?? 0;
+                                  return (
+                                    <tr
+                                      key={warehouse.code}
+                                      className="border-b border-gray-50 last:border-0 dark:border-slate-800/60"
+                                    >
+                                      <td className="py-2">
+                                        <span className="inline-flex items-center gap-1.5 text-xs text-gray-700 dark:text-slate-300">
+                                          <Store className="h-3.5 w-3.5 text-gray-400 dark:text-slate-500" />
+                                          {warehouse.city}
+                                        </span>
+                                      </td>
+                                      <td className="py-2 text-right">
+                                        <span
+                                          className={cn(
+                                            'block text-xs font-medium',
+                                            available > 0
+                                              ? 'text-gray-800 dark:text-slate-200'
+                                              : 'text-red-600 dark:text-red-400'
+                                          )}
+                                        >
+                                          {available}
+                                        </span>
+                                        {available <= 0 && (
+                                          <span className="block text-[9px] text-red-500 dark:text-red-400">
+                                            Sin stock
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className="py-2">
+                                        <div className="flex items-center justify-end gap-1">
+                                          <button
+                                            type="button"
+                                            disabled={available <= 0 || quantity <= 0}
+                                            onClick={() =>
+                                              updateWarehouseQuantity(
+                                                variant,
+                                                warehouse.code,
+                                                quantity - 1
+                                              )
+                                            }
+                                            className="flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                            aria-label={`Disminuir ${variant.name} en ${warehouse.city}`}
+                                          >
+                                            <Minus className="h-3 w-3" />
+                                          </button>
+                                          <span className="w-8 text-center text-sm font-medium text-gray-900 dark:text-slate-100">
+                                            {quantity}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            disabled={
+                                              available <= 0 ||
+                                              quantity >= available
+                                            }
+                                            onClick={() =>
+                                              updateWarehouseQuantity(
+                                                variant,
+                                                warehouse.code,
+                                                quantity + 1
+                                              )
+                                            }
+                                            className="flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                            aria-label={`Aumentar ${variant.name} en ${warehouse.city}`}
+                                          >
+                                            <Plus className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs dark:border-slate-700 dark:bg-slate-800/50">
+                <div>
+                  <p className="text-[10px] text-gray-500 dark:text-slate-400">
+                    Cantidad total
+                  </p>
+                  <p className="mt-0.5 font-semibold text-gray-900 dark:text-slate-100">
+                    {dialogTotalUnits} unidades
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-gray-500 dark:text-slate-400">
+                    Bodegas de origen
+                  </p>
+                  <p className="mt-0.5 font-semibold text-gray-900 dark:text-slate-100">
+                    {originWarehousesCount}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] text-gray-500 dark:text-slate-400">
+                    Total del producto
+                  </p>
+                  <p className="mt-0.5 font-semibold text-gray-900 dark:text-slate-100">
+                    {formatOrderMoney(dialogTotal)}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-[10px] text-gray-400 dark:text-slate-500">
+                El stock y precio se validan nuevamente contra Altosa al confirmar el
+                pedido.
+              </p>
+
+              <DialogFooter className="gap-2 sm:space-x-0">
+                <Button variant="ghost" onClick={closeVariantDialog}>
+                  Cancelar
+                </Button>
+                <Button
+                  onClick={handleAddFromDialog}
+                  disabled={dialogTotalUnits === 0}
+                  className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                >
+                  Agregar al pedido
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </div>

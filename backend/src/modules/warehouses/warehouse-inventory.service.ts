@@ -1,5 +1,7 @@
 import type { MovementType, Prisma } from '@prisma/client';
+import { StatusCodes } from 'http-status-codes';
 import { prisma } from '../../config/database';
+import { ApiError } from '../../utils/api-error';
 import { resolveActorFullName } from './warehouses-service';
 
 export interface InventoryMovementDto {
@@ -237,6 +239,201 @@ export async function saveVariantDistribution(
         createdById: actor.id,
       },
     });
+  });
+
+  return getInventoryState(actor);
+}
+
+export async function saveVariantLocationDistribution(
+  actor: AuthUser,
+  variantSku: string,
+  input: {
+    warehouseId: string;
+    productName?: string;
+    note?: string;
+    locations: Array<{ locationId: string; quantity: number }>;
+  }
+) {
+  const companyId = actor.companyId;
+  const actorName = await resolveActorFullName(actor.id);
+  const warehouse = await prisma.warehouse.findFirst({
+    where: { id: input.warehouseId, companyId, deletedAt: null },
+    select: { id: true, code: true, name: true },
+  });
+  if (!warehouse) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Bodega no encontrada.', 'WAREHOUSE_NOT_FOUND');
+  }
+
+  const localVariant = await prisma.productVariant.findFirst({
+    where: { companyId, deletedAt: null, sku: variantSku },
+    select: { id: true, productId: true, name: true },
+  });
+
+  const quantityByLocation = new Map<string, number>();
+  for (const row of input.locations) {
+    const qty = Math.max(0, Math.trunc(row.quantity));
+    quantityByLocation.set(row.locationId, (quantityByLocation.get(row.locationId) ?? 0) + qty);
+  }
+  const locationIds = Array.from(quantityByLocation.keys());
+  const locationRows = locationIds.length
+    ? await prisma.warehouseLocation.findMany({
+        where: {
+          id: { in: locationIds },
+          companyId,
+          warehouseId: warehouse.id,
+          deletedAt: null,
+        },
+        select: { id: true, code: true, status: true },
+      })
+    : [];
+  if (locationRows.length !== locationIds.length) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'Una o más ubicaciones no pertenecen a la bodega seleccionada.',
+      'LOCATION_WAREHOUSE_MISMATCH'
+    );
+  }
+  const inactiveLocation = locationRows.find(
+    (location) =>
+      location.status !== 'ACTIVE' && (quantityByLocation.get(location.id) ?? 0) > 0
+  );
+  if (inactiveLocation) {
+    throw new ApiError(
+      StatusCodes.CONFLICT,
+      `La ubicación ${inactiveLocation.code} está inactiva.`,
+      'LOCATION_INACTIVE'
+    );
+  }
+
+  const productName = input.productName ?? localVariant?.name ?? variantSku;
+  const totalAssigned = Array.from(quantityByLocation.values()).reduce(
+    (sum, qty) => sum + qty,
+    0
+  );
+
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.stock.findMany({
+      where: {
+        companyId,
+        warehouseId: warehouse.id,
+        OR: [{ variantSku }, ...(localVariant ? [{ variantId: localVariant.id }] : [])],
+      },
+    });
+    const existingTotal = existing.reduce(
+      (sum, row) => sum + Math.max(0, Math.trunc(Number(row.quantity))),
+      0
+    );
+    if (existingTotal > 0 && totalAssigned > existingTotal) {
+      throw new ApiError(
+        StatusCodes.BAD_REQUEST,
+        'La cantidad asignada supera el stock de la bodega.',
+        'LOCATION_DISTRIBUTION_EXCEEDS_STOCK'
+      );
+    }
+
+    const existingByLocation = new Map<string, (typeof existing)[number]>();
+    for (const row of existing) {
+      if (row.locationId) {
+        existingByLocation.set(row.locationId, row);
+      }
+    }
+    const unlocatedRows = existing.filter((row) => !row.locationId);
+    const unlocatedReserved = unlocatedRows.reduce(
+      (sum, row) => sum + Math.max(0, Math.trunc(Number(row.reserved))),
+      0
+    );
+    const unlocatedUnavailable = unlocatedRows.reduce(
+      (sum, row) => sum + Math.max(0, Math.trunc(Number(row.unavailable))),
+      0
+    );
+
+    if (existing.length > 0) {
+      await tx.stock.deleteMany({
+        where: { id: { in: existing.map((row) => row.id) } },
+      });
+    }
+
+    const rowsToCreate: Array<{
+      locationId: string | null;
+      quantity: number;
+      reserved: number;
+      unavailable: number;
+    }> = [];
+    for (const locationId of locationIds) {
+      const quantity = quantityByLocation.get(locationId) ?? 0;
+      if (quantity <= 0) continue;
+      const previous = existingByLocation.get(locationId);
+      const reserved = previous
+        ? Math.min(Math.trunc(Number(previous.reserved)), quantity)
+        : 0;
+      const unavailable = previous
+        ? Math.min(
+            Math.trunc(Number(previous.unavailable)),
+            Math.max(0, quantity - reserved)
+          )
+        : 0;
+      rowsToCreate.push({ locationId, quantity, reserved, unavailable });
+    }
+    const remainder = Math.max(0, existingTotal - totalAssigned);
+    if (remainder > 0) {
+      const reserved = Math.min(unlocatedReserved, remainder);
+      const unavailable = Math.min(
+        unlocatedUnavailable,
+        Math.max(0, remainder - reserved)
+      );
+      rowsToCreate.push({ locationId: null, quantity: remainder, reserved, unavailable });
+    }
+
+    if (rowsToCreate.length > 0) {
+      await tx.stock.createMany({
+        data: rowsToCreate.map((row) => ({
+          companyId,
+          productId: localVariant?.productId ?? null,
+          variantId: localVariant?.id ?? null,
+          variantSku,
+          productName,
+          warehouseId: warehouse.id,
+          locationId: row.locationId,
+          updatedById: actor.id,
+          quantity: row.quantity,
+          reserved: row.reserved,
+          unavailable: row.unavailable,
+        })),
+      });
+    }
+
+    if (existingTotal > 0 || totalAssigned > 0) {
+      const movCount = await tx.stockMovement.count({ where: { companyId } });
+      const code = `MOV-${String(movCount + 85).padStart(4, '0')}`;
+      await tx.stockMovement.create({
+        data: {
+          companyId,
+          code,
+          productId: localVariant?.productId ?? null,
+          variantId: localVariant?.id ?? null,
+          variantSku,
+          productName,
+          variantName: productName,
+          warehouseId: warehouse.id,
+          type: 'LOCATION_UPDATE',
+          syncStatus: 'ERP',
+          origin: 'Módulo de Bodega',
+          quantity: totalAssigned,
+          previousStock: existingTotal,
+          newStock: totalAssigned,
+          reference: input.note?.trim() || `Distribución de ubicaciones ${variantSku}`,
+          notes: input.note?.trim() || `Distribución de ubicaciones ${variantSku}`,
+          responsibleName: actorName,
+          createdById: actor.id,
+          impact: {
+            locations: rowsToCreate.map((row) => ({
+              locationId: row.locationId,
+              quantity: row.quantity,
+            })),
+          } as Prisma.InputJsonValue,
+        },
+      });
+    }
   });
 
   return getInventoryState(actor);

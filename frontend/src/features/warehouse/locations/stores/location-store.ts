@@ -29,6 +29,15 @@ interface LocationStoreState {
   updateLocation: (id: string, input: LocationPayload) => Promise<WarehouseLocationItem>;
   deactivateLocation: (id: string, reason: string) => Promise<WarehouseLocationItem>;
   reactivateLocation: (id: string, reason: string) => Promise<WarehouseLocationItem>;
+  assignVariantToLocations: (
+    variantSku: string,
+    payload: {
+      warehouseId: string;
+      productName?: string;
+      note?: string;
+      locations: Array<{ locationId: string; quantity: number }>;
+    }
+  ) => Promise<void>;
 }
 
 export const useLocationStore = create<LocationStoreState>()((set, get) => ({
@@ -72,5 +81,10 @@ export const useLocationStore = create<LocationStoreState>()((set, get) => ({
       locations: state.locations.map((loc) => (loc.id === id ? updated : loc)),
     }));
     return updated;
+  },
+  assignVariantToLocations: async (variantSku, payload) => {
+    await warehouseOpsApi.saveLocationsDistribution(variantSku, payload);
+    const locations = await warehouseOpsApi.listLocations();
+    set({ locations, loaded: true });
   },
 }));

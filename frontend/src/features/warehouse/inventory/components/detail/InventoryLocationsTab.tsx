@@ -3,6 +3,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Download,
   Eye,
@@ -34,7 +35,7 @@ interface Props {
   warehouses: Warehouse[];
   allocations: WarehouseAllocation[];
   reservedQuantity: number;
-  onManageLocations: () => void;
+  onManageLocations: (warehouseId?: string) => void;
   onViewHistory: () => void;
 }
 
@@ -48,6 +49,7 @@ export function InventoryLocationsTab({
   onManageLocations,
   onViewHistory,
 }: Props) {
+  const router = useRouter();
   const [selectedWarehouse, setSelectedWarehouse] = useState<'all' | string>('all');
   const warehouseById = useMemo(
     () => new Map(warehouses.map((warehouse) => [warehouse.id, warehouse])),
@@ -75,7 +77,7 @@ export function InventoryLocationsTab({
           type="button"
           variant="outline"
           size="sm"
-          onClick={onManageLocations}
+          onClick={() => onManageLocations()}
           className="mt-3 h-8 gap-1.5 text-xs"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -127,7 +129,11 @@ export function InventoryLocationsTab({
           type="button"
           variant="outline"
           size="sm"
-          onClick={onManageLocations}
+          onClick={() =>
+            onManageLocations(
+              selectedWarehouse === 'all' ? undefined : selectedWarehouse
+            )
+          }
           className="h-8 gap-1.5 text-xs"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -151,7 +157,7 @@ export function InventoryLocationsTab({
         <table className="w-full text-xs">
           <thead className="bg-gray-50 text-[9px] uppercase tracking-wider text-gray-500 dark:bg-slate-800/60 dark:text-slate-400">
             <tr>
-              <th className="px-3 py-2 text-left font-medium">Ubicación / bodega</th>
+              <th className="px-3 py-2 text-left font-medium">Bodega</th>
               <th className="px-3 py-2 text-right font-medium">Físico</th>
               <th className="px-3 py-2 text-right font-medium">Reservado</th>
               <th className="px-3 py-2 text-right font-medium">No disponible</th>
@@ -205,18 +211,25 @@ export function InventoryLocationsTab({
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem
                           onClick={() =>
-                            toast('Detalle de ubicación', {
-                              description:
-                                'El detalle físico de la ubicación se conectará al módulo de bodega.',
-                            })
+                            router.push(
+                              `/operations/warehouse/locations${
+                                warehouse?.code
+                                  ? `?bodega=${encodeURIComponent(warehouse.code)}`
+                                  : ''
+                              }`
+                            )
                           }
                         >
                           <Eye className="mr-2 h-4 w-4" />
-                          Ver detalle de ubicación
+                          Ver ubicaciones de la bodega
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={onManageLocations}>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            onManageLocations(allocation.warehouseId)
+                          }
+                        >
                           <Shuffle className="mr-2 h-4 w-4" />
-                          Reubicar unidades
+                          Gestionar ubicaciones
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={onViewHistory}>
                           <History className="mr-2 h-4 w-4" />

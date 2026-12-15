@@ -98,6 +98,22 @@ export const warehouseOpsApi = {
     return response.data.data;
   },
 
+  saveLocationsDistribution: async (
+    variantSku: string,
+    payload: {
+      warehouseId: string;
+      productName?: string;
+      note?: string;
+      locations: Array<{ locationId: string; quantity: number }>;
+    }
+  ) => {
+    const response = await apiClient.put<ApiResponse<InventoryStatePayload>>(
+      `/api/v1/warehouses/inventory/distributions/${encodeURIComponent(variantSku)}/locations`,
+      payload
+    );
+    return response.data.data;
+  },
+
   createMovement: async (
     input: Omit<InventoryMovement, 'id' | 'responsible' | 'createdAt'> & {
       responsible?: string;
