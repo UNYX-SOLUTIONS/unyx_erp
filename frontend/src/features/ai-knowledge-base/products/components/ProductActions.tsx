@@ -5,7 +5,6 @@ import { Eye, EyeOff, MoreVertical, Plus, QrCode, Trash2 } from 'lucide-react';
 import {
   WarehouseQrLabelDialog,
   formatProductVariantDescription,
-  generateShortProductCode,
 } from '@/features/warehouse/components/WarehouseQrLabelDialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -60,12 +59,9 @@ export function ProductActions({ product }: { product: Product }) {
 
   const singleVariant =
     product.variantDetails.length === 1 ? product.variantDetails[0] : null;
-  const qrLabelCode = generateShortProductCode({
-    productName: product.name,
-    variantName: singleVariant?.name,
-    color: singleVariant?.color,
-    fallbackCode: singleVariant?.sku || product.sku || product.id,
-  });
+  const qrLabelCode = (singleVariant?.sku || product.sku || product.id)
+    .trim()
+    .toUpperCase();
   const qrLabelDescription = singleVariant
     ? formatProductVariantDescription(
         product.name,

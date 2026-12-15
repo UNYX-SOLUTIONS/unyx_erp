@@ -28,7 +28,6 @@ import { ManageLocationsDialog } from './ManageLocationsDialog';
 import {
   WarehouseQrLabelDialog,
   formatProductVariantDescription,
-  generateShortProductCode,
 } from '@/features/warehouse/components/WarehouseQrLabelDialog';
 
 interface DetailTarget {
@@ -257,12 +256,7 @@ export function InventoryPageContent() {
         )
       : product.name;
     setQrTarget({
-      labelCode: generateShortProductCode({
-        productName: product.name,
-        variantName: singleVariant?.name,
-        color: singleVariant?.color,
-        fallbackCode: singleVariant?.sku || product.sku || product.id,
-      }),
+      labelCode: (singleVariant?.sku || product.sku || product.id).trim().toUpperCase(),
       labelDescription: description,
       qrValue: String(product.id),
       subtitle: description,
@@ -277,12 +271,7 @@ export function InventoryPageContent() {
         variant.color
       );
       setQrTarget({
-        labelCode: generateShortProductCode({
-          productName: product.name,
-          variantName: variant.name,
-          color: variant.color,
-          fallbackCode: variant.sku || product.sku || product.id,
-        }),
+        labelCode: (variant.sku || product.sku || product.id).trim().toUpperCase(),
         labelDescription: description,
         qrValue: String(product.id),
         subtitle: description,

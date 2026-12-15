@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 
 interface WarehouseQrLabelDialogProps {
   open: boolean;
@@ -53,169 +52,12 @@ export function formatProductVariantDescription(
   return base;
 }
 
-const SPANISH_STOP_WORDS = new Set([
-  'DE',
-  'DEL',
-  'LA',
-  'EL',
-  'LOS',
-  'LAS',
-  'CON',
-  'SIN',
-  'PARA',
-  'EN',
-  'Y',
-  'A',
-  'O',
-  'POR',
-  'AL',
-  'COLOR',
-  'TIPO',
-  'LINEA',
-  'MODELO',
-]);
-
-const GENERIC_PRODUCT_WORDS = new Set([
-  'SILLA',
-  'SILLAS',
-  'MESA',
-  'MESAS',
-  'MESITA',
-  'ESCRITORIO',
-  'ESCRITORIOS',
-  'MUEBLE',
-  'MUEBLES',
-  'SOFA',
-  'SOFAS',
-  'SILLON',
-  'SILLONES',
-  'BANCO',
-  'BANCOS',
-  'TABURETE',
-  'TABURETES',
-  'BUTACA',
-  'BUTACAS',
-  'BANCA',
-  'BANCAS',
-  'POLTRONA',
-  'POLTRONAS',
-  'ESTANTE',
-  'ESTANTES',
-  'ESTANTERIA',
-  'ARCHIVADOR',
-  'ARCHIVADORES',
-  'CREDENZA',
-  'CAJONERA',
-  'ARMARIO',
-  'LOCKER',
-  'MODULO',
-  'PANEL',
-  'MAMPARA',
-  'SOPORTE',
-  'REPISA',
-  'BASE',
-  'PUFF',
-  'PUF',
-  'COJIN',
-  'LAMPARA',
-  'BIOMBO',
-]);
-
-function extractAlphanumericTokens(value: string): string[] {
-  return (
-    value
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toUpperCase()
-      .match(/[A-Z0-9]+/g) ?? []
-  );
-}
-
-function filterMeaningfulTokens(tokens: string[]): string[] {
-  const meaningful = tokens.filter((token) => !SPANISH_STOP_WORDS.has(token));
-  return meaningful.length > 0 ? meaningful : tokens;
-}
-
-/**
- * Genera un código corto legible para etiquetas térmicas de producto
- * (por ejemplo: "Silla Renatta" + "Gris" -> "REN-GRI").
- */
-export function generateShortProductCode(params: {
-  productName: string;
-  variantName?: string | null;
-  color?: string | null;
-  fallbackCode?: string;
-}): string {
-  const rawProduct = params.productName.trim();
-  const rawVariant = params.variantName?.trim() ?? '';
-  const rawColor = params.color?.trim() ?? '';
-
-  let baseProduct = rawProduct;
-  let inferredVariant = '';
-
-  if (!rawVariant && !rawColor) {
-    const splitMatch = rawProduct.split(/\s*(?:–|—|\s-\s)\s*/);
-    if (splitMatch.length >= 2) {
-      baseProduct = splitMatch[0].trim();
-      inferredVariant = splitMatch.slice(1).join(' ').trim();
-    }
-  }
-
-  const productTokens = filterMeaningfulTokens(extractAlphanumericTokens(baseProduct));
-  const primaryPart =
-    productTokens.find((token) => !GENERIC_PRODUCT_WORDS.has(token)) ??
-    productTokens[0] ??
-    '';
-
-  let variantSource = rawColor;
-  if (!variantSource && rawVariant) {
-    if (
-      baseProduct &&
-      rawVariant.toLowerCase().startsWith(baseProduct.toLowerCase())
-    ) {
-      variantSource = rawVariant
-        .slice(baseProduct.length)
-        .replace(/^[\s\-–—/,:]+/, '')
-        .trim();
-    } else if (
-      !baseProduct ||
-      rawVariant.toLowerCase() !== baseProduct.toLowerCase()
-    ) {
-      variantSource = rawVariant;
-    }
-  }
-  if (!variantSource && inferredVariant) {
-    variantSource = inferredVariant;
-  }
-
-  const variantTokens = variantSource
-    ? filterMeaningfulTokens(extractAlphanumericTokens(variantSource))
-    : [];
-  const variantPart =
-    variantTokens.find((token) => token !== primaryPart) ?? variantTokens[0] ?? '';
-
-  if (primaryPart && variantPart && primaryPart !== variantPart) {
-    return `${primaryPart.slice(0, 3)}-${variantPart.slice(0, 3)}`;
-  }
-
-  if (primaryPart) {
-    if (productTokens.length >= 2) {
-      return `${productTokens[0].slice(0, 3)}-${productTokens[1].slice(0, 3)}`;
-    }
-    return primaryPart.slice(0, 3);
-  }
-
-  return (params.fallbackCode?.trim() || 'PROD').toUpperCase();
-}
-
 function resolveCompanyHeader(
-  companyNameRaw: string | undefined,
   variant: 'warehouse' | 'product'
 ): { title: string; subtitle: string } {
-  const normalized = (companyNameRaw?.trim() || 'UNYX ERP').toUpperCase();
   return {
-    title: normalized,
-    subtitle: variant === 'product' ? 'PRODUCTO' : 'BODEGA',
+    title: 'ALTOSA',
+    subtitle: variant === 'product' ? 'MOBILIARIO' : 'BODEGA',
   };
 }
 
@@ -288,40 +130,55 @@ function drawRackIcon(
   ctx.save();
   ctx.strokeStyle = '#000000';
   ctx.fillStyle = '#000000';
-  ctx.lineWidth = Math.max(4, size * 0.065);
+  ctx.lineWidth = Math.max(8, size * 0.08);
   ctx.lineCap = 'square';
+  ctx.lineJoin = 'miter';
 
-  const pad = size * 0.08;
+  const pad = size * 0.09;
   const left = x + pad;
   const right = x + size - pad;
   const top = y + pad;
   const bottom = y + size - pad;
   const width = right - left;
   const height = bottom - top;
+  const cx = left + width / 2;
 
-  // Postes verticales
+  const shelf1 = top + height * 0.5;
+  const shelf2 = top + height * 0.8;
+  const upperBarY = top + height * 0.14;
+  const gapHalf = width * 0.09;
+  const hookBottomY = top + height * 0.28;
+
   ctx.beginPath();
+  // Postes verticales (abiertos arriba y con patas abajo)
   ctx.moveTo(left, top);
   ctx.lineTo(left, bottom);
   ctx.moveTo(right, top);
   ctx.lineTo(right, bottom);
+
   // Estantes horizontales
-  const shelf1 = top + height * 0.38;
-  const shelf2 = top + height * 0.72;
-  ctx.moveTo(left, top + height * 0.05);
-  ctx.lineTo(right, top + height * 0.05);
   ctx.moveTo(left, shelf1);
   ctx.lineTo(right, shelf1);
   ctx.moveTo(left, shelf2);
   ctx.lineTo(right, shelf2);
+
+  // Dos compartimentos superiores con abertura central
+  ctx.moveTo(left, upperBarY);
+  ctx.lineTo(cx - gapHalf, upperBarY);
+  ctx.lineTo(cx - gapHalf, hookBottomY);
+  ctx.moveTo(right, upperBarY);
+  ctx.lineTo(cx + gapHalf, upperBarY);
+  ctx.lineTo(cx + gapHalf, hookBottomY);
+
+  // Marca central sobre el segundo nivel
+  const innerHalf = width * 0.12;
+  const innerDropY = shelf1 + (shelf2 - shelf1) * 0.5;
+  ctx.moveTo(cx - innerHalf, shelf1);
+  ctx.lineTo(cx - innerHalf, innerDropY);
+  ctx.lineTo(cx + innerHalf, innerDropY);
+  ctx.lineTo(cx + innerHalf, shelf1);
   ctx.stroke();
 
-  // Cajas en los estantes
-  const boxW = width * 0.3;
-  const boxH1 = height * 0.24;
-  ctx.strokeRect(left + width * 0.14, shelf1 - boxH1, boxW, boxH1);
-  ctx.strokeRect(left + width * 0.54, shelf1 - boxH1 * 0.85, boxW, boxH1 * 0.85);
-  ctx.strokeRect(left + width * 0.34, shelf2 - boxH1, boxW, boxH1);
   ctx.restore();
 }
 
@@ -424,9 +281,9 @@ async function renderLabelToPng(params: {
   const leftWidth = dividerLineEnd - leftStart;
   const headerCenterX = leftStart + leftWidth * 0.46;
 
-  // Nombre de empresa en mayúsculas con tracking ligero
+  // Marca ALTOSA en mayúsculas con tracking ligero
   ctx.fillStyle = '#000000';
-  const titleTracking = params.headerTitle.length > 12 ? 2 : 5;
+  const titleTracking = 6;
   let companyFontSize = 78;
   ctx.font = `800 ${companyFontSize}px Inter, Arial, sans-serif`;
   while (
@@ -438,9 +295,9 @@ async function renderLabelToPng(params: {
   }
   drawCenteredTrackedText(ctx, params.headerTitle, headerCenterX, 138, titleTracking);
 
-  // Subtítulo espaciado (ej. B O D E G A o P R O D U C T O)
-  const subtitleTracking = params.headerSubtitle.length > 12 ? 8 : 12;
-  let subtitleFontSize = 30;
+  // Subtítulo espaciado (M O B I L I A R I O o B O D E G A)
+  const subtitleTracking = params.variant === 'product' ? 10 : 18;
+  let subtitleFontSize = params.variant === 'product' ? 30 : 32;
   ctx.font = `600 ${subtitleFontSize}px Inter, Arial, sans-serif`;
   while (
     measureTrackedText(ctx, params.headerSubtitle, subtitleTracking) > leftWidth - 20 &&
@@ -465,7 +322,7 @@ async function renderLabelToPng(params: {
   ctx.lineTo(dividerLineEnd, 256);
   ctx.stroke();
 
-  // Parte inferior izquierda: Ícono + separador vertical alto + código (+ descripción en productos)
+  // Parte inferior izquierda: Ícono + separador vertical + código (+ descripción en productos)
   const iconSize = 124;
   const iconX = 78;
   const iconY = 342;
@@ -478,8 +335,8 @@ async function renderLabelToPng(params: {
   const dividerX = 228;
   ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(dividerX, 310);
-  ctx.lineTo(dividerX, 502);
+  ctx.moveTo(dividerX, params.variant === 'product' ? 310 : 326);
+  ctx.lineTo(dividerX, params.variant === 'product' ? 502 : 486);
   ctx.stroke();
 
   const codeStart = 258;
@@ -506,13 +363,13 @@ async function renderLabelToPng(params: {
     const fittedDescription = truncateTextToWidth(ctx, descriptionText, codeMaxWidth);
     ctx.fillText(fittedDescription, codeStart, 466);
   } else {
-    let codeFontSize = 76;
+    let codeFontSize = 84;
     ctx.font = `800 ${codeFontSize}px Inter, Arial, sans-serif`;
-    while (ctx.measureText(params.labelCode).width > codeMaxWidth && codeFontSize > 28) {
+    while (ctx.measureText(params.labelCode).width > codeMaxWidth && codeFontSize > 30) {
       codeFontSize -= 2;
       ctx.font = `800 ${codeFontSize}px Inter, Arial, sans-serif`;
     }
-    ctx.fillText(params.labelCode, codeStart, 404);
+    ctx.fillText(params.labelCode, codeStart, 406);
   }
 
   // Código QR a la derecha
@@ -537,12 +394,8 @@ export function WarehouseQrLabelDialog({
   variant = 'warehouse',
   labelDescription,
 }: WarehouseQrLabelDialogProps) {
-  const { company, activeMembership } = useCurrentUser();
-  const tenantNameRaw = activeMembership?.name?.trim() || company?.name?.trim();
-  const { title: headerTitle, subtitle: headerSubtitle } = resolveCompanyHeader(
-    tenantNameRaw,
-    variant
-  );
+  const { title: headerTitle, subtitle: headerSubtitle } =
+    resolveCompanyHeader(variant);
   const payload = qrValue || labelCode;
   const isProduct = variant === 'product';
   const trimmedDescription = labelDescription?.trim();

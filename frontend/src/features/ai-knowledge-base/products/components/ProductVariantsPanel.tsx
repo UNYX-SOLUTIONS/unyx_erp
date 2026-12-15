@@ -14,7 +14,6 @@ import {
 import {
   WarehouseQrLabelDialog,
   formatProductVariantDescription,
-  generateShortProductCode,
 } from '@/features/warehouse/components/WarehouseQrLabelDialog';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -519,12 +518,7 @@ export function ProductVariantsPanel({
             }
           }}
           variant="product"
-          labelCode={generateShortProductCode({
-            productName: product.name,
-            variantName: qrVariant.name,
-            color: qrVariant.color,
-            fallbackCode: qrVariant.sku || product.sku || product.id,
-          })}
+          labelCode={(qrVariant.sku || product.sku || product.id).trim().toUpperCase()}
           labelDescription={formatProductVariantDescription(
             product.name,
             qrVariant.name,
