@@ -27,11 +27,6 @@ export interface AcceptInvitationPayload {
   password?: string;
 }
 
-export interface CreateWorkspacePayload {
-  companyName: string;
-  companySlug?: string;
-}
-
 export const authApi = {
   login: async (input: LoginPayload) => {
     const response = await apiClient.post<ApiResponse<AuthResponse>>('/api/v1/auth/login', input);
@@ -80,14 +75,6 @@ export const authApi = {
     const response = await apiClient.post<ApiResponse<AuthResponse>>(
       '/api/v1/auth/switch-company',
       { companyId }
-    );
-    return response.data;
-  },
-
-  createWorkspace: async (input: CreateWorkspacePayload) => {
-    const response = await apiClient.post<ApiResponse<AuthResponse>>(
-      '/api/v1/auth/workspaces',
-      input
     );
     return response.data;
   },

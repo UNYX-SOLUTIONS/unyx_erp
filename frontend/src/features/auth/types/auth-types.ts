@@ -1,4 +1,4 @@
-export type CompanyRole = 'OWNER' | 'ADMIN' | 'MEMBER';
+export type CompanyRole = 'SYSTEM' | 'OWNER' | 'ADMIN' | 'MEMBER';
 export type CompanyStatus = 'TRIAL' | 'ACTIVE' | 'SUSPENDED' | 'CANCELLED';
 export type PlatformAdminLevel = 'OWNER' | 'ADMIN' | 'SUPPORT' | 'BILLING';
 
@@ -11,6 +11,7 @@ export interface SafeUser {
   firstName: string;
   lastName: string;
   role: CompanyRole;
+  customRoleKey?: string | null;
   avatarUrl: string | null;
   phone: string | null;
   isActive: boolean;
@@ -94,6 +95,7 @@ export interface InvitationInfo {
 }
 
 export const ROLE_LABELS: Record<CompanyRole, string> = {
+  SYSTEM: 'Sistema',
   OWNER: 'Propietario',
   ADMIN: 'Administrador',
   MEMBER: 'Miembro',

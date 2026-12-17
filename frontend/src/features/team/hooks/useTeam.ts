@@ -2,11 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/utils';
 import { teamApi } from '../api/team-api';
-import type { CreateInvitationPayload } from '../types/team-types';
+import type { AddWorkspaceMemberPayload, CreateTeamUserPayload } from '../types/team-types';
 
 const USERS_KEY = ['team-users'];
-const INVITATIONS_KEY = ['team-invitations'];
+const ROLES_KEY = ['company-roles'];
 
 export function useTeamUsers() {
   return useQuery({
@@ -15,43 +16,48 @@ export function useTeamUsers() {
   });
 }
 
-export function usePendingInvitations() {
-  return useQuery({
-    queryKey: INVITATIONS_KEY,
-    queryFn: async () => (await teamApi.listInvitations()).data,
-  });
-}
-
-export function useInviteMember() {
+export function useCreateTeamUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateInvitationPayload) => teamApi.createInvitation(input),
+    mutationFn: (input: CreateTeamUserPayload) => teamApi.createUser(input),
     onSuccess: (response) => {
-      void queryClient.invalidateQueries({ queryKey: INVITATIONS_KEY });
-      if (response.data.existingAccount) {
-        toast.success(
-          response.data.emailDelivered
-            ? 'Invitación enviada. El usuario ya tiene cuenta y podrá aceptarla al iniciar sesión.'
-            : 'Invitación creada. El usuario ya tiene cuenta y podrá aceptarla al iniciar sesión.'
-        );
-        return;
-      }
+      void queryClient.invalidateQueries({ queryKey: USERS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ROLES_KEY });
       toast.success(
-        response.data.emailDelivered
-          ? 'Invitación enviada por correo'
-          : 'Invitación creada. Comparte el enlace manualmente'
+        `Usuario ${response.data.firstName} ${response.data.lastName} creado correctamente`
       );
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'No se pudo crear el usuario'));
     },
   });
 }
 
-export function useRevokeInvitation() {
+export function useAddWorkspaceMember() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => teamApi.revokeInvitation(id),
+    mutationFn: (input: AddWorkspaceMemberPayload) => teamApi.addWorkspaceMember(input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: INVITATIONS_KEY });
-      toast.success('Invitación revocada');
+      void queryClient.invalidateQueries({ queryKey: USERS_KEY });
+      toast.success('Usuario agregado al espacio de trabajo');
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'No se pudo agregar al usuario'));
+    },
+  });
+}
+
+export function useRemoveWorkspaceMember() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ companyId, userId }: { companyId: string; userId: string }) =>
+      teamApi.removeWorkspaceMember(companyId, userId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USERS_KEY });
+      toast.success('Usuario removido del espacio de trabajo');
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'No se pudo remover al usuario'));
     },
   });
 }

@@ -18,8 +18,6 @@ export function tenantContextMiddleware(
 ): void {
   if (
     req.originalUrl.startsWith('/api/v1/auth') ||
-    req.originalUrl.startsWith('/api/v1/platform') ||
-    req.originalUrl.startsWith('/api/v1/billing/webhooks') ||
     req.originalUrl.startsWith('/api/v1/integrations/contifico') ||
     req.originalUrl.startsWith('/api/v1/integrations/kommo')
   ) {

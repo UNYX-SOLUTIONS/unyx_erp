@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Unyx ERP API",
-    "description": "Colección lista para importar en Postman. Ejecuta Auth -> Login una vez y el token se guarda automáticamente en {{accessToken}}.",
+    "description": "Colección completa y actualizada para importar en Postman. Ejecuta Auth -> Login una vez y se guardarán automáticamente {{accessToken}}, {{companyId}} y {{branchId}}.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -17,10 +17,23 @@
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:4001", "type": "string" },
     { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "companyId", "value": "", "type": "string" },
+    { "key": "licenseId", "value": "", "type": "string" },
+    { "key": "customRoleKey", "value": "bodeguero", "type": "string" },
+    { "key": "branchId", "value": "", "type": "string" },
+    { "key": "employeeId", "value": "", "type": "string" },
+    { "key": "userId", "value": "", "type": "string" },
     { "key": "warehouseId", "value": "", "type": "string" },
+    { "key": "locationId", "value": "", "type": "string" },
+    { "key": "locationQrCode", "value": "GYE-A-01-01", "type": "string" },
     { "key": "productId", "value": "", "type": "string" },
     { "key": "variantId", "value": "", "type": "string" },
-    { "key": "orderId", "value": "", "type": "string" }
+    { "key": "variantSku", "value": "ALT-P-1042-1", "type": "string" },
+    { "key": "orderId", "value": "", "type": "string" },
+    { "key": "pickingId", "value": "", "type": "string" },
+    { "key": "transferCode", "value": "", "type": "string" },
+    { "key": "incidentId", "value": "", "type": "string" },
+    { "key": "countCode", "value": "", "type": "string" }
   ],
   "item": [
     {
@@ -50,6 +63,12 @@
                   "const json = pm.response.json();",
                   "if (json?.data?.tokens?.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', json.data.tokens.accessToken);",
+                  "}",
+                  "if (json?.data?.company?.id) {",
+                  "  pm.collectionVariables.set('companyId', json.data.company.id);",
+                  "}",
+                  "if (json?.data?.user?.branchId) {",
+                  "  pm.collectionVariables.set('branchId', json.data.user.branchId);",
                   "}"
                 ]
               }
@@ -77,6 +96,12 @@
                   "const json = pm.response.json();",
                   "if (json?.data?.tokens?.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', json.data.tokens.accessToken);",
+                  "}",
+                  "if (json?.data?.company?.id) {",
+                  "  pm.collectionVariables.set('companyId', json.data.company.id);",
+                  "}",
+                  "if (json?.data?.user?.branchId) {",
+                  "  pm.collectionVariables.set('branchId', json.data.user.branchId);",
                   "}"
                 ]
               }
@@ -95,6 +120,19 @@
         },
         {
           "name": "Me (perfil actual)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.company?.id) pm.collectionVariables.set('companyId', json.data.company.id);",
+                  "if (json?.data?.user?.branchId) pm.collectionVariables.set('branchId', json.data.user.branchId);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/auth/me"
@@ -123,56 +161,7 @@
           }
         },
         {
-          "name": "Logout",
-          "request": {
-            "method": "POST",
-            "url": "{{baseUrl}}/api/v1/auth/logout"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Users",
-      "item": [
-        {
-          "name": "Listar Usuarios",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/api/v1/users"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Warehouses (Bodegas)",
-      "item": [
-        {
-          "name": "Listar Bodegas",
-          "request": {
-            "method": "GET",
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/warehouses?page=1&limit=20",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "warehouses"],
-              "query": [
-                { "key": "page", "value": "1" },
-                { "key": "limit", "value": "20" },
-                { "key": "search", "value": "", "disabled": true },
-                { "key": "city", "value": "", "disabled": true },
-                { "key": "status", "value": "ACTIVE", "disabled": true }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Opciones de Bodega (sucursales y responsables)",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/api/v1/warehouses/options"
-          }
-        },
-        {
-          "name": "Crear Bodega",
+          "name": "Switch Company (cambiar empresa)",
           "event": [
             {
               "listen": "test",
@@ -180,7 +169,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "const json = pm.response.json();",
-                  "if (json?.data?.id) pm.collectionVariables.set('warehouseId', json.data.id);"
+                  "if (json?.data?.tokens?.accessToken) pm.collectionVariables.set('accessToken', json.data.tokens.accessToken);",
+                  "if (json?.data?.company?.id) pm.collectionVariables.set('companyId', json.data.company.id);",
+                  "if (json?.data?.user?.branchId) pm.collectionVariables.set('branchId', json.data.user.branchId);"
                 ]
               }
             }
@@ -190,48 +181,1022 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"BOD-01\",\n  \"name\": \"Sede Central — Bodega 1\",\n  \"city\": \"Quito\",\n  \"address\": \"Sector Industrial Sur, Nave A\",\n  \"capacityM2\": 1000,\n  \"occupiedM2\": 650,\n  \"zonesCount\": 12,\n  \"status\": \"ACTIVE\",\n  \"isDefault\": true\n}"
+              "raw": "{\n  \"companyId\": \"{{companyId}}\"\n}"
             },
-            "url": "{{baseUrl}}/api/v1/warehouses"
+            "url": "{{baseUrl}}/api/v1/auth/switch-company"
           }
         },
         {
-          "name": "Obtener Bodega por ID",
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Companies & Branches (Empresas)",
+      "item": [
+        {
+          "name": "Listar Empresas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.[0]?.id) pm.collectionVariables.set('companyId', json.data[0].id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}"
+            "url": "{{baseUrl}}/api/v1/companies?page=1&limit=20"
           }
         },
         {
-          "name": "Actualizar Bodega",
+          "name": "Crear Empresa (con sucursal inicial)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('companyId', json.data.id);",
+                  "if (json?.data?.defaultBranch?.id) pm.collectionVariables.set('branchId', json.data.defaultBranch.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Altosa Mobiliario\",\n  \"legalName\": \"Altosa Mobiliario S.A.\",\n  \"taxId\": \"0990000000001\",\n  \"email\": \"contacto@altosamobiliario.com\",\n  \"currency\": \"USD\",\n  \"timezone\": \"America/Guayaquil\",\n  \"locale\": \"es-EC\",\n  \"defaultBranch\": {\n    \"code\": \"SUC-01\",\n    \"name\": \"Matriz Guayaquil\",\n    \"address\": \"Parque Industrial Inmaconsa\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/companies"
+          }
+        },
+        {
+          "name": "Obtener Empresa por ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/companies/{{companyId}}"
+          }
+        },
+        {
+          "name": "Actualizar Empresa",
           "request": {
             "method": "PATCH",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"occupiedM2\": 720,\n  \"zonesCount\": 14\n}"
+              "raw": "{\n  \"name\": \"Altosa Mobiliario S.A.\",\n  \"currency\": \"USD\"\n}"
             },
-            "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}"
+            "url": "{{baseUrl}}/api/v1/companies/{{companyId}}"
           }
         },
         {
-          "name": "Cambiar Estado de Bodega",
+          "name": "Listar Sucursales de Empresa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.[0]?.id) pm.collectionVariables.set('branchId', json.data[0].id);"
+                ]
+              }
+            }
+          ],
           "request": {
-            "method": "PATCH",
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/companies/{{companyId}}/branches"
+          }
+        },
+        {
+          "name": "Crear Sucursal en Empresa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('branchId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"MAINTENANCE\"\n}"
+              "raw": "{\n  \"code\": \"SUC-UIO\",\n  \"name\": \"Sucursal Quito\",\n  \"address\": \"Av. Amazonas y Naciones Unidas\"\n}"
             },
-            "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}/status"
+            "url": "{{baseUrl}}/api/v1/companies/{{companyId}}/branches"
           }
         },
         {
-          "name": "Eliminar Bodega",
+          "name": "Listar Miembros del Workspace",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/companies/{{companyId}}/members"
+          }
+        },
+        {
+          "name": "Agregar Usuario a Workspace Extra",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"role\": \"MEMBER\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/companies/{{companyId}}/members"
+          }
+        },
+        {
+          "name": "Quitar Usuario del Workspace",
           "request": {
             "method": "DELETE",
-            "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}"
+            "url": "{{baseUrl}}/api/v1/companies/{{companyId}}/members/{{userId}}"
           }
+        },
+        {
+          "name": "Eliminar Empresa",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/companies/{{companyId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Licenses (Licencias ERP)",
+      "item": [
+        {
+          "name": "Consultar Licencia Actual",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('licenseId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/licenses/current"
+          }
+        },
+        {
+          "name": "Listar Licencias",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.[0]?.id) pm.collectionVariables.set('licenseId', json.data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/licenses"
+          }
+        },
+        {
+          "name": "Asignar Licencia a Owner/Empresa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('licenseId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyId\": \"{{companyId}}\",\n  \"status\": \"ACTIVE\",\n  \"expiresAt\": \"2027-12-31T23:59:59.000Z\",\n  \"notes\": \"Licencia anual ERP\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/licenses"
+          }
+        },
+        {
+          "name": "Obtener Licencia por ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/licenses/{{licenseId}}"
+          }
+        },
+        {
+          "name": "Actualizar / Renovar Licencia",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"expiresAt\": \"2028-12-31T23:59:59.000Z\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/licenses/{{licenseId}}"
+          }
+        },
+        {
+          "name": "Eliminar Licencia",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/licenses/{{licenseId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Roles & Permissions (Dinámicos)",
+      "item": [
+        {
+          "name": "Módulos y Acciones Disponibles",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/roles/modules"
+          }
+        },
+        {
+          "name": "Listar Roles y Permisos de Compañía",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/roles"
+          }
+        },
+        {
+          "name": "Crear Rol Personalizado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.key) pm.collectionVariables.set('customRoleKey', json.data.key);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"key\": \"bodeguero\",\n  \"name\": \"Bodeguero\",\n  \"description\": \"Gestión de bodegas e inventario sin eliminación\",\n  \"modules\": [\"warehouses\", \"products\", \"inventory\"],\n  \"permissions\": {\n    \"warehouses\": [\"view\", \"create\", \"edit\", \"update\"],\n    \"products\": [\"view\"],\n    \"inventory\": [\"view\", \"create\", \"update\"]\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/roles"
+          }
+        },
+        {
+          "name": "Obtener Rol Personalizado por Clave",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/roles/{{customRoleKey}}"
+          }
+        },
+        {
+          "name": "Actualizar Rol Personalizado",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bodeguero Senior\",\n  \"isActive\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/roles/{{customRoleKey}}"
+          }
+        },
+        {
+          "name": "Actualizar Permisos por Módulo del Rol",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modules\": [\"warehouses\", \"products\", \"orders\"],\n  \"permissions\": {\n    \"warehouses\": [\"view\", \"create\", \"edit\", \"update\", \"delete\"],\n    \"products\": [\"view\"],\n    \"orders\": [\"view\"]\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/roles/{{customRoleKey}}/permissions"
+          }
+        },
+        {
+          "name": "Asignar Rol Personalizado a Usuario",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customRoleKey\": \"{{customRoleKey}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/roles/assign/{{userId}}"
+          }
+        },
+        {
+          "name": "Eliminar Rol Personalizado",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/roles/{{customRoleKey}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Branches (Ramas / Sucursales)",
+      "item": [
+        {
+          "name": "Listar Ramas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.[0]?.id) pm.collectionVariables.set('branchId', json.data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/branches"
+          }
+        },
+        {
+          "name": "Crear Rama (Sucursal)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('branchId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"SUC-02\",\n  \"name\": \"Sucursal Norte\",\n  \"address\": \"Av. Francisco de Orellana\",\n  \"phone\": \"042000000\",\n  \"email\": \"norte@empresa.com\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/branches"
+          }
+        },
+        {
+          "name": "Obtener Rama por ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/branches/{{branchId}}"
+          }
+        },
+        {
+          "name": "Actualizar Rama",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sucursal Norte Actualizada\",\n  \"isActive\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/branches/{{branchId}}"
+          }
+        },
+        {
+          "name": "Eliminar Rama",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/branches/{{branchId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Employees (Empleados)",
+      "item": [
+        {
+          "name": "Listar Empleados",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.[0]?.id) pm.collectionVariables.set('employeeId', json.data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/employees?branchId={{branchId}}"
+          }
+        },
+        {
+          "name": "Crear Empleado en Rama",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('employeeId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"firstName\": \"Carlos\",\n  \"lastName\": \"Mendoza\",\n  \"identification\": \"0912345678\",\n  \"position\": \"Jefe de Bodega\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/employees"
+          }
+        },
+        {
+          "name": "Obtener Empleado por ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/employees/{{employeeId}}"
+          }
+        },
+        {
+          "name": "Actualizar Empleado / Cambiar Rama",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"position\": \"Supervisor de Sucursal\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/employees/{{employeeId}}"
+          }
+        },
+        {
+          "name": "Eliminar Empleado",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/employees/{{employeeId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users & Employees",
+      "item": [
+        {
+          "name": "Listar Usuarios (con companyId y employee)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.[0]?.id) pm.collectionVariables.set('userId', json.data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/users"
+          }
+        },
+        {
+          "name": "Crear Usuario (companyId) y Empleado (branchId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('userId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"operador.bodega@altosamobiliario.com\",\n  \"password\": \"Password123!\",\n  \"firstName\": \"Carlos\",\n  \"lastName\": \"Mendoza\",\n  \"companyId\": \"{{companyId}}\",\n  \"role\": \"MEMBER\",\n  \"employee\": {\n    \"branchId\": \"{{branchId}}\",\n    \"identification\": \"0912345678\",\n    \"position\": \"Auxiliar de Bodega\",\n    \"isActive\": true\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/users"
+          }
+        },
+        {
+          "name": "Asignar Empresa a Usuario (companyId)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyId\": \"{{companyId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/users/{{userId}}/company"
+          }
+        },
+        {
+          "name": "Asignar / Actualizar Empleado en Sucursal (branchId)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"identification\": \"0912345678\",\n  \"firstName\": \"Carlos\",\n  \"lastName\": \"Mendoza\",\n  \"position\": \"Jefe de Picking\",\n  \"isActive\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/users/{{userId}}/employee"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Warehouses (Bodegas)",
+      "item": [
+        {
+          "name": "Bodegas CRUD",
+          "item": [
+            {
+              "name": "Listar Bodegas",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.[0]?.id) pm.collectionVariables.set('warehouseId', json.data[0].id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/warehouses?page=1&limit=20",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "warehouses"],
+                  "query": [
+                    { "key": "page", "value": "1" },
+                    { "key": "limit", "value": "20" },
+                    { "key": "search", "value": "", "disabled": true },
+                    { "key": "city", "value": "", "disabled": true },
+                    { "key": "status", "value": "ACTIVE", "disabled": true }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Opciones de Bodega (sucursales y responsables)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.branches?.[0]?.id) pm.collectionVariables.set('branchId', json.data.branches[0].id);",
+                      "if (json?.data?.users?.[0]?.id) pm.collectionVariables.set('userId', json.data.users[0].id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/warehouses/options"
+              }
+            },
+            {
+              "name": "Crear Bodega",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.id) pm.collectionVariables.set('warehouseId', json.data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"BOD-01\",\n  \"name\": \"Sede Central — Bodega 1\",\n  \"branchId\": \"{{branchId}}\",\n  \"city\": \"Quito\",\n  \"address\": \"Sector Industrial Sur, Nave A\",\n  \"capacityM2\": 1000,\n  \"occupiedM2\": 650,\n  \"zonesCount\": 12,\n  \"status\": \"ACTIVE\",\n  \"isDefault\": true\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses"
+              }
+            },
+            {
+              "name": "Obtener Bodega por ID",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}"
+              }
+            },
+            {
+              "name": "Actualizar Bodega",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"occupiedM2\": 720,\n  \"zonesCount\": 14\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}"
+              }
+            },
+            {
+              "name": "Cambiar Estado de Bodega",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"MAINTENANCE\"\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}/status"
+              }
+            },
+            {
+              "name": "Eliminar Bodega",
+              "request": {
+                "method": "DELETE",
+                "url": "{{baseUrl}}/api/v1/warehouses/{{warehouseId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ubicaciones y QR",
+          "item": [
+            {
+              "name": "Listar Ubicaciones",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.[0]?.id) pm.collectionVariables.set('locationId', json.data[0].id);",
+                      "if (json?.data?.[0]?.qrCode) pm.collectionVariables.set('locationQrCode', json.data[0].qrCode);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/warehouses/locations"
+              }
+            },
+            {
+              "name": "Escanear Ubicación por QR",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/warehouses/locations/scan/{{locationQrCode}}"
+              }
+            },
+            {
+              "name": "Crear Ubicación",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.id) pm.collectionVariables.set('locationId', json.data.id);",
+                      "if (json?.data?.qrCode) pm.collectionVariables.set('locationQrCode', json.data.qrCode);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"warehouseCode\": \"GYE\",\n  \"warehouseCity\": \"Guayaquil\",\n  \"type\": \"RACK\",\n  \"zone\": \"Zona A\",\n  \"rack\": \"A\",\n  \"level\": \"01\",\n  \"code\": \"A-01-01\",\n  \"name\": \"Pasillo A01 · Rack A · Nivel 01\",\n  \"observations\": \"Ubicación principal\"\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/locations"
+              }
+            },
+            {
+              "name": "Actualizar Ubicación",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"observations\": \"Observación actualizada desde Postman\"\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/locations/{{locationId}}"
+              }
+            },
+            {
+              "name": "Desactivar Ubicación",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Mantenimiento de estantería\"\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/locations/{{locationId}}/deactivate"
+              }
+            },
+            {
+              "name": "Reactivar Ubicación",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Mantenimiento finalizado\"\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/locations/{{locationId}}/reactivate"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inventario y Movimientos",
+          "item": [
+            {
+              "name": "Estado de Inventario (stocks, movimientos y reservas)",
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/warehouses/inventory/state"
+              }
+            },
+            {
+              "name": "Guardar Distribución por Bodega",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"productName\": \"Silla Demo\",\n  \"note\": \"Asignación inicial\",\n  \"allocations\": [\n    {\n      \"warehouseId\": \"{{warehouseId}}\",\n      \"quantity\": 10\n    }\n  ]\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/inventory/distributions/{{variantSku}}"
+              }
+            },
+            {
+              "name": "Guardar Distribución por Ubicación",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"warehouseId\": \"{{warehouseId}}\",\n  \"productName\": \"Silla Demo\",\n  \"note\": \"Ubicación en rack A\",\n  \"locations\": [\n    {\n      \"locationId\": \"{{locationId}}\",\n      \"quantity\": 10\n    }\n  ]\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/inventory/distributions/{{variantSku}}/locations"
+              }
+            },
+            {
+              "name": "Registrar Movimiento Manual",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"variantId\": \"var-demo-1\",\n  \"variantSku\": \"{{variantSku}}\",\n  \"productName\": \"Silla Demo\",\n  \"type\": \"ADJUSTMENT\",\n  \"reference\": \"AJUSTE-001\",\n  \"quantity\": 5,\n  \"warehouseId\": \"{{warehouseId}}\",\n  \"notes\": \"Ajuste de inventario desde Postman\"\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/inventory/movements"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Picking",
+          "item": [
+            {
+              "name": "Listar Órdenes de Picking",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.[0]?.id) pm.collectionVariables.set('pickingId', json.data[0].id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/warehouses/picking"
+              }
+            },
+            {
+              "name": "Sincronizar Órdenes de Picking",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"orders\": [\n    {\n      \"code\": \"PCK-0001\",\n      \"orderNumber\": \"PED-0001\",\n      \"customerName\": \"Cliente Demo\",\n      \"authorizedUnits\": 2,\n      \"authorizedValue\": 190,\n      \"deliveryDate\": \"2026-12-20\",\n      \"toBeArranged\": false,\n      \"warehouseCode\": \"GYE\",\n      \"items\": [\n        {\n          \"productName\": \"Silla Demo\",\n          \"variantSku\": \"{{variantSku}}\",\n          \"authorizedQuantity\": 2,\n          \"unitPrice\": 95\n        }\n      ]\n    }\n  ]\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/picking/sync"
+              }
+            },
+            {
+              "name": "Asignar Responsable de Picking",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"responsibleId\": \"{{userId}}\",\n  \"status\": \"IN_PROGRESS\",\n  \"preparedUnits\": 1\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/picking/{{pickingId}}/assign"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transferencias",
+          "item": [
+            {
+              "name": "Listar Transferencias",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.[0]?.code) pm.collectionVariables.set('transferCode', json.data[0].code);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/warehouses/transfers"
+              }
+            },
+            {
+              "name": "Crear Transferencia",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.code) pm.collectionVariables.set('transferCode', json.data.code);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"source\": {\n    \"code\": \"GYE\",\n    \"city\": \"Guayaquil\",\n    \"name\": \"Bodega Guayaquil\",\n    \"responsible\": \"Xavier Naranjo\"\n  },\n  \"destination\": {\n    \"code\": \"UIO\",\n    \"city\": \"Quito\",\n    \"name\": \"Bodega Quito\",\n    \"responsible\": \"Carlos Mendoza\"\n  },\n  \"requestDate\": \"2026-12-15\",\n  \"notes\": \"Reposición sucursal Quito\",\n  \"type\": \"INTERNAL\",\n  \"items\": [\n    {\n      \"productName\": \"Silla Demo\",\n      \"sku\": \"{{variantSku}}\",\n      \"originLocation\": \"A-01-01\",\n      \"requested\": 4\n    }\n  ]\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/transfers"
+              }
+            },
+            {
+              "name": "Actualizar Transferencia",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"IN_TRANSIT\",\n  \"shipDate\": \"2026-12-16\"\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/transfers/{{transferCode}}"
+              }
+            },
+            {
+              "name": "Registrar Recepción de Transferencia",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"receivedAt\": \"2026-12-17\",\n  \"notes\": \"Recepción conforme\",\n  \"items\": []\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/transfers/{{transferCode}}/reception"
+              }
+            },
+            {
+              "name": "Resolver Incidencia de Transferencia",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"type\": \"RECOVER\",\n  \"quantity\": 1,\n  \"justification\": \"Unidad encontrada en zona de despacho\"\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/transfers/{{transferCode}}/incidents/{{incidentId}}/resolve"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conteos de Inventario",
+          "item": [
+            {
+              "name": "Listar Conteos",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.[0]?.code) pm.collectionVariables.set('countCode', json.data[0].code);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/warehouses/counts"
+              }
+            },
+            {
+              "name": "Crear Conteo",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json?.data?.code) pm.collectionVariables.set('countCode', json.data.code);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"warehouse\": {\n    \"code\": \"GYE\",\n    \"city\": \"Guayaquil\",\n    \"name\": \"Bodega Guayaquil\",\n    \"responsible\": \"Xavier Naranjo\"\n  },\n  \"type\": \"GENERAL\",\n  \"responsible\": \"Xavier Naranjo\",\n  \"scheduledDate\": \"2026-12-20\",\n  \"observations\": \"Conteo cíclico mensual\"\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/counts"
+              }
+            },
+            {
+              "name": "Actualizar Conteo",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"IN_PROGRESS\",\n  \"countedRecords\": 10\n}"
+                },
+                "url": "{{baseUrl}}/api/v1/warehouses/counts/{{countCode}}"
+              }
+            }
+          ]
         }
       ]
     },
@@ -297,6 +1262,49 @@
           }
         },
         {
+          "name": "Agregar Variante a Producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) pm.collectionVariables.set('variantId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"PROD-TEST-01-V2\",\n  \"name\": \"Gris\",\n  \"color\": \"Gris\",\n  \"price\": 125,\n  \"stock\": 8\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}/variants"
+          }
+        },
+        {
+          "name": "Actualizar Variante de Producto",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 130\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}/variants/{{variantId}}"
+          }
+        },
+        {
+          "name": "Eliminar Variante de Producto",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}/variants/{{variantId}}"
+          }
+        },
+        {
           "name": "Eliminar Producto",
           "request": {
             "method": "DELETE",
@@ -357,6 +1365,18 @@
             },
             "url": "{{baseUrl}}/api/v1/orders/{{orderId}}/status"
           }
+        },
+        {
+          "name": "Archivar / Desarchivar Pedido",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"archived\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/orders/{{orderId}}/archive"
+          }
         }
       ]
     },
@@ -364,17 +1384,24 @@
       "name": "Integrations - Altosa (Orquestador)",
       "item": [
         {
-          "name": "Listar Productos (Local en dev/test, Altosa en prod)",
+          "name": "Listar Productos (Local o Altosa según TenantIntegration)",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/integrations/altosa/products?page=1&pageSize=20&active=all&withVariants=true"
           }
         },
         {
+          "name": "Obtener Producto Altosa por ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/products/1"
+          }
+        },
+        {
           "name": "Buscar Producto por SKU",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/api/v1/integrations/altosa/products/sku/ALT-P-1042-1"
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/products/sku/{{variantSku}}"
           }
         },
         {
@@ -385,10 +1412,31 @@
           }
         },
         {
+          "name": "Listar Catálogos",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/catalogs"
+          }
+        },
+        {
+          "name": "Listar Garantías",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/warranties"
+          }
+        },
+        {
           "name": "Listar Ubicaciones / Bodegas",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/integrations/altosa/locations"
+          }
+        },
+        {
+          "name": "Listar Documentos",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/integrations/altosa/documents"
           }
         },
         {
@@ -458,10 +1506,25 @@
           }
         },
         {
+          "name": "Rotar Credenciales Feed Meta",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/integrations/meta/feed/credentials/rotate"
+          }
+        },
+        {
           "name": "Descargar Feed Admin",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/integrations/meta/feed/download"
+          }
+        },
+        {
+          "name": "Feed Público CSV (sin /v1)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/integrations/meta/catalog.csv"
           }
         }
       ]

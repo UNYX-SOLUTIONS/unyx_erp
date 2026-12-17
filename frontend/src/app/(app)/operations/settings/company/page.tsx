@@ -3,6 +3,8 @@
 import { Building2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import { BranchesSection } from '@/features/organization/components/BranchesSection';
+import { LicenseSection } from '@/features/organization/components/LicenseSection';
 
 export default function CompanySettingsPage() {
   const { company } = useCurrentUser();
@@ -11,7 +13,7 @@ export default function CompanySettingsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Empresa</h1>
-        <p className="text-muted-foreground">Configuración de tu empresa</p>
+        <p className="text-muted-foreground">Configuración de tu empresa y sus ramas/sucursales</p>
       </div>
       <Card>
         <CardHeader>
@@ -29,10 +31,12 @@ export default function CompanySettingsPage() {
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            El formulario de edición se conectará al endpoint de empresas del backend.
+            Administra debajo las ramas/sucursales asociadas a esta empresa.
           </p>
         </CardContent>
       </Card>
+      <LicenseSection />
+      <BranchesSection />
     </div>
   );
 }

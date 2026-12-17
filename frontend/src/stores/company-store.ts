@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 
 interface CompanyState {
   activeCompanyId: string | null;
-  setActiveCompanyId: (companyId: string) => void;
+  setActiveCompanyId: (companyId: string | null) => void;
 }
 
 export const useCompanyStore = create<CompanyState>()(

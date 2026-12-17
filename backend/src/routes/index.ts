@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { sendSuccess } from '../utils/api-response';
 import { authRoutes } from '../modules/auth/auth-routes';
+import { branchesRoutes } from '../modules/branches/branches-routes';
+import { companiesRoutes } from '../modules/companies/companies-routes';
+import { employeesRoutes } from '../modules/employees/employees-routes';
+import { licensesRoutes } from '../modules/licenses/licenses-routes';
+import { rolesRoutes } from '../modules/roles/roles-routes';
 import { usersRoutes } from '../modules/users/users-routes';
 import { productsRoutes } from '../modules/products/products-routes';
 import { ordersRoutes } from '../modules/orders/orders-routes';
@@ -17,6 +22,11 @@ router.get('/health', (_req, res) => {
 });
 
 router.use('/auth', authRoutes);
+router.use('/companies', companiesRoutes);
+router.use('/branches', branchesRoutes);
+router.use('/employees', employeesRoutes);
+router.use('/licenses', licensesRoutes);
+router.use('/roles', rolesRoutes);
 router.use('/users', usersRoutes);
 router.use('/products', productsRoutes);
 router.use('/orders', ordersRoutes);

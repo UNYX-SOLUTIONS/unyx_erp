@@ -1,14 +1,19 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { authApi } from '../api/auth-api';
 import { useAuthStore } from '../stores/auth-store';
+import {
+  resetTenantClientState,
+  resolvePostSwitchRoute,
+} from '../utils/reset-tenant-client-state';
 
 export function useSwitchCompany() {
   const setSession = useAuthStore((state) => state.setSession);
   const queryClient = useQueryClient();
   const router = useRouter();
+  const pathname = usePathname();
 
   return useMutation({
     mutationFn: (companyId: string) => authApi.switchCompany(companyId),
@@ -23,6 +28,7 @@ export function useSwitchCompany() {
         platformAdmin,
         impersonation,
       } = response.data;
+      resetTenantClientState(company.id);
       setSession(
         user,
         company,
@@ -34,7 +40,13 @@ export function useSwitchCompany() {
         impersonation
       );
       queryClient.clear();
-      router.push('/operations/dashboard');
+
+      const redirectPath = resolvePostSwitchRoute(pathname);
+      if (redirectPath) {
+        router.replace(redirectPath);
+      } else {
+        router.refresh();
+      }
     },
   });
 }

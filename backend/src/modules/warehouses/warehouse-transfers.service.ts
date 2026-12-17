@@ -189,7 +189,6 @@ export async function createTransfer(
       incidents: [] as Prisma.InputJsonValue,
       items: {
         create: input.items.map((item) => ({
-          companyId,
           variantId: variantBySku.get(item.sku) ?? null,
           productName: item.productName,
           sku: item.sku,

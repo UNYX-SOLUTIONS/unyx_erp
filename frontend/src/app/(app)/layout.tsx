@@ -11,6 +11,7 @@ import { ImpersonationBanner } from '@/features/platform/components/Impersonatio
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const accessToken = useAuthStore((state) => state.accessToken);
+  const companyId = useAuthStore((state) => state.company?.id ?? null);
   const isHydrated = useAuthStore((state) => state.isHydrated);
 
   useEffect(() => {
@@ -33,7 +34,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <ImpersonationBanner />
         <Topbar />
-        <main className="flex-1 space-y-6 overflow-y-auto bg-gray-50 p-6 dark:bg-slate-950">{children}</main>
+        <main
+          key={companyId ?? 'no-company'}
+          className="flex-1 space-y-6 overflow-y-auto bg-gray-50 p-6 dark:bg-slate-950"
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -257,7 +257,7 @@ export async function saveVariantLocationDistribution(
   const companyId = actor.companyId;
   const actorName = await resolveActorFullName(actor.id);
   const warehouse = await prisma.warehouse.findFirst({
-    where: { id: input.warehouseId, companyId, deletedAt: null },
+    where: { id: input.warehouseId, branch: { companyId }, deletedAt: null },
     select: { id: true, code: true, name: true },
   });
   if (!warehouse) {
@@ -279,7 +279,6 @@ export async function saveVariantLocationDistribution(
     ? await prisma.warehouseLocation.findMany({
         where: {
           id: { in: locationIds },
-          companyId,
           warehouseId: warehouse.id,
           deletedAt: null,
         },

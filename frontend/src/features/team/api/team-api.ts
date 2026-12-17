@@ -1,9 +1,8 @@
 import { apiClient } from '@/lib/api-client';
 import type { ApiResponse } from '@/types/api-types';
 import type {
-  CreateInvitationPayload,
-  CreateInvitationResult,
-  PendingInvitation,
+  AddWorkspaceMemberPayload,
+  CreateTeamUserPayload,
   TeamUser,
 } from '../types/team-types';
 
@@ -13,22 +12,22 @@ export const teamApi = {
     return response.data;
   },
 
-  listInvitations: async () => {
-    const response = await apiClient.get<ApiResponse<PendingInvitation[]>>('/api/v1/invitations');
+  createUser: async (input: CreateTeamUserPayload) => {
+    const response = await apiClient.post<ApiResponse<TeamUser>>('/api/v1/users', input);
     return response.data;
   },
 
-  createInvitation: async (input: CreateInvitationPayload) => {
-    const response = await apiClient.post<ApiResponse<CreateInvitationResult>>(
-      '/api/v1/invitations',
-      input
+  addWorkspaceMember: async ({ companyId, ...payload }: AddWorkspaceMemberPayload) => {
+    const response = await apiClient.post<ApiResponse<{ membershipId: string; userId: string }>>(
+      `/api/v1/companies/${encodeURIComponent(companyId)}/members`,
+      payload
     );
     return response.data;
   },
 
-  revokeInvitation: async (id: string) => {
-    const response = await apiClient.delete<ApiResponse<{ message: string }>>(
-      `/api/v1/invitations/${id}`
+  removeWorkspaceMember: async (companyId: string, userId: string) => {
+    const response = await apiClient.delete<ApiResponse<{ companyId: string; userId: string }>>(
+      `/api/v1/companies/${encodeURIComponent(companyId)}/members/${encodeURIComponent(userId)}`
     );
     return response.data;
   },

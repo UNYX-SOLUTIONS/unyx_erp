@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../api/auth-api';
 import { useAuthStore } from '../stores/auth-store';
 import type { LoginInput } from '../schemas/auth-schema';
+import { resetTenantClientState } from '../utils/reset-tenant-client-state';
 
 export function useLogin() {
   const setSession = useAuthStore((state) => state.setSession);
@@ -23,6 +24,8 @@ export function useLogin() {
         platformAdmin,
         impersonation,
       } = response.data;
+      resetTenantClientState(company.id);
+      queryClient.clear();
       setSession(
         user,
         company,

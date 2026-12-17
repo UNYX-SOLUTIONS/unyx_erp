@@ -50,10 +50,12 @@ export function errorHandler(
       sendError(res, StatusCodes.NOT_FOUND, 'Registro no encontrado', 'RECORD_NOT_FOUND');
       return;
     }
+    logger.error({ code: err.code, meta: err.meta, message: err.message }, 'Error de Prisma');
     sendError(res, StatusCodes.BAD_REQUEST, 'Error de base de datos', 'DATABASE_ERROR');
     return;
   }
   if (err instanceof Prisma.PrismaClientValidationError) {
+    logger.error({ message: err.message }, 'Error de validación Prisma');
     sendError(
       res,
       StatusCodes.BAD_REQUEST,

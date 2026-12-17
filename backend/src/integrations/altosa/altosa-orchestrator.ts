@@ -519,7 +519,7 @@ export async function listLocations(activeOnly = true, companyId: string) {
   const warehouses = await prisma.warehouse.findMany({
     where: {
       deletedAt: null,
-      companyId,
+      branch: { companyId },
       ...(activeOnly ? { isActive: true } : {}),
     },
     orderBy: { name: 'asc' },

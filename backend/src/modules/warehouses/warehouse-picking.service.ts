@@ -119,7 +119,7 @@ export async function syncPickingOrders(
     let warehouseId: string | null = input.warehouseId ?? null;
     if (!warehouseId && input.warehouseCode) {
       const wh = await prisma.warehouse.findFirst({
-        where: { companyId, code: input.warehouseCode, deletedAt: null },
+        where: { branch: { companyId }, code: input.warehouseCode, deletedAt: null },
         select: { id: true },
       });
       warehouseId = wh?.id ?? null;
@@ -147,7 +147,6 @@ export async function syncPickingOrders(
         status: 'PENDING',
         items: {
           create: input.items.map((item) => ({
-            companyId,
             productName: item.productName,
             variantSku: item.variantSku,
             qtyToPick: item.authorizedQuantity,

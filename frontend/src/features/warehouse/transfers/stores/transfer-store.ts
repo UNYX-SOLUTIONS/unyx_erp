@@ -24,6 +24,7 @@ interface TransferStoreState {
     incidentId: string,
     resolution: TransferIncidentResolutionInput
   ) => void;
+  reset: () => void;
 }
 
 function currentUserName(): string {
@@ -189,4 +190,5 @@ export const useTransferStore = create<TransferStoreState>()((set, get) => ({
         toast.error(getApiErrorMessage(error, 'No se pudo resolver la incidencia.'));
       });
   },
+  reset: () => set({ transfers: [], isLoading: false, loaded: false }),
 }));

@@ -8,10 +8,9 @@ declare global {
     companyId: string;
     branchId: string | null;
     role: CompanyRole;
+    customRoleKey: string | null;
     isSuperAdmin: boolean;
     membershipId: string | null;
     isOwner: boolean;
-    impersonatedById?: string | null;
-    impersonationReadOnly?: boolean;
   }
 }

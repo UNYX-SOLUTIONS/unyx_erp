@@ -1,9 +1,8 @@
 import { Router } from 'express';
-import { authenticate, optionalAuthenticate } from '../../middlewares/auth-middleware';
+import { authenticate } from '../../middlewares/auth-middleware';
 import { validate } from '../../middlewares/validate-middleware';
 import { authRateLimiter } from '../../middlewares/rate-limit-middleware';
 import {
-  createWorkspaceSchema,
   loginSchema,
   registerSchema,
   switchCompanySchema,
@@ -22,10 +21,4 @@ authRoutes.post(
   authenticate,
   validate(switchCompanySchema),
   authController.switchCompany
-);
-authRoutes.post(
-  '/workspaces',
-  authenticate,
-  validate(createWorkspaceSchema),
-  authController.createWorkspace
 );

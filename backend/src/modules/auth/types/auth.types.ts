@@ -7,7 +7,9 @@ import type {
 export type SafeUser = Omit<
   User,
   'passwordHash' | 'failedAttempts' | 'lockedUntil' | 'deletedAt' | 'updatedAt'
->;
+> & {
+  branchId: string | null;
+};
 
 export interface AuthTokens {
   accessToken: string;

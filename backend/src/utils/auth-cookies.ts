@@ -4,8 +4,6 @@ import { getRefreshTokenExpiry } from './jwt';
 
 export const REFRESH_COOKIE_NAME = 'unyx_refresh_token';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
-export const IMPERSONATION_COOKIE_NAME = 'unyx_impersonation_token';
-export const IMPERSONATION_COOKIE_PATH = '/api/v1';
 
 function baseCookieOptions(path: string): CookieOptions {
   return {
@@ -25,24 +23,6 @@ export function setRefreshCookie(res: Response, refreshToken: string): void {
 
 export function clearRefreshCookie(res: Response): void {
   res.clearCookie(REFRESH_COOKIE_NAME, baseCookieOptions(REFRESH_COOKIE_PATH));
-}
-
-export function setImpersonationCookie(res: Response, refreshToken: string): void {
-  res.cookie(IMPERSONATION_COOKIE_NAME, refreshToken, {
-    ...baseCookieOptions(IMPERSONATION_COOKIE_PATH),
-    expires: getRefreshTokenExpiry(refreshToken),
-  });
-}
-
-export function clearImpersonationCookie(res: Response): void {
-  res.clearCookie(IMPERSONATION_COOKIE_NAME, baseCookieOptions(IMPERSONATION_COOKIE_PATH));
-}
-
-export function readImpersonationToken(req: Request): string | null {
-  const fromCookie = (req.cookies as Record<string, string | undefined> | undefined)?.[
-    IMPERSONATION_COOKIE_NAME
-  ];
-  return fromCookie ?? null;
 }
 
 export function readRefreshToken(req: Request): string | null {

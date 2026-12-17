@@ -38,6 +38,7 @@ interface LocationStoreState {
       locations: Array<{ locationId: string; quantity: number }>;
     }
   ) => Promise<void>;
+  reset: () => void;
 }
 
 export const useLocationStore = create<LocationStoreState>()((set, get) => ({
@@ -87,4 +88,5 @@ export const useLocationStore = create<LocationStoreState>()((set, get) => ({
     const locations = await warehouseOpsApi.listLocations();
     set({ locations, loaded: true });
   },
+  reset: () => set({ locations: [], isLoading: false, loaded: false }),
 }));

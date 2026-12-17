@@ -46,8 +46,12 @@ const SETTINGS_NAV: SettingsNavGroup[] = [
 export function SettingsNav() {
   const pathname = usePathname();
   const { user } = useCurrentUser();
-  const canManageUsers = user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.isSuperAdmin;
-  const canManageBilling = user?.role === 'OWNER';
+  const canManageUsers =
+    user?.role === 'SYSTEM' ||
+    user?.role === 'OWNER' ||
+    user?.role === 'ADMIN' ||
+    user?.isSuperAdmin;
+  const canManageBilling = user?.role === 'OWNER' || user?.role === 'SYSTEM';
   const restrictedGroups = new Set([
     'Gestión de usuarios',
     'Integraciones',

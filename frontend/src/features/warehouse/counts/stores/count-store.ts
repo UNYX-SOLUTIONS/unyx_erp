@@ -53,6 +53,7 @@ interface CountStoreState {
   approveCount: (code: string, observations: string) => void;
   retryAdjustmentSync: (code: string) => void;
   advanceAdjustmentSync: (code: string) => void;
+  reset: () => void;
 }
 
 function currentUserName(): string {
@@ -733,4 +734,11 @@ export const useCountStore = create<CountStoreState>()((set, get) => ({
       ),
     }));
   },
+  reset: () =>
+    set({
+      counts: [],
+      isLoading: false,
+      loaded: false,
+      movementSequence: 1,
+    }),
 }));

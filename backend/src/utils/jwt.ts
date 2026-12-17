@@ -8,11 +8,10 @@ export function signAccessToken(user: AuthUser): string {
       companyId: user.companyId,
       branchId: user.branchId,
       role: user.role,
+      customRoleKey: user.customRoleKey,
       isSuperAdmin: user.isSuperAdmin,
       membershipId: user.membershipId,
       isOwner: user.isOwner,
-      impersonatedById: user.impersonatedById ?? null,
-      impersonationReadOnly: user.impersonationReadOnly ?? false,
     },
     env.JWT_ACCESS_SECRET,
     { subject: user.id, expiresIn: env.JWT_ACCESS_EXPIRES as SignOptions['expiresIn'] }
@@ -26,11 +25,10 @@ export function verifyAccessToken(token: string): AuthUser {
     companyId: payload.companyId as string,
     branchId: (payload.branchId as string | null) ?? null,
     role: (payload.role as AuthUser['role']) ?? 'MEMBER',
+    customRoleKey: (payload.customRoleKey as string | null) ?? null,
     isSuperAdmin: Boolean(payload.isSuperAdmin),
     membershipId: (payload.membershipId as string | null) ?? null,
     isOwner: Boolean(payload.isOwner),
-    impersonatedById: (payload.impersonatedById as string | null) ?? null,
-    impersonationReadOnly: Boolean(payload.impersonationReadOnly),
   };
 }
 

@@ -423,14 +423,12 @@ export async function createOrder(
       data: computedItems.map((item) => ({
         ...item.data,
         orderId: order.id,
-        companyId: actor.companyId,
       })),
     });
 
     await tx.orderStatusHistory.create({
       data: {
         orderId: order.id,
-        companyId: actor.companyId,
         fromStatus: null,
         toStatus: 'DRAFT',
         changedById: actor.id,
@@ -592,7 +590,6 @@ export async function updateOrderStatus(
     await tx.orderStatusHistory.create({
       data: {
         orderId: order.id,
-        companyId: actor.companyId,
         fromStatus,
         toStatus,
         changedById: actor.id,

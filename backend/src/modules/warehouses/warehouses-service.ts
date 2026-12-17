@@ -15,6 +15,7 @@ const warehouseInclude = {
   branch: {
     select: {
       id: true,
+      companyId: true,
       code: true,
       name: true,
     },
@@ -39,7 +40,7 @@ function toWarehouseDto(record: WarehouseRecord): WarehouseDto {
 
   return {
     id: record.id,
-    companyId: record.companyId,
+    companyId: record.branch.companyId,
     branchId: record.branchId,
     responsibleUserId: record.responsibleUserId,
     code: record.code,
@@ -65,7 +66,7 @@ function toWarehouseDto(record: WarehouseRecord): WarehouseDto {
 
 async function computeSummary(companyId: string): Promise<WarehouseSummaryDto> {
   const all = await prisma.warehouse.findMany({
-    where: { companyId, deletedAt: null },
+    where: { branch: { companyId }, deletedAt: null },
     select: {
       status: true,
       city: true,
@@ -197,7 +198,7 @@ export async function listWarehouses(
   });
 
   const where: Prisma.WarehouseWhereInput = {
-    companyId,
+    branch: { companyId },
     deletedAt: null,
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.city ? { city: { equals: filters.city, mode: 'insensitive' } } : {}),
@@ -255,7 +256,7 @@ export async function getWarehouseOptions(actor: AuthUser): Promise<WarehouseOpt
 
 export async function getWarehouseById(actor: AuthUser, id: string): Promise<WarehouseDto> {
   const record = await prisma.warehouse.findFirst({
-    where: { id, companyId: actor.companyId, deletedAt: null },
+    where: { id, branch: { companyId: actor.companyId }, deletedAt: null },
     include: warehouseInclude,
   });
   if (!record) {
@@ -283,7 +284,7 @@ export async function resolveOrCreateWarehouseByCode(
   const normalized = codeOrId.trim().toUpperCase();
   const existing = await prisma.warehouse.findFirst({
     where: {
-      companyId,
+      branch: { companyId },
       deletedAt: null,
       OR: [{ id: codeOrId }, { code: normalized }],
     },
@@ -295,7 +296,6 @@ export async function resolveOrCreateWarehouseByCode(
   const branchId = await resolveBranchId(companyId);
   return prisma.warehouse.create({
     data: {
-      companyId,
       branchId,
       createdById: actorUserId,
       responsibleUserId: defaults?.responsibleUserId ?? actorUserId,
@@ -332,7 +332,7 @@ export async function createWarehouse(
   const normalizedCode = input.code.trim().toUpperCase();
 
   const existing = await prisma.warehouse.findFirst({
-    where: { companyId, code: normalizedCode, deletedAt: null },
+    where: { branch: { companyId }, code: normalizedCode, deletedAt: null },
     select: { id: true },
   });
   if (existing) {
@@ -351,14 +351,13 @@ export async function createWarehouse(
   const created = await prisma.$transaction(async (tx) => {
     if (input.isDefault) {
       await tx.warehouse.updateMany({
-        where: { companyId, deletedAt: null, isDefault: true },
+        where: { branch: { companyId }, deletedAt: null, isDefault: true },
         data: { isDefault: false },
       });
     }
 
     return tx.warehouse.create({
       data: {
-        companyId,
         branchId,
         responsibleUserId: input.responsibleUserId ?? null,
         createdById: actor.id,
@@ -405,7 +404,7 @@ export async function updateWarehouse(
 ): Promise<WarehouseDto> {
   const companyId = actor.companyId;
   const current = await prisma.warehouse.findFirst({
-    where: { id, companyId, deletedAt: null },
+    where: { id, branch: { companyId }, deletedAt: null },
   });
   if (!current) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Bodega no encontrada.', 'WAREHOUSE_NOT_FOUND');
@@ -414,7 +413,7 @@ export async function updateWarehouse(
   const normalizedCode = input.code ? input.code.trim().toUpperCase() : undefined;
   if (normalizedCode && normalizedCode !== current.code) {
     const duplicate = await prisma.warehouse.findFirst({
-      where: { companyId, code: normalizedCode, deletedAt: null, id: { not: id } },
+      where: { branch: { companyId }, code: normalizedCode, deletedAt: null, id: { not: id } },
       select: { id: true },
     });
     if (duplicate) {
@@ -446,7 +445,7 @@ export async function updateWarehouse(
   const updated = await prisma.$transaction(async (tx) => {
     if (input.isDefault) {
       await tx.warehouse.updateMany({
-        where: { companyId, deletedAt: null, isDefault: true, id: { not: id } },
+        where: { branch: { companyId }, deletedAt: null, isDefault: true, id: { not: id } },
         data: { isDefault: false },
       });
     }
@@ -490,7 +489,7 @@ export async function updateWarehouseStatus(
 
 export async function deleteWarehouse(actor: AuthUser, id: string): Promise<{ id: string }> {
   const current = await prisma.warehouse.findFirst({
-    where: { id, companyId: actor.companyId, deletedAt: null },
+    where: { id, branch: { companyId: actor.companyId }, deletedAt: null },
     select: { id: true },
   });
   if (!current) {

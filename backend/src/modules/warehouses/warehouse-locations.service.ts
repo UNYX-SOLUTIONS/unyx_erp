@@ -187,7 +187,10 @@ function toLocationDto(record: LocationRecord): WarehouseLocationDto {
 
 export async function listLocations(actor: AuthUser): Promise<WarehouseLocationDto[]> {
   const rows = await prisma.warehouseLocation.findMany({
-    where: { companyId: actor.companyId, deletedAt: null },
+    where: {
+      deletedAt: null,
+      warehouse: { branch: { companyId: actor.companyId }, deletedAt: null },
+    },
     orderBy: [{ warehouse: { code: 'asc' } }, { code: 'asc' }],
     include: locationInclude,
   });
@@ -215,10 +218,10 @@ export async function getLocationByQrCode(
     if (warehouseCode && locationCode) {
       record = await prisma.warehouseLocation.findFirst({
         where: {
-          companyId: actor.companyId,
           deletedAt: null,
           code: locationCode,
           warehouse: {
+            branch: { companyId: actor.companyId },
             code: warehouseCode,
             deletedAt: null,
           },
@@ -231,9 +234,9 @@ export async function getLocationByQrCode(
   if (!record) {
     record = await prisma.warehouseLocation.findFirst({
       where: {
-        companyId: actor.companyId,
         deletedAt: null,
         code: normalized,
+        warehouse: { branch: { companyId: actor.companyId }, deletedAt: null },
       },
       include: locationInclude,
     });
@@ -303,7 +306,6 @@ export async function createLocation(
 
   const created = await prisma.warehouseLocation.create({
     data: {
-      companyId: actor.companyId,
       warehouseId: warehouse.id,
       createdById: actor.id,
       code: normalizedCode,
@@ -340,7 +342,11 @@ export async function updateLocation(
   }
 ): Promise<WarehouseLocationDto> {
   const current = await prisma.warehouseLocation.findFirst({
-    where: { id, companyId: actor.companyId, deletedAt: null },
+    where: {
+      id,
+      deletedAt: null,
+      warehouse: { branch: { companyId: actor.companyId }, deletedAt: null },
+    },
     include: { warehouse: true },
   });
   if (!current) {
@@ -441,7 +447,11 @@ export async function deactivateLocation(
   reason: string
 ): Promise<WarehouseLocationDto> {
   const current = await prisma.warehouseLocation.findFirst({
-    where: { id, companyId: actor.companyId, deletedAt: null },
+    where: {
+      id,
+      deletedAt: null,
+      warehouse: { branch: { companyId: actor.companyId }, deletedAt: null },
+    },
     include: { stocks: { select: { quantity: true, reserved: true } } },
   });
   if (!current) {
@@ -496,7 +506,11 @@ export async function reactivateLocation(
   reason: string
 ): Promise<WarehouseLocationDto> {
   const current = await prisma.warehouseLocation.findFirst({
-    where: { id, companyId: actor.companyId, deletedAt: null },
+    where: {
+      id,
+      deletedAt: null,
+      warehouse: { branch: { companyId: actor.companyId }, deletedAt: null },
+    },
   });
   if (!current) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Ubicación no encontrada.', 'LOCATION_NOT_FOUND');
