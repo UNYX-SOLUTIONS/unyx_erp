@@ -1,21 +1,7 @@
 export const ERP_MODULES = [
-  'companies',
-  'branches',
-  'employees',
   'warehouses',
-  'users',
-  'roles',
-  'permissions',
-  'categories',
-  'products',
-  'inventory',
-  'customers',
   'orders',
-  'licenses',
-  'integrations',
-  'reports',
-  'audit',
-  'settings',
+  'logistics',
 ] as const;
 
 export const PERMISSION_ACTIONS = [
@@ -28,6 +14,24 @@ export const PERMISSION_ACTIONS = [
 
 export type ErpModule = (typeof ERP_MODULES)[number];
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
+
+export const SUBMODULE_TO_ERP_MODULE: Record<string, ErpModule> = {
+  warehouses: 'warehouses',
+  inventory: 'warehouses',
+  products: 'warehouses',
+  categories: 'warehouses',
+  orders: 'orders',
+  customers: 'orders',
+  logistics: 'logistics',
+};
+
+export const ERP_MODULE_SUBMODULES: Record<ErpModule, readonly string[]> = {
+  warehouses: ['warehouses', 'inventory', 'products', 'categories'],
+  orders: ['orders', 'customers'],
+  logistics: ['logistics'],
+};
+
+const ERP_MODULE_SET = new Set<string>(ERP_MODULES);
 
 export type ModulePermissionsMap = Record<string, PermissionAction[]>;
 
@@ -77,17 +81,29 @@ export function parseModulesList(raw: unknown): string[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  const set = new Set<string>();
+  const rawSet = new Set<string>();
   for (const item of raw) {
     if (typeof item !== 'string') {
       continue;
     }
     const clean = item.trim().toLowerCase();
     if (clean) {
-      set.add(clean);
+      rawSet.add(clean);
     }
   }
-  return Array.from(set);
+
+  const result = new Set<string>();
+  for (const item of rawSet) {
+    if (ERP_MODULE_SET.has(item)) {
+      result.add(item);
+    }
+  }
+  // Backward compatibility: legacy roles with only 'inventory' project to 'warehouses'
+  if (!result.has('warehouses') && rawSet.has('inventory')) {
+    result.add('warehouses');
+  }
+
+  return ERP_MODULES.filter((mod) => result.has(mod));
 }
 
 export function normalizeModulePermissions(raw: unknown): ModulePermissionsMap {
@@ -95,7 +111,7 @@ export function normalizeModulePermissions(raw: unknown): ModulePermissionsMap {
     return {};
   }
 
-  const result: ModulePermissionsMap = {};
+  const parsed: ModulePermissionsMap = {};
   for (const [moduleKey, actionsRaw] of Object.entries(raw)) {
     const cleanModule = moduleKey.trim().toLowerCase();
     if (!cleanModule || !Array.isArray(actionsRaw)) {
@@ -111,8 +127,21 @@ export function normalizeModulePermissions(raw: unknown): ModulePermissionsMap {
     }
 
     if (actions.size > 0) {
-      result[cleanModule] = Array.from(actions);
+      parsed[cleanModule] = Array.from(actions);
     }
+  }
+
+  const result: ModulePermissionsMap = {};
+  for (const mod of ERP_MODULES) {
+    const modActions = parsed[mod];
+    if (modActions && modActions.length > 0) {
+      result[mod] = modActions;
+    }
+  }
+  // Backward compatibility: fold legacy 'inventory' into 'warehouses' only if 'warehouses' is absent
+  const legacyInventoryActions = parsed.inventory;
+  if (!result.warehouses && legacyInventoryActions && legacyInventoryActions.length > 0) {
+    result.warehouses = legacyInventoryActions;
   }
 
   return result;
@@ -128,7 +157,7 @@ export function syncModulesWithPermissions(
     ...Object.keys(normalizedPerms),
   ]);
   return {
-    modules: Array.from(moduleSet),
+    modules: ERP_MODULES.filter((mod) => moduleSet.has(mod)),
     permissions: normalizedPerms,
   };
 }
@@ -174,15 +203,22 @@ export function matchesCustomRolePermission(
     return false;
   }
 
+  const canonicalModule = SUBMODULE_TO_ERP_MODULE[moduleName] ?? moduleName;
+
   if (
     role.modules.length > 0 &&
     !role.modules.includes('*') &&
+    !role.modules.includes(canonicalModule) &&
     !role.modules.includes(moduleName)
   ) {
     return false;
   }
 
-  const candidateModules = [role.permissions[moduleName], role.permissions['*']];
+  const candidateModules = [
+    role.permissions[canonicalModule],
+    role.permissions[moduleName],
+    role.permissions['*'],
+  ];
   for (const actions of candidateModules) {
     if (!actions || actions.length === 0) {
       continue;
@@ -196,16 +232,23 @@ export function matchesCustomRolePermission(
 }
 
 export function expandRolePermissionsToCodes(permissions: ModulePermissionsMap): string[] {
+  const normalized = normalizeModulePermissions(permissions);
   const codes = new Set<string>();
-  for (const [moduleName, actions] of Object.entries(permissions)) {
-    for (const action of actions) {
-      codes.add(`${moduleName}.${action}`);
-      if (action === 'view') {
-        codes.add(`${moduleName}.read`);
-      } else if (action === 'edit') {
-        codes.add(`${moduleName}.update`);
-      } else if (action === 'update') {
-        codes.add(`${moduleName}.edit`);
+  for (const [moduleName, actions] of Object.entries(normalized)) {
+    const targets =
+      ERP_MODULE_SUBMODULES[moduleName as ErpModule] ?? [moduleName];
+    const uniqueTargets = new Set<string>([moduleName, ...targets]);
+
+    for (const target of uniqueTargets) {
+      for (const action of actions) {
+        codes.add(`${target}.${action}`);
+        if (action === 'view') {
+          codes.add(`${target}.read`);
+        } else if (action === 'edit') {
+          codes.add(`${target}.update`);
+        } else if (action === 'update') {
+          codes.add(`${target}.edit`);
+        }
       }
     }
   }

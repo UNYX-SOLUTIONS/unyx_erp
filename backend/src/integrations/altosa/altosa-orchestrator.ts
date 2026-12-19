@@ -170,10 +170,6 @@ export async function validateOrderItems(
   items: AltosaOrderValidationItemInput[],
   companyId: string
 ): Promise<{ data: AltosaOrderValidationResult }> {
-  if (!(await isLocalModeForTenant(companyId))) {
-    return altosaService.validateOrderItems(items);
-  }
-
   const uniqueSkus = Array.from(new Set(items.map((item) => item.sku)));
   const variants = await prisma.productVariant.findMany({
     where: {

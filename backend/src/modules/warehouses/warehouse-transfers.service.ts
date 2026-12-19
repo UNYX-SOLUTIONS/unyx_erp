@@ -58,7 +58,17 @@ const transferInclude = {
       responsibleUser: { select: { firstName: true, lastName: true } },
     },
   },
-  items: { orderBy: { createdAt: 'asc' as const } },
+  items: {
+    orderBy: { createdAt: 'asc' as const },
+    include: {
+      variant: {
+        select: {
+          imageUrl: true,
+          product: { select: { thumbnailUrl: true, imageUrl: true } },
+        },
+      },
+    },
+  },
 } as const;
 
 type TransferRecord = Prisma.WarehouseTransferGetPayload<{ include: typeof transferInclude }>;
@@ -106,7 +116,12 @@ function toTransferDto(record: TransferRecord): WarehouseTransferDto {
       requested: Math.trunc(Number(item.qtyRequested || item.qtySent)),
       sent: Math.trunc(Number(item.qtySent)),
       received: Math.trunc(Number(item.qtyReceived)),
-      imageUrl: item.imageUrl,
+      imageUrl:
+        item.imageUrl ??
+        item.variant?.imageUrl ??
+        item.variant?.product?.thumbnailUrl ??
+        item.variant?.product?.imageUrl ??
+        null,
     })),
     notes: record.notes ?? '',
     createdAt: record.createdAt.toISOString(),
@@ -166,9 +181,14 @@ export async function createTransfer(
   const skus = Array.from(new Set(input.items.map((item) => item.sku)));
   const localVariants = await prisma.productVariant.findMany({
     where: { companyId, sku: { in: skus }, deletedAt: null },
-    select: { id: true, sku: true },
+    select: {
+      id: true,
+      sku: true,
+      imageUrl: true,
+      product: { select: { thumbnailUrl: true, imageUrl: true } },
+    },
   });
-  const variantBySku = new Map(localVariants.map((v) => [v.sku, v.id]));
+  const variantBySku = new Map(localVariants.map((v) => [v.sku, v]));
 
   const created = await prisma.warehouseTransfer.create({
     data: {
@@ -188,16 +208,24 @@ export async function createTransfer(
       inboundDocuments: [] as Prisma.InputJsonValue,
       incidents: [] as Prisma.InputJsonValue,
       items: {
-        create: input.items.map((item) => ({
-          variantId: variantBySku.get(item.sku) ?? null,
-          productName: item.productName,
-          sku: item.sku,
-          originLocation: item.originLocation || null,
-          imageUrl: item.imageUrl ?? null,
-          qtyRequested: item.requested,
-          qtySent: item.requested,
-          qtyReceived: 0,
-        })),
+        create: input.items.map((item) => {
+          const matched = variantBySku.get(item.sku);
+          return {
+            variantId: matched?.id ?? null,
+            productName: item.productName,
+            sku: item.sku,
+            originLocation: item.originLocation || null,
+            imageUrl:
+              item.imageUrl ??
+              matched?.imageUrl ??
+              matched?.product?.thumbnailUrl ??
+              matched?.product?.imageUrl ??
+              null,
+            qtyRequested: item.requested,
+            qtySent: item.requested,
+            qtyReceived: 0,
+          };
+        }),
       },
     },
     include: transferInclude,

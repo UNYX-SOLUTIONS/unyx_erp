@@ -15,7 +15,16 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
   },
   Seller: {
     description: 'Ventas e inventario',
-    modules: ['orders', 'customers', 'products', 'categories', 'inventory', 'reports'],
+    modules: [
+      'warehouses',
+      'orders',
+      'logistics',
+      'customers',
+      'products',
+      'categories',
+      'inventory',
+      'reports',
+    ],
   },
   Viewer: { description: 'Solo lectura', readOnly: true },
 };

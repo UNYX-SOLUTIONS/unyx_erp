@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { normalizePermissionAction } from '../types/roles.types';
+import { ERP_MODULES, normalizePermissionAction } from '../types/roles.types';
+
+const ALLOWED_MODULES_SET = new Set<string>(ERP_MODULES);
+const INVALID_MODULE_MESSAGE =
+  'Módulo no válido. Solo se permiten: warehouses (Bodegas), orders (Pedidos) y logistics (Logística).';
 
 const emptyToUndefined = (value: unknown) =>
   typeof value === 'string' && value.trim() === '' ? undefined : value;
@@ -22,18 +26,24 @@ export const modulesListSchema = z
       .toLowerCase()
       .min(1, 'El nombre del módulo no puede estar vacío')
       .max(60)
+      .refine((mod) => ALLOWED_MODULES_SET.has(mod), { message: INVALID_MODULE_MESSAGE })
   )
   .transform((items) => Array.from(new Set(items)));
 
-export const modulePermissionsMapSchema = z.record(
-  z
-    .string()
-    .trim()
-    .toLowerCase()
-    .min(1, 'El nombre del módulo no puede estar vacío')
-    .max(60),
-  z.array(permissionActionSchema).transform((actions) => Array.from(new Set(actions)))
-);
+export const modulePermissionsMapSchema = z
+  .record(
+    z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1, 'El nombre del módulo no puede estar vacío')
+      .max(60),
+    z.array(permissionActionSchema).transform((actions) => Array.from(new Set(actions)))
+  )
+  .refine(
+    (map) => Object.keys(map).every((key) => ALLOWED_MODULES_SET.has(key)),
+    { message: INVALID_MODULE_MESSAGE }
+  );
 
 const customRoleKeySchema = z
   .string()

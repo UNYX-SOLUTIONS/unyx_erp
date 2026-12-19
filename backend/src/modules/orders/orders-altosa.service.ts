@@ -237,7 +237,10 @@ async function validateCreationItems(
       continue;
     }
 
-    if (inputItem.altosaProductId && inputItem.altosaProductId !== String(current.productId)) {
+    const matchesProductId =
+      inputItem.altosaProductId === String(current.productId) ||
+      (Boolean(current.localProductId) && inputItem.altosaProductId === current.localProductId);
+    if (inputItem.altosaProductId && !matchesProductId) {
       issues.push({
         sku: inputItem.variantSku,
         code: 'PRODUCT_MISMATCH',
@@ -248,7 +251,10 @@ async function validateCreationItems(
       continue;
     }
 
-    if (inputItem.altosaVariantId && inputItem.altosaVariantId !== String(current.variantId)) {
+    const matchesVariantId =
+      inputItem.altosaVariantId === String(current.variantId) ||
+      (Boolean(current.localVariantId) && inputItem.altosaVariantId === current.localVariantId);
+    if (inputItem.altosaVariantId && !matchesVariantId) {
       issues.push({
         sku: inputItem.variantSku,
         code: 'VARIANT_MISMATCH',

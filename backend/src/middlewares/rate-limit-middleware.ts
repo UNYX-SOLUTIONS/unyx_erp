@@ -1,4 +1,5 @@
 import { rateLimit } from 'express-rate-limit';
+import { env } from '../config/env';
 import { buildErrorBody } from '../utils/api-response';
 
 const RATE_LIMIT_MESSAGE = buildErrorBody(
@@ -19,7 +20,7 @@ export function apiRateLimiter() {
 export function authRateLimiter() {
   return rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 10,
+    limit: env.NODE_ENV === 'production' ? 20 : 100,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: RATE_LIMIT_MESSAGE,

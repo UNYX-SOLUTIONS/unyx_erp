@@ -5,6 +5,7 @@ import { validate } from '../../middlewares/validate-middleware';
 import {
   createUserSchema,
   updateUserCompanySchema,
+  updateUserSchema,
   upsertUserEmployeeSchema,
   userIdParamSchema,
 } from './dto/users.dto';
@@ -16,6 +17,12 @@ usersRoutes.use(authenticate, requireRole('OWNER', 'ADMIN'));
 
 usersRoutes.get('/', usersController.list);
 usersRoutes.post('/', validate(createUserSchema), usersController.create);
+usersRoutes.patch(
+  '/:id',
+  validate(userIdParamSchema, 'params'),
+  validate(updateUserSchema),
+  usersController.update
+);
 usersRoutes.patch(
   '/:id/company',
   validate(userIdParamSchema, 'params'),

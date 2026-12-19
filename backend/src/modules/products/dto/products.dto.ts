@@ -10,6 +10,7 @@ export const listProductsQuerySchema = z.object({
   validation: validationEnum.optional(),
   syncStatus: syncStatusEnum.optional(),
   line: z.string().trim().min(1).optional(),
+  includeDeleted: z.coerce.boolean().optional(),
 });
 
 export const productIdParamSchema = z.object({
@@ -32,11 +33,13 @@ export const variantBodySchema = z.object({
     .optional()
     .or(z.literal('')),
   price: z.coerce.number().min(0, 'El precio debe ser mayor o igual a 0').nullable().optional(),
+  taxRate: z.coerce.number().min(0).max(100).optional(),
   stock: z.coerce.number().int().min(0).optional(),
   imageUrl: z.string().trim().url().optional().or(z.literal('')),
   description: z.string().trim().max(1000).optional().or(z.literal('')),
   isActive: z.boolean().optional(),
   sortOrder: z.coerce.number().int().min(0).optional(),
+  especificaciones: z.record(z.unknown()).nullable().optional(),
 });
 
 export const createProductSchema = z.object({

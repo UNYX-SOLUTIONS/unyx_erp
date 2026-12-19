@@ -1,7 +1,8 @@
 import { Prisma, type CompanyCustomRole } from '@prisma/client';
 import { StatusCodes } from 'http-status-codes';
-import { prismaRoot } from '../../config/database';
+import { prisma, prismaRoot } from '../../config/database';
 import { logger } from '../../config/logger';
+import { getTenantStore } from '../../tenant/tenant-context';
 import { ApiError } from '../../utils/api-error';
 import { writeAudit } from '../../utils/audit';
 import {
@@ -33,6 +34,19 @@ const companyRolesCache = new Map<string, CachedCompanyRoles>();
 
 export function invalidateCompanyCustomRolesCache(companyId: string): void {
   companyRolesCache.delete(companyId);
+}
+
+async function runWithCompanyContext<T>(
+  companyId: string,
+  fn: (client: Prisma.TransactionClient) => Promise<T>
+): Promise<T> {
+  if (getTenantStore()?.companyId === companyId) {
+    return prisma.$transaction(fn);
+  }
+  return prismaRoot.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
+    return fn(tx);
+  });
 }
 
 type CompanyCustomRoleWithCount = CompanyCustomRole & {
@@ -67,17 +81,19 @@ export async function getCompanyCustomRoles(companyId: string): Promise<CustomRo
   }
 
   try {
-    const rows = await prismaRoot.companyCustomRole.findMany({
-      where: { companyId },
-      include: {
-        _count: {
-          select: {
-            users: { where: { deletedAt: null } },
+    const rows = await runWithCompanyContext(companyId, (tx) =>
+      tx.companyCustomRole.findMany({
+        where: { companyId },
+        include: {
+          _count: {
+            select: {
+              users: { where: { deletedAt: null } },
+            },
           },
         },
-      },
-      orderBy: [{ createdAt: 'asc' }],
-    });
+        orderBy: [{ createdAt: 'asc' }],
+      })
+    );
 
     const roles = rows.map(toCustomRoleDto);
     companyRolesCache.set(companyId, {
@@ -207,6 +223,23 @@ function assertCanManageRoles(actor: AuthUser, targetCompanyId: string): void {
   );
 }
 
+function assertCanAssignCustomRole(actor: AuthUser, targetCompanyId: string): void {
+  if (isSystemActor(actor) || actor.isSuperAdmin) {
+    return;
+  }
+  if (
+    actor.companyId === targetCompanyId &&
+    (actor.role === 'OWNER' || actor.role === 'ADMIN' || actor.isOwner)
+  ) {
+    return;
+  }
+  throw new ApiError(
+    StatusCodes.FORBIDDEN,
+    'No tienes permiso para asignar roles personalizados en esta compañía.',
+    'ROLE_ASSIGN_FORBIDDEN'
+  );
+}
+
 function assertMutableRoleKey(key: string): string {
   const normalized = key.trim().toLowerCase();
   if (RESERVED_ROLE_KEYS.has(normalized)) {
@@ -249,16 +282,18 @@ export async function getCustomRoleByKey(
   assertCanReadRoles(actor, companyId);
 
   const normalizedKey = key.trim().toLowerCase();
-  const row = await prismaRoot.companyCustomRole.findUnique({
-    where: { companyId_key: { companyId, key: normalizedKey } },
-    include: {
-      _count: {
-        select: {
-          users: { where: { deletedAt: null } },
+  const row = await runWithCompanyContext(companyId, (tx) =>
+    tx.companyCustomRole.findUnique({
+      where: { companyId_key: { companyId, key: normalizedKey } },
+      include: {
+        _count: {
+          select: {
+            users: { where: { deletedAt: null } },
+          },
         },
       },
-    },
-  });
+    })
+  );
 
   if (!row) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Rol personalizado no encontrado.', 'CUSTOM_ROLE_NOT_FOUND');
@@ -275,22 +310,21 @@ export async function createCustomRole(
   assertCanManageRoles(actor, companyId);
 
   const resolvedKey = assertMutableRoleKey(input.key ?? slugifyRoleKey(input.name));
-  const existing = await prismaRoot.companyCustomRole.findUnique({
-    where: { companyId_key: { companyId, key: resolvedKey } },
-    select: { id: true },
-  });
-  if (existing) {
-    throw new ApiError(
-      StatusCodes.CONFLICT,
-      `Ya existe un rol personalizado con la clave "${resolvedKey}" en esta compañía.`,
-      'CUSTOM_ROLE_EXISTS'
-    );
-  }
-
   const { modules, permissions } = syncModulesWithPermissions(input.modules, input.permissions);
 
-  const created = await prismaRoot.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
+  const created = await runWithCompanyContext(companyId, async (tx) => {
+    const existing = await tx.companyCustomRole.findUnique({
+      where: { companyId_key: { companyId, key: resolvedKey } },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        `Ya existe un rol personalizado con la clave "${resolvedKey}" en esta compañía.`,
+        'CUSTOM_ROLE_EXISTS'
+      );
+    }
+
     return tx.companyCustomRole.create({
       data: {
         companyId,
@@ -334,32 +368,31 @@ export async function updateCustomRole(
   assertCanManageRoles(actor, companyId);
 
   const normalizedKey = assertMutableRoleKey(key);
-  const existing = await prismaRoot.companyCustomRole.findUnique({
-    where: { companyId_key: { companyId, key: normalizedKey } },
-  });
-  if (!existing) {
-    throw new ApiError(StatusCodes.NOT_FOUND, 'Rol personalizado no encontrado.', 'CUSTOM_ROLE_NOT_FOUND');
-  }
+  const { updated, modules, permissions } = await runWithCompanyContext(companyId, async (tx) => {
+    const existing = await tx.companyCustomRole.findUnique({
+      where: { companyId_key: { companyId, key: normalizedKey } },
+    });
+    if (!existing) {
+      throw new ApiError(StatusCodes.NOT_FOUND, 'Rol personalizado no encontrado.', 'CUSTOM_ROLE_NOT_FOUND');
+    }
 
-  const nextPermsInput =
-    input.permissions !== undefined
-      ? input.permissions
-      : normalizeModulePermissions(existing.permissions);
-  const nextModulesInput =
-    input.modules !== undefined ? input.modules : parseModulesList(existing.modules);
+    const nextPermsInput =
+      input.permissions !== undefined
+        ? input.permissions
+        : normalizeModulePermissions(existing.permissions);
+    const nextModulesInput =
+      input.modules !== undefined ? input.modules : parseModulesList(existing.modules);
 
-  const { modules, permissions } = syncModulesWithPermissions(nextModulesInput, nextPermsInput);
+    const synced = syncModulesWithPermissions(nextModulesInput, nextPermsInput);
 
-  const updated = await prismaRoot.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
-    return tx.companyCustomRole.update({
+    const row = await tx.companyCustomRole.update({
       where: { id: existing.id },
       data: {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
-        modules: modules as unknown as Prisma.InputJsonValue,
-        permissions: permissions as unknown as Prisma.InputJsonValue,
+        modules: synced.modules as unknown as Prisma.InputJsonValue,
+        permissions: synced.permissions as unknown as Prisma.InputJsonValue,
       },
       include: {
         _count: {
@@ -369,6 +402,7 @@ export async function updateCustomRole(
         },
       },
     });
+    return { updated: row, modules: synced.modules, permissions: synced.permissions };
   });
 
   invalidateCompanyCustomRolesCache(companyId);
@@ -406,16 +440,15 @@ export async function deleteCustomRole(
   assertCanManageRoles(actor, companyId);
 
   const normalizedKey = assertMutableRoleKey(key);
-  const existing = await prismaRoot.companyCustomRole.findUnique({
-    where: { companyId_key: { companyId, key: normalizedKey } },
-    select: { id: true },
-  });
-  if (!existing) {
-    throw new ApiError(StatusCodes.NOT_FOUND, 'Rol personalizado no encontrado.', 'CUSTOM_ROLE_NOT_FOUND');
-  }
+  const existingId = await runWithCompanyContext(companyId, async (tx) => {
+    const existing = await tx.companyCustomRole.findUnique({
+      where: { companyId_key: { companyId, key: normalizedKey } },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new ApiError(StatusCodes.NOT_FOUND, 'Rol personalizado no encontrado.', 'CUSTOM_ROLE_NOT_FOUND');
+    }
 
-  await prismaRoot.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
     await tx.user.updateMany({
       where: { companyId, customRoleKey: normalizedKey },
       data: { customRoleKey: null },
@@ -423,6 +456,7 @@ export async function deleteCustomRole(
     await tx.companyCustomRole.delete({
       where: { id: existing.id },
     });
+    return existing.id;
   });
 
   invalidateCompanyCustomRolesCache(companyId);
@@ -432,7 +466,7 @@ export async function deleteCustomRole(
     userId: actor.id,
     action: 'company.custom_role.delete',
     entity: 'CompanyCustomRole',
-    entityId: existing.id,
+    entityId: existingId,
     newValues: { deletedKey: normalizedKey },
   });
 
@@ -445,7 +479,7 @@ export async function assignCustomRoleToUser(
   input: AssignCustomRoleInput
 ): Promise<{ userId: string; companyId: string; customRoleKey: string | null }> {
   const companyId = await resolveTargetCompanyId(actor, input.companyId);
-  assertCanManageRoles(actor, companyId);
+  assertCanAssignCustomRole(actor, companyId);
 
   const targetUser = await prismaRoot.user.findFirst({
     where: { id: userId, deletedAt: null },
@@ -463,6 +497,14 @@ export async function assignCustomRoleToUser(
     );
   }
 
+  if (targetUser.role !== 'MEMBER') {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'Los roles personalizados solo aplican a usuarios con rol interno MEMBER.',
+      'CUSTOM_ROLE_MEMBER_ONLY'
+    );
+  }
+
   if (targetUser.companyId !== companyId) {
     throw new ApiError(
       StatusCodes.BAD_REQUEST,
@@ -475,8 +517,7 @@ export async function assignCustomRoleToUser(
     await assertValidCompanyCustomRole(companyId, input.customRoleKey);
   }
 
-  await prismaRoot.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.company_id', ${companyId}, true)`;
+  await runWithCompanyContext(companyId, async (tx) => {
     await tx.user.update({
       where: { id: targetUser.id },
       data: { customRoleKey: input.customRoleKey },

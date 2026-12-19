@@ -35,6 +35,7 @@ export interface WarehouseLocationDto {
     id: string;
     name: string;
     sku: string;
+    imageUrl: string | null;
     physical: number;
     reserved: number;
     unavailable: number;
@@ -84,8 +85,8 @@ const locationInclude = {
       quantity: true,
       reserved: true,
       unavailable: true,
-      product: { select: { name: true, sku: true } },
-      variant: { select: { name: true, sku: true } },
+      product: { select: { name: true, sku: true, thumbnailUrl: true, imageUrl: true } },
+      variant: { select: { name: true, sku: true, imageUrl: true } },
     },
   },
   stockMovements: {
@@ -132,6 +133,11 @@ function toLocationDto(record: LocationRecord): WarehouseLocationDto {
         id: stock.id,
         name: stock.variant?.name ?? stock.product?.name ?? stock.productName ?? stock.variantSku ?? 'Producto',
         sku: stock.variant?.sku ?? stock.variantSku ?? stock.product?.sku ?? '',
+        imageUrl:
+          stock.variant?.imageUrl ??
+          stock.product?.thumbnailUrl ??
+          stock.product?.imageUrl ??
+          null,
         physical,
         reserved,
         unavailable,

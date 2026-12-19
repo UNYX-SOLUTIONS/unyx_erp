@@ -78,8 +78,18 @@ interface ComputedOrderItem {
   gross: Prisma.Decimal;
 }
 
+type OrderItemWithVariant = OrderItem & {
+  variant?: {
+    imageUrl: string | null;
+    product?: { thumbnailUrl: string | null; imageUrl: string | null } | null;
+  } | null;
+};
+
 type OrderSummaryRecord = Order & { _count: { items: number } };
-type OrderDetailRecord = Order & { items: OrderItem[]; statusHistory: OrderStatusHistory[] };
+type OrderDetailRecord = Order & {
+  items: OrderItemWithVariant[];
+  statusHistory: OrderStatusHistory[];
+};
 
 function formatOrderNumber(sequence: number): string {
   return `PED-${String(sequence).padStart(4, '0')}`;
@@ -236,7 +246,7 @@ function computeOrderItem(
   };
 }
 
-function toOrderItemDto(item: OrderItem): OrderItemDto {
+function toOrderItemDto(item: OrderItemWithVariant): OrderItemDto {
   return {
     id: item.id,
     altosaProductId: item.altosaProductId,
@@ -246,7 +256,12 @@ function toOrderItemDto(item: OrderItem): OrderItemDto {
     productName: item.productName,
     variantName: item.variantName,
     productLine: item.productLine,
-    imageUrl: item.imageUrl,
+    imageUrl:
+      item.imageUrl ??
+      item.variant?.imageUrl ??
+      item.variant?.product?.thumbnailUrl ??
+      item.variant?.product?.imageUrl ??
+      null,
     quantity: Number(item.quantity),
     unitPrice: Number(item.unitPrice),
     discountPercent: Number(item.discountPercent),
@@ -735,7 +750,17 @@ export async function getOrderById(actor: AuthUser, idOrNumber: string): Promise
       OR: [{ id: identifier }, { number: identifier.toUpperCase() }],
     },
     include: {
-      items: { orderBy: { sortOrder: 'asc' } },
+      items: {
+        orderBy: { sortOrder: 'asc' },
+        include: {
+          variant: {
+            select: {
+              imageUrl: true,
+              product: { select: { thumbnailUrl: true, imageUrl: true } },
+            },
+          },
+        },
+      },
       statusHistory: { orderBy: { createdAt: 'desc' } },
     },
   });

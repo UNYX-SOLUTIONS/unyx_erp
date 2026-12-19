@@ -33,8 +33,6 @@ import type {
   WorkspaceSummary,
 } from './types/auth.types';
 
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCK_DURATION_MS = 15 * 60 * 1000;
 const PERMISSION_CACHE_TTL_MS = 30 * 1000;
 
 const MEMBERSHIP_INCLUDE = {
@@ -572,6 +570,10 @@ async function resolveEffectivePermissionCodes(
   }
 
   const effectiveRole = deriveCompanyRole(user, membership);
+  if (effectiveRole === 'OWNER') {
+    return ['*'];
+  }
+
   if (
     effectiveRole === 'MEMBER' &&
     membership.companyId === user.companyId &&
@@ -587,7 +589,24 @@ async function resolveEffectivePermissionCodes(
     return [];
   }
 
-  return Array.from(await getMembershipPermissionCodes(membership.id));
+  const rawCodes = await getMembershipPermissionCodes(membership.id);
+  const expanded = new Set<string>(rawCodes);
+  for (const code of rawCodes) {
+    const [mod, action] = code.split('.');
+    if (action === 'read') {
+      expanded.add(`${mod}.view`);
+    } else if (action === 'update') {
+      expanded.add(`${mod}.edit`);
+    }
+  }
+  if (effectiveRole === 'ADMIN') {
+    for (const mod of ['warehouses', 'orders', 'logistics']) {
+      for (const action of ['view', 'read', 'create', 'edit', 'update', 'delete']) {
+        expanded.add(`${mod}.${action}`);
+      }
+    }
+  }
+  return Array.from(expanded);
 }
 
 async function buildAuthResult(
@@ -677,10 +696,10 @@ export async function register(
 }
 
 export async function login(input: LoginInput, meta: AuthSessionMeta): Promise<AuthServiceResult> {
-  const identifier = input.identifier.trim();
+  const identifier = input.identifier.trim().toLowerCase();
   const user = await prisma.user.findFirst({
     where: {
-      OR: [{ email: identifier.toLowerCase() }, { username: identifier }],
+      OR: [{ email: identifier }, { username: identifier }],
       deletedAt: null,
     },
   });
@@ -688,24 +707,9 @@ export async function login(input: LoginInput, meta: AuthSessionMeta): Promise<A
     await comparePassword(input.password, await getDummyPasswordHash());
     throw INVALID_CREDENTIALS_ERROR;
   }
-  if (user.lockedUntil && user.lockedUntil > new Date()) {
-    await comparePassword(input.password, await getDummyPasswordHash());
-    throw INVALID_CREDENTIALS_ERROR;
-  }
 
   const isValid = await comparePassword(input.password, user.passwordHash);
   if (!isValid) {
-    const baseAttempts =
-      user.lockedUntil && user.lockedUntil <= new Date() ? 0 : user.failedAttempts;
-    const failedAttempts = baseAttempts + 1;
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failedAttempts,
-        lockedUntil:
-          failedAttempts >= MAX_FAILED_ATTEMPTS ? new Date(Date.now() + LOCK_DURATION_MS) : null,
-      },
-    });
     throw INVALID_CREDENTIALS_ERROR;
   }
 

@@ -84,6 +84,8 @@ export async function getInventoryState(actor: AuthUser): Promise<InventoryState
       take: 300,
       include: {
         createdBy: { select: { firstName: true, lastName: true, email: true } },
+        variant: { select: { imageUrl: true } },
+        product: { select: { thumbnailUrl: true, imageUrl: true } },
       },
     }),
     prisma.stockReservation.findMany({
@@ -130,9 +132,14 @@ export async function getInventoryState(actor: AuthUser): Promise<InventoryState
       productSku: mov.productSku ?? undefined,
       productName: mov.productName ?? undefined,
       variantName: mov.variantName ?? undefined,
-      imageUrl: mov.imageUrl,
+      imageUrl:
+        mov.imageUrl ??
+        mov.variant?.imageUrl ??
+        mov.product?.thumbnailUrl ??
+        mov.product?.imageUrl ??
+        null,
       category: mov.category,
-      type: mov.type === 'IN' ? 'INITIAL' : mov.type,
+      type: mov.type,
       reference: mov.reference ?? mov.code ?? '',
       quantity: Math.trunc(Number(mov.quantity)),
       warehouseId: mov.warehouseId,
@@ -183,7 +190,7 @@ export async function saveVariantDistribution(
 
   const localVariant = await prisma.productVariant.findFirst({
     where: { companyId, deletedAt: null, sku: variantSku },
-    select: { id: true, productId: true, name: true },
+    select: { id: true, productId: true, name: true, stock: true },
   });
 
   const totalQty = input.allocations.reduce((sum, a) => sum + Math.max(0, Math.trunc(a.quantity)), 0);
@@ -266,7 +273,7 @@ export async function saveVariantLocationDistribution(
 
   const localVariant = await prisma.productVariant.findFirst({
     where: { companyId, deletedAt: null, sku: variantSku },
-    select: { id: true, productId: true, name: true },
+    select: { id: true, productId: true, name: true, stock: true },
   });
 
   const quantityByLocation = new Map<string, number>();
@@ -322,10 +329,28 @@ export async function saveVariantLocationDistribution(
       (sum, row) => sum + Math.max(0, Math.trunc(Number(row.quantity))),
       0
     );
-    if (existingTotal > 0 && totalAssigned > existingTotal) {
+    const otherWarehouses = await tx.stock.findMany({
+      where: {
+        companyId,
+        warehouseId: { not: warehouse.id },
+        OR: [{ variantSku }, ...(localVariant ? [{ variantId: localVariant.id }] : [])],
+      },
+      select: { quantity: true },
+    });
+    const otherWarehousesTotal = otherWarehouses.reduce(
+      (sum, row) => sum + Math.max(0, Math.trunc(Number(row.quantity))),
+      0
+    );
+    const maxAllowedInWarehouse =
+      localVariant && localVariant.stock > 0
+        ? Math.max(existingTotal, Math.max(0, localVariant.stock - otherWarehousesTotal))
+        : existingTotal > 0
+          ? existingTotal
+          : null;
+    if (maxAllowedInWarehouse !== null && totalAssigned > maxAllowedInWarehouse) {
       throw new ApiError(
         StatusCodes.BAD_REQUEST,
-        'La cantidad asignada supera el stock de la bodega.',
+        'La cantidad asignada supera el stock disponible para esta bodega.',
         'LOCATION_DISTRIBUTION_EXCEEDS_STOCK'
       );
     }
@@ -455,6 +480,10 @@ export async function registerInventoryMovement(
     notes?: string | null;
     reason?: string | null;
     locationCode?: string | null;
+    originLocationId?: string | null;
+    destinationLocationId?: string | null;
+    originLocationCode?: string | null;
+    destinationLocationCode?: string | null;
     evidenceName?: string | null;
     sourceReference?: string | null;
     orderNumber?: string | null;
@@ -467,13 +496,283 @@ export async function registerInventoryMovement(
 
   const localVariant = await prisma.productVariant.findFirst({
     where: { companyId, deletedAt: null, sku: input.variantSku },
-    select: { id: true, productId: true, name: true },
+    select: { id: true, productId: true, name: true, stock: true },
   });
 
   const movCount = await prisma.stockMovement.count({ where: { companyId } });
   const code = `MOV-${String(movCount + 85).padStart(4, '0')}`;
 
   const created = await prisma.$transaction(async (tx) => {
+    const resolveWarehouseLocation = async (
+      locId?: string | null,
+      locCode?: string | null
+    ) => {
+      if (!input.warehouseId || (!locId && !locCode)) {
+        return null;
+      }
+      if (locId) {
+        return tx.warehouseLocation.findFirst({
+          where: { id: locId, warehouseId: input.warehouseId, deletedAt: null },
+          select: { id: true, code: true },
+        });
+      }
+      if (locCode) {
+        return tx.warehouseLocation.findFirst({
+          where: {
+            warehouseId: input.warehouseId,
+            code: locCode,
+            deletedAt: null,
+          },
+          select: { id: true, code: true },
+        });
+      }
+      return null;
+    };
+
+    const originLocation =
+      prismaType === 'TRANSFER'
+        ? await resolveWarehouseLocation(input.originLocationId, input.originLocationCode)
+        : null;
+    const destinationLocation =
+      prismaType === 'TRANSFER'
+        ? await resolveWarehouseLocation(
+            input.destinationLocationId,
+            input.destinationLocationCode ?? input.locationCode
+          )
+        : await resolveWarehouseLocation(
+            input.destinationLocationId ?? input.originLocationId,
+            input.destinationLocationCode ?? input.locationCode
+          );
+
+    if (
+      prismaType === 'TRANSFER' &&
+      (input.originLocationId || input.originLocationCode) &&
+      (input.destinationLocationId || input.destinationLocationCode)
+    ) {
+      if (!originLocation || !destinationLocation) {
+        throw new ApiError(
+          StatusCodes.BAD_REQUEST,
+          'Las ubicaciones de origen o destino no existen en esta bodega.',
+          'LOCATION_NOT_FOUND'
+        );
+      }
+      if (originLocation.id === destinationLocation.id) {
+        throw new ApiError(
+          StatusCodes.BAD_REQUEST,
+          'La ubicación de destino debe ser distinta a la de origen.',
+          'SAME_LOCATION_TRANSFER'
+        );
+      }
+    }
+
+    let previousStock = 0;
+    let newStock = 0;
+
+    if (input.warehouseId) {
+      if (
+        prismaType === 'TRANSFER' &&
+        originLocation &&
+        destinationLocation
+      ) {
+        const transferQty = Math.abs(Math.trunc(Number(input.quantity)));
+        if (transferQty <= 0) {
+          throw new ApiError(
+            StatusCodes.BAD_REQUEST,
+            'La cantidad a reubicar debe ser mayor a 0.',
+            'INVALID_TRANSFER_QUANTITY'
+          );
+        }
+
+        const originStock = await tx.stock.findFirst({
+          where: {
+            companyId,
+            warehouseId: input.warehouseId,
+            variantSku: input.variantSku,
+            locationId: originLocation.id,
+          },
+        });
+        const originQty = originStock ? Math.trunc(Number(originStock.quantity)) : 0;
+        if (!originStock || originQty < transferQty) {
+          throw new ApiError(
+            StatusCodes.BAD_REQUEST,
+            'No hay stock suficiente en la ubicación de origen para reubicar.',
+            'INSUFFICIENT_LOCATION_STOCK'
+          );
+        }
+
+        previousStock = originQty;
+        newStock = originQty;
+
+        const nextOriginQty = originQty - transferQty;
+        const originReserved = Math.min(Math.trunc(Number(originStock.reserved)), nextOriginQty);
+        const originUnavailable = Math.min(
+          Math.trunc(Number(originStock.unavailable)),
+          Math.max(0, nextOriginQty - originReserved)
+        );
+        if (nextOriginQty <= 0 && originReserved <= 0 && originUnavailable <= 0) {
+          await tx.stock.delete({ where: { id: originStock.id } });
+        } else {
+          await tx.stock.update({
+            where: { id: originStock.id },
+            data: {
+              quantity: nextOriginQty,
+              reserved: originReserved,
+              unavailable: originUnavailable,
+              updatedById: actor.id,
+            },
+          });
+        }
+
+        const destStock = await tx.stock.findFirst({
+          where: {
+            companyId,
+            warehouseId: input.warehouseId,
+            variantSku: input.variantSku,
+            locationId: destinationLocation.id,
+          },
+        });
+        if (destStock) {
+          await tx.stock.update({
+            where: { id: destStock.id },
+            data: {
+              quantity: Math.trunc(Number(destStock.quantity)) + transferQty,
+              updatedById: actor.id,
+            },
+          });
+        } else {
+          await tx.stock.create({
+            data: {
+              companyId,
+              productId: localVariant?.productId ?? null,
+              variantId: localVariant?.id ?? null,
+              variantSku: input.variantSku,
+              productName: input.productName || localVariant?.name || input.variantSku,
+              warehouseId: input.warehouseId,
+              locationId: destinationLocation.id,
+              updatedById: actor.id,
+              quantity: transferQty,
+              reserved: 0,
+              unavailable: 0,
+            },
+          });
+        }
+      } else if (prismaType === 'ADJUSTMENT' || prismaType === 'IN' || prismaType === 'OUT') {
+        const delta =
+          prismaType === 'OUT'
+            ? -Math.abs(Math.trunc(Number(input.quantity)))
+            : prismaType === 'IN'
+              ? Math.abs(Math.trunc(Number(input.quantity)))
+              : Math.trunc(Number(input.quantity));
+
+        const existingStock = destinationLocation
+          ? await tx.stock.findFirst({
+              where: {
+                companyId,
+                warehouseId: input.warehouseId,
+                variantSku: input.variantSku,
+                locationId: destinationLocation.id,
+              },
+            })
+          : await tx.stock.findFirst({
+              where: {
+                companyId,
+                warehouseId: input.warehouseId,
+                variantSku: input.variantSku,
+              },
+            });
+
+        const currentQty = existingStock ? Number(existingStock.quantity) : 0;
+        const nextQty = Math.max(0, currentQty + delta);
+        previousStock = currentQty;
+        newStock = nextQty;
+
+        if (existingStock) {
+          await tx.stock.update({
+            where: { id: existingStock.id },
+            data: { quantity: nextQty, updatedById: actor.id },
+          });
+        } else if (nextQty > 0) {
+          await tx.stock.create({
+            data: {
+              companyId,
+              productId: localVariant?.productId ?? null,
+              variantId: localVariant?.id ?? null,
+              variantSku: input.variantSku,
+              productName: input.productName || localVariant?.name || input.variantSku,
+              warehouseId: input.warehouseId,
+              locationId: destinationLocation?.id ?? null,
+              updatedById: actor.id,
+              quantity: nextQty,
+              unavailable: 0,
+            },
+          });
+        }
+
+        if (localVariant) {
+          await tx.productVariant.update({
+            where: { id: localVariant.id },
+            data: { stock: Math.max(0, localVariant.stock + delta) },
+          });
+        }
+      } else if (prismaType === 'BLOCK' || prismaType === 'RELEASE') {
+        const existingStock = destinationLocation
+          ? (await tx.stock.findFirst({
+              where: {
+                companyId,
+                warehouseId: input.warehouseId,
+                variantSku: input.variantSku,
+                locationId: destinationLocation.id,
+              },
+            })) ??
+            (await tx.stock.findFirst({
+              where: {
+                companyId,
+                warehouseId: input.warehouseId,
+                variantSku: input.variantSku,
+              },
+            }))
+          : await tx.stock.findFirst({
+              where: {
+                companyId,
+                warehouseId: input.warehouseId,
+                variantSku: input.variantSku,
+              },
+            });
+
+        const currentQty = existingStock ? Number(existingStock.quantity) : 0;
+        const currentUnavailable = existingStock ? Number(existingStock.unavailable) : 0;
+        previousStock = currentQty;
+        newStock = currentQty;
+
+        const nextUnavailable =
+          prismaType === 'BLOCK'
+            ? currentUnavailable + Math.abs(input.quantity)
+            : Math.max(0, currentUnavailable - Math.abs(input.quantity));
+
+        if (existingStock) {
+          await tx.stock.update({
+            where: { id: existingStock.id },
+            data: { unavailable: nextUnavailable, updatedById: actor.id },
+          });
+        } else if (nextUnavailable > 0) {
+          await tx.stock.create({
+            data: {
+              companyId,
+              productId: localVariant?.productId ?? null,
+              variantId: localVariant?.id ?? null,
+              variantSku: input.variantSku,
+              productName: input.productName || localVariant?.name || input.variantSku,
+              warehouseId: input.warehouseId,
+              locationId: destinationLocation?.id ?? null,
+              updatedById: actor.id,
+              quantity: 0,
+              unavailable: nextUnavailable,
+            },
+          });
+        }
+      }
+    }
+
     const mov = await tx.stockMovement.create({
       data: {
         companyId,
@@ -482,15 +781,18 @@ export async function registerInventoryMovement(
         variantId: localVariant?.id ?? null,
         productSku: input.productSku ?? null,
         variantSku: input.variantSku,
-        productName: input.productName ?? localVariant?.name ?? input.variantSku,
+        productName: input.productName || localVariant?.name || input.variantSku,
         variantName: input.variantName ?? null,
         imageUrl: input.imageUrl ?? null,
         category: input.category ?? null,
         warehouseId: input.warehouseId ?? null,
+        locationId: destinationLocation?.id ?? null,
         type: prismaType,
-        syncStatus: prismaType === 'ADJUSTMENT' ? 'CONTIFICO' : 'ERP',
+        syncStatus: 'ERP',
         origin: 'Módulo de Bodega',
         quantity: input.quantity,
+        previousStock,
+        newStock,
         reference: input.reference,
         sourceReference: input.sourceReference ?? null,
         orderNumber: input.orderNumber ?? null,
@@ -500,51 +802,22 @@ export async function registerInventoryMovement(
         impact: {
           ...(input.impact ?? {}),
           ...(input.reason ? { reason: input.reason } : {}),
-          ...(input.locationCode ? { locationCode: input.locationCode } : {}),
+          ...(destinationLocation?.code || input.locationCode
+            ? { locationCode: destinationLocation?.code ?? input.locationCode }
+            : {}),
+          ...(originLocation?.code || input.originLocationCode
+            ? { originLocationCode: originLocation?.code ?? input.originLocationCode }
+            : {}),
+          ...(destinationLocation?.code || input.destinationLocationCode
+            ? {
+                destinationLocationCode:
+                  destinationLocation?.code ?? input.destinationLocationCode,
+              }
+            : {}),
           ...(input.evidenceName ? { evidenceName: input.evidenceName } : {}),
         } as Prisma.InputJsonValue,
       },
     });
-
-    if (input.warehouseId) {
-      const existingStock = await tx.stock.findFirst({
-        where: { companyId, warehouseId: input.warehouseId, variantSku: input.variantSku },
-      });
-
-      const currentQty = existingStock ? Number(existingStock.quantity) : 0;
-      const currentUnavailable = existingStock ? Number(existingStock.unavailable) : 0;
-      let nextQty = currentQty;
-      let nextUnavailable = currentUnavailable;
-
-      if (prismaType === 'ADJUSTMENT' || prismaType === 'IN' || prismaType === 'OUT') {
-        nextQty = Math.max(0, currentQty + input.quantity);
-      } else if (prismaType === 'BLOCK') {
-        nextUnavailable = currentUnavailable + Math.abs(input.quantity);
-      } else if (prismaType === 'RELEASE') {
-        nextUnavailable = Math.max(0, currentUnavailable - Math.abs(input.quantity));
-      }
-
-      if (existingStock) {
-        await tx.stock.update({
-          where: { id: existingStock.id },
-          data: { quantity: nextQty, unavailable: nextUnavailable, updatedById: actor.id },
-        });
-      } else if (nextQty > 0 || nextUnavailable > 0) {
-        await tx.stock.create({
-          data: {
-            companyId,
-            productId: localVariant?.productId ?? null,
-            variantId: localVariant?.id ?? null,
-            variantSku: input.variantSku,
-            productName: input.variantId || input.productName || input.variantSku,
-            warehouseId: input.warehouseId,
-            updatedById: actor.id,
-            quantity: nextQty,
-            unavailable: nextUnavailable,
-          },
-        });
-      }
-    }
 
     return mov;
   });

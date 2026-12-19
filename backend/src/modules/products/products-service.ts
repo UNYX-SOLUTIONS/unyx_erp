@@ -1,10 +1,9 @@
 import { StatusCodes } from 'http-status-codes';
-import type { Product, ProductVariant, Prisma } from '@prisma/client';
+import { Prisma, type Product, type ProductVariant } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { ApiError } from '../../utils/api-error';
 import { writeAudit } from '../../utils/audit';
 import { buildPaginationMeta, getPagination } from '../../utils/pagination';
-import { syncLocalProductToAltosa } from '../../integrations/altosa/altosa-local-sync';
 import type {
   CreateProductInput,
   CreateVariantInput,
@@ -26,20 +25,25 @@ function toVariantDto(variant: ProductVariant): VariantDto {
     color: variant.color,
     colorHex: variant.colorHex,
     price: variant.price === null ? null : Number(variant.price),
+    taxRate: Number(variant.taxRate ?? 15),
     stock: variant.stock,
     imageUrl: variant.imageUrl,
     description: variant.description,
     isActive: variant.isActive,
     sortOrder: variant.sortOrder,
     especificaciones: variant.especificaciones,
+    attributes: variant.attributes,
+    customFields: variant.customFields,
     createdAt: variant.createdAt.toISOString(),
     updatedAt: variant.updatedAt.toISOString(),
+    deletedAt: variant.deletedAt ? variant.deletedAt.toISOString() : null,
   };
 }
 
 function toProductDto(product: Product, variants: ProductVariant[]): ProductDto {
-  const activeVariants = variants.filter((variant) => variant.deletedAt === null);
-  const prices = activeVariants
+  const nonDeletedVariants = variants.filter((variant) => variant.deletedAt === null);
+  const effectiveVariants = product.deletedAt ? variants : nonDeletedVariants;
+  const prices = effectiveVariants
     .map((variant) => variant.price)
     .filter((price): price is NonNullable<typeof price> => price !== null)
     .map((price) => Number(price));
@@ -54,18 +58,24 @@ function toProductDto(product: Product, variants: ProductVariant[]): ProductDto 
     description: product.description,
     commercialDescription: product.commercialDescription,
     keywords: product.keywords,
-    thumbnailUrl: product.thumbnailUrl,
+    thumbnailUrl:
+      product.thumbnailUrl ??
+      product.imageUrl ??
+      effectiveVariants.find((variant) => Boolean(variant.imageUrl?.trim()))?.imageUrl ??
+      null,
     sourceUrl: product.sourceUrl,
     validation: product.validation,
     syncStatus: product.syncStatus,
     isActive: product.isActive,
-    variantCount: activeVariants.length,
+    variantCount: effectiveVariants.length,
     price: prices.length > 0 ? Math.min(...prices) : null,
-    priceFrom: activeVariants.length > 1,
-    primaryColor: activeVariants[0]?.color ?? null,
-    stock: activeVariants.reduce((sum, variant) => sum + variant.stock, 0),
+    priceFrom: effectiveVariants.length > 1,
+    primaryColor: effectiveVariants[0]?.color ?? null,
+    stock: effectiveVariants.reduce((sum, variant) => sum + variant.stock, 0),
+    customFields: product.customFields,
     createdAt: product.createdAt.toISOString(),
     updatedAt: product.updatedAt.toISOString(),
+    deletedAt: product.deletedAt ? product.deletedAt.toISOString() : null,
   };
 }
 
@@ -75,11 +85,13 @@ function buildVariantData(input: {
   color?: string;
   colorHex?: string;
   price?: number | null;
+  taxRate?: number;
   stock?: number;
   imageUrl?: string | null;
   description?: string | null;
   isActive?: boolean;
   sortOrder?: number;
+  especificaciones?: Record<string, unknown> | null;
 }) {
   return {
     sku: input.sku,
@@ -87,11 +99,21 @@ function buildVariantData(input: {
     color: input.color || null,
     colorHex: input.colorHex || null,
     price: input.price ?? null,
+    salePrice: input.price ?? 0,
+    ...(input.taxRate !== undefined ? { taxRate: input.taxRate } : {}),
     stock: input.stock ?? 0,
     imageUrl: input.imageUrl || null,
     description: input.description || null,
     ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
     sortOrder: input.sortOrder ?? 0,
+    ...(input.especificaciones !== undefined
+      ? {
+          especificaciones:
+            input.especificaciones === null
+              ? Prisma.DbNull
+              : (input.especificaciones as Prisma.InputJsonValue),
+        }
+      : {}),
   };
 }
 
@@ -127,7 +149,7 @@ export async function listProducts(
 
   const where: Prisma.ProductWhereInput = {
     companyId,
-    deletedAt: null,
+    ...(filters.includeDeleted ? {} : { deletedAt: null }),
     ...(filters.validation ? { validation: filters.validation } : {}),
     ...(filters.syncStatus ? { syncStatus: filters.syncStatus } : {}),
     ...(filters.line ? { line: filters.line } : {}),
@@ -141,7 +163,7 @@ export async function listProducts(
             {
               variants: {
                 some: {
-                  deletedAt: null,
+                  ...(filters.includeDeleted ? {} : { deletedAt: null }),
                   OR: [
                     { sku: { contains: filters.search, mode: 'insensitive' } },
                     { color: { contains: filters.search, mode: 'insensitive' } },
@@ -162,7 +184,10 @@ export async function listProducts(
       skip,
       take,
       include: {
-        variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } },
+        variants: {
+          ...(filters.includeDeleted ? {} : { where: { deletedAt: null } }),
+          orderBy: { sortOrder: 'asc' },
+        },
       },
     }),
   ]);
@@ -195,7 +220,7 @@ export async function getProductById(actor: AuthUser, id: string): Promise<Produ
 export async function createProduct(
   actor: AuthUser,
   input: CreateProductInput,
-  options: {
+  _options: {
     syncExternals?: boolean;
     writeThroughMeta?: boolean;
     writeThroughContifico?: boolean;
@@ -286,13 +311,6 @@ export async function createProduct(
     newValues: toProductDto(product, product.variants),
   });
 
-  await syncLocalProductToAltosa(product.id, {
-    updateTaxonomy: options.updateTaxonomy ?? false,
-    matchByName: options.matchByName ?? false,
-    syncExternals: options.syncExternals ?? false,
-    writeThroughMeta: options.writeThroughMeta ?? false,
-    writeThroughContifico: options.writeThroughContifico ?? false,
-  });
   return getProductById(actor, product.id);
 }
 
@@ -300,7 +318,7 @@ export async function updateProduct(
   actor: AuthUser,
   id: string,
   input: UpdateProductInput,
-  options: { writeThroughMeta?: boolean; writeThroughContifico?: boolean } = {}
+  _options: { writeThroughMeta?: boolean; writeThroughContifico?: boolean } = {}
 ): Promise<ProductDetailDto> {
   const companyId = actor.companyId;
 
@@ -324,13 +342,6 @@ export async function updateProduct(
       );
     }
   }
-
-  const nextCategory =
-    input.category !== undefined ? input.category || null : existing.categoryName;
-  const nextSubcategory =
-    input.subcategory !== undefined ? input.subcategory || null : existing.subcategory;
-  const taxonomyChanged =
-    nextCategory !== existing.categoryName || nextSubcategory !== existing.subcategory;
 
   const product = await prisma.product.update({
     where: { id },
@@ -364,11 +375,6 @@ export async function updateProduct(
     newValues: toProductDto(product, product.variants),
   });
 
-  await syncLocalProductToAltosa(product.id, {
-    updateTaxonomy: taxonomyChanged,
-    writeThroughMeta: options.writeThroughMeta ?? false,
-    writeThroughContifico: options.writeThroughContifico ?? false,
-  });
   return getProductById(actor, id);
 }
 
@@ -383,21 +389,13 @@ export async function deleteProduct(actor: AuthUser, id: string): Promise<Produc
     throw new ApiError(StatusCodes.NOT_FOUND, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
   }
 
-  await prisma.product.update({
-    where: { id },
-    data: {
-      isActive: false,
-    },
-  });
-  await syncLocalProductToAltosa(id);
-
   const now = new Date();
   const product = await prisma.$transaction(async (tx) => {
     await tx.productVariant.updateMany({
       where: { productId: id, companyId, deletedAt: null },
-      data: { deletedAt: now },
+      data: { isActive: false, deletedAt: now },
     });
-    return tx.product.update({ where: { id }, data: { deletedAt: now } });
+    return tx.product.update({ where: { id }, data: { isActive: false, deletedAt: now } });
   });
 
   await writeAudit({
@@ -480,7 +478,6 @@ export async function addVariant(
     newValues: toVariantDto(variant),
   });
 
-  await syncLocalProductToAltosa(productId);
   return toVariantDto(variant);
 }
 
@@ -526,12 +523,21 @@ export async function updateVariant(
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.color !== undefined ? { color: input.color || null } : {}),
       ...(input.colorHex !== undefined ? { colorHex: input.colorHex || null } : {}),
-      ...(input.price !== undefined ? { price: input.price } : {}),
+      ...(input.price !== undefined ? { price: input.price, salePrice: input.price ?? 0 } : {}),
+      ...(input.taxRate !== undefined ? { taxRate: input.taxRate } : {}),
       ...(input.stock !== undefined ? { stock: input.stock } : {}),
       ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl || null } : {}),
       ...(input.description !== undefined ? { description: input.description || null } : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
       ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+      ...(input.especificaciones !== undefined
+        ? {
+            especificaciones:
+              input.especificaciones === null
+                ? Prisma.DbNull
+                : (input.especificaciones as Prisma.InputJsonValue),
+          }
+        : {}),
     },
   });
 
@@ -545,7 +551,6 @@ export async function updateVariant(
     newValues: toVariantDto(variant),
   });
 
-  await syncLocalProductToAltosa(productId);
   return toVariantDto(variant);
 }
 
@@ -583,6 +588,5 @@ export async function deleteVariant(
     oldValues: toVariantDto(existing),
   });
 
-  await syncLocalProductToAltosa(productId);
   return toVariantDto(variant);
 }

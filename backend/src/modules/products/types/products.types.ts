@@ -22,6 +22,7 @@ export interface ProductListFilters {
   validation?: KbValidationStatus;
   syncStatus?: KbSyncStatus;
   line?: string;
+  includeDeleted?: boolean;
 }
 
 export interface VariantDto {
@@ -32,14 +33,18 @@ export interface VariantDto {
   color: string | null;
   colorHex: string | null;
   price: number | null;
+  taxRate: number;
   stock: number;
   imageUrl: string | null;
   description: string | null;
   isActive: boolean;
   sortOrder: number;
   especificaciones: Prisma.JsonValue | null;
+  attributes: Prisma.JsonValue | null;
+  customFields: Prisma.JsonValue | null;
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string | null;
 }
 
 export interface ProductDto {
@@ -62,9 +67,11 @@ export interface ProductDto {
   priceFrom: boolean;
   primaryColor: string | null;
   stock: number;
+  customFields: Prisma.JsonValue | null;
   variants?: VariantDto[];
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string | null;
 }
 
 export interface ProductDetailDto extends ProductDto {
