@@ -3,9 +3,10 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { FileDown, Loader2, Package, Printer, Save, Send } from 'lucide-react';
+import { FileDown, Loader2, Printer, Save, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { cn } from '@/lib/utils';
 import type { OrderDetailDto, OrderItemDto } from '../../types/order-api.types';
 import type {
@@ -74,18 +75,7 @@ function SummaryValue({ children, className }: { children: ReactNode; className?
 
 function ItemThumb({ item }: { item: OrderItemDto }) {
   return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800">
-      {item.imageUrl ? (
-        <span
-          role="img"
-          aria-label={item.productName}
-          className="h-full w-full bg-cover bg-center"
-          style={{ backgroundImage: `url("${item.imageUrl}")` }}
-        />
-      ) : (
-        <Package className="h-4 w-4 text-gray-400 dark:text-slate-500" />
-      )}
-    </span>
+    <ProductThumbnail src={item.imageUrl} alt={item.productName} size="sm" />
   );
 }
 

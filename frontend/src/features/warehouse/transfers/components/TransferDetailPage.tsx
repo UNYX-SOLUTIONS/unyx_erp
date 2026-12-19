@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -626,16 +627,11 @@ export function TransferDetailPage({ transferId }: Props) {
                     >
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800">
-                            {item.imageUrl ? (
-                              <span
-                                className="h-full w-full bg-cover bg-center"
-                                style={{ backgroundImage: `url("${item.imageUrl}")` }}
-                              />
-                            ) : (
-                              <Package className="h-4 w-4 text-gray-400 dark:text-slate-500" />
-                            )}
-                          </span>
+                          <ProductThumbnail
+                            src={item.imageUrl}
+                            alt={item.productName}
+                            size="sm"
+                          />
                           <div>
                             <p className="text-xs font-medium text-gray-900 dark:text-slate-100">
                               {item.productName}

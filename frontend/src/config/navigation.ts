@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   BookOpen,
+  Boxes,
   Calculator,
   Calendar,
   ClipboardList,
@@ -18,12 +19,14 @@ import {
   Tags,
   Truck,
 } from 'lucide-react';
+import type { CompanyRole } from '@/features/auth/types/auth-types';
 
 export interface NavItem {
   title: string;
   href: string;
   icon: LucideIcon;
   permission?: string;
+  roles?: CompanyRole[];
 }
 
 export interface NavSubcategory {
@@ -31,12 +34,14 @@ export interface NavSubcategory {
   icon: LucideIcon;
   items: NavItem[];
   permission?: string;
+  roles?: CompanyRole[];
 }
 
 export interface NavSection {
   title: string;
   items: NavItem[];
   subcategories?: NavSubcategory[];
+  roles?: CompanyRole[];
 }
 
 export const NAV_SECTIONS: NavSection[] = [
@@ -44,14 +49,22 @@ export const NAV_SECTIONS: NavSection[] = [
     title: 'Operaciones',
     items: [
       { title: 'Inicio', href: '/operations/dashboard', icon: LayoutDashboard },
-      { title: 'Pedidos', href: '/operations/orders', icon: ShoppingCart },
+      {
+        title: 'Pedidos',
+        href: '/operations/orders',
+        icon: ShoppingCart,
+        permission: 'orders.view',
+      },
     ],
     subcategories: [
       {
         title: 'Bodega',
         icon: Package,
+        permission: 'warehouses.view',
         items: [
           { title: 'Inventario', href: '/operations/warehouse/inventory', icon: Package },
+          { title: 'Productos', href: '/operations/warehouse/products', icon: Boxes },
+          { title: 'Categorías', href: '/operations/warehouse/categories', icon: Tags },
           { title: 'Picking', href: '/operations/warehouse/picking', icon: ClipboardList },
           { title: 'Movimientos', href: '/operations/warehouse/movements', icon: ArrowLeftRight },
           { title: 'Transferencias', href: '/operations/warehouse/transfers', icon: Truck },
@@ -62,6 +75,7 @@ export const NAV_SECTIONS: NavSection[] = [
       {
         title: 'Logística',
         icon: Truck,
+        permission: 'logistics.view',
         items: [
           { title: 'Despachos y entregas', href: '/operations/logistics/dispatches', icon: Truck },
           { title: 'Agenda', href: '/operations/logistics/schedule', icon: Calendar },
@@ -72,6 +86,7 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     title: 'Inteligencia Artificial',
+    roles: ['SYSTEM', 'OWNER', 'ADMIN'],
     items: [],
     subcategories: [
       {
@@ -79,8 +94,6 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: BookOpen,
         items: [
           { title: 'Resumen', href: '/ai/knowledge-base/summary', icon: FileText },
-          { title: 'Productos', href: '/ai/knowledge-base/products', icon: Package },
-          { title: 'Categorías', href: '/ai/knowledge-base/categories', icon: Tags },
           { title: 'Ubicaciones', href: '/ai/knowledge-base/locations', icon: MapPin },
           { title: 'Catálogos', href: '/ai/knowledge-base/catalogs', icon: Library },
           {

@@ -3,10 +3,11 @@ import { LastUpdateCell } from './components/LastUpdateCell';
 import { PriceCell } from './components/PriceCell';
 import { ProductActions } from './components/ProductActions';
 import { ProductCell } from './components/ProductCell';
-import { SyncCell } from './components/SyncCell';
 import { ValidationCell } from './components/ValidationCell';
 import { VariantsCell } from './components/VariantsCell';
 import type { Product } from './types/product.types';
+
+const stockFormatter = new Intl.NumberFormat('es-EC');
 
 export const productColumns: ColumnDef<Product, unknown>[] = [
   {
@@ -38,11 +39,25 @@ export const productColumns: ColumnDef<Product, unknown>[] = [
     cell: ({ row }) => <ValidationCell status={row.original.status} />,
   },
   {
-    id: 'sync',
-    header: 'Sincronización',
-    size: 170,
+    id: 'stock',
+    header: 'Stock',
+    size: 140,
     enableSorting: false,
-    cell: ({ row }) => <SyncCell status={row.original.syncStatus} />,
+    cell: ({ row }) => {
+      const total = row.original.variantDetails
+        .filter((variant) => variant.estadoId !== 3)
+        .reduce((sum, variant) => sum + (variant.stock ?? 0), 0);
+      return (
+        <div className="flex flex-col">
+          <span className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+            {stockFormatter.format(total)} uds
+          </span>
+          <span className="text-[10px] font-medium uppercase tracking-wide text-gray-400 dark:text-slate-500">
+            BD ERP
+          </span>
+        </div>
+      );
+    },
   },
   {
     id: 'lastUpdate',

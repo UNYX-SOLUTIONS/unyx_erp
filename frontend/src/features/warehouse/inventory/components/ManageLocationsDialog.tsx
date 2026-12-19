@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { ChevronDown, Info, Plus, Store, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   Dialog,
   DialogContent,
@@ -105,28 +106,26 @@ export function ManageLocationsDialog({
 
   const activeLocationsKey = activeLocations.map((location) => location.id).join('|');
 
-  const stockForWarehouse = (targetWarehouseId: string): number => {
+  const getWarehouseStockInfo = (
+    targetWarehouseId: string
+  ): { stock: number; hasAllocation: boolean; existingInWarehouse: number } => {
     const latest = latestRef.current;
     const allocation = latest.allocations.find(
       (item) => item.warehouseId === targetWarehouseId
     );
-    if (allocation) {
-      return allocation.quantity;
-    }
-    if (
-      latest.allocations.length === 0 &&
-      latest.variant &&
-      latest.variant.physicalStock > 0 &&
-      latest.warehouses.length > 0
-    ) {
-      const defaultWarehouse =
-        latest.warehouses.find((warehouse) => warehouse.isDefault) ??
-        latest.warehouses[0];
-      if (defaultWarehouse?.id === targetWarehouseId) {
-        return latest.variant.physicalStock;
-      }
-    }
-    return 0;
+    const existingInWarehouse = allocation?.quantity ?? 0;
+    const otherWarehousesTotal = latest.allocations
+      .filter((item) => item.warehouseId !== targetWarehouseId)
+      .reduce((sum, item) => sum + item.quantity, 0);
+    const availableForWarehouse = Math.max(
+      existingInWarehouse,
+      Math.max(0, (latest.variant?.physicalStock ?? 0) - otherWarehousesTotal)
+    );
+    return {
+      stock: availableForWarehouse,
+      hasAllocation: existingInWarehouse > 0,
+      existingInWarehouse,
+    };
   };
 
   useEffect(() => {
@@ -175,7 +174,6 @@ export function ManageLocationsDialog({
     if (!wh) {
       return;
     }
-    const stock = stockForWarehouse(warehouseId);
     const skuUpper = variant.sku.toUpperCase();
     const existingRows = activeLocations
       .map((location) => {
@@ -187,9 +185,8 @@ export function ManageLocationsDialog({
           : null;
       })
       .filter((row): row is { locationId: string; quantity: number } => Boolean(row));
-    const existingSum = existingRows.reduce((sum, row) => sum + row.quantity, 0);
 
-    if (stock > 0 && existingRows.length > 0 && existingSum === stock) {
+    if (existingRows.length > 0) {
       setRows(
         existingRows.map((row, index) => ({
           id: `loc-row-${index}-${row.locationId}`,
@@ -197,22 +194,6 @@ export function ManageLocationsDialog({
           quantity: String(row.quantity),
         }))
       );
-      return;
-    }
-    if (stock > 0 && activeLocations.length > 0) {
-      const preferred =
-        activeLocations.find((location) =>
-          location.products.some(
-            (candidate) => candidate.sku.toUpperCase() === skuUpper
-          )
-        ) ?? activeLocations[0];
-      setRows([
-        {
-          id: `loc-row-${Date.now()}-${preferred.id}`,
-          locationId: preferred.id,
-          quantity: String(stock),
-        },
-      ]);
       return;
     }
     setRows([]);
@@ -230,13 +211,15 @@ export function ManageLocationsDialog({
     return null;
   }
 
-  const physicalStock = stockForWarehouse(warehouseId);
+  const { stock: physicalStock, hasAllocation } =
+    getWarehouseStockInfo(warehouseId);
   const parsedRows = rows.map((row) => ({
     ...row,
     quantity: Math.max(0, Math.trunc(Number(row.quantity) || 0)),
   }));
   const assigned = parsedRows.reduce((sum, row) => sum + row.quantity, 0);
   const unassigned = Math.max(0, physicalStock - assigned);
+  const exceedsStock = assigned > physicalStock;
   const progress =
     physicalStock > 0
       ? Math.min(100, Math.round((assigned / physicalStock) * 100))
@@ -247,12 +230,16 @@ export function ManageLocationsDialog({
   const duplicateLocation =
     new Set(parsedRows.map((row) => row.locationId).filter(Boolean)).size !==
     parsedRows.filter((row) => Boolean(row.locationId)).length;
+  const hasMissingLocation = parsedRows.some((row) => !row.locationId);
   const canAddRow = activeLocations.some(
     (location) => !usedLocationIds.has(location.id)
   );
+  const quantityValid = hasAllocation
+    ? assigned >= 0 && assigned <= physicalStock
+    : assigned > 0 && assigned <= physicalStock;
   const canSave =
-    assigned === physicalStock &&
-    parsedRows.every((row) => Boolean(row.locationId)) &&
+    quantityValid &&
+    !hasMissingLocation &&
     !duplicateLocation &&
     !submitting;
 
@@ -295,7 +282,7 @@ export function ManageLocationsDialog({
       {
         id: `loc-row-${Date.now()}-${location.id}`,
         locationId: location.id,
-        quantity: '0',
+        quantity: String(unassigned > 0 ? unassigned : 0),
       },
     ]);
   };
@@ -308,11 +295,17 @@ export function ManageLocationsDialog({
     if (!selectedWarehouse) {
       return;
     }
-    if (assigned !== physicalStock) {
+    if (exceedsStock) {
       toast.error(
-        `Debes asignar ${numberFormatter.format(
-          physicalStock
-        )} unidades; tienes ${numberFormatter.format(assigned)}.`
+        `Excedes el stock disponible en ${numberFormatter.format(
+          assigned - physicalStock
+        )} unidades.`
+      );
+      return;
+    }
+    if (!hasAllocation && assigned <= 0) {
+      toast.error(
+        `Asigna entre 1 y ${numberFormatter.format(physicalStock)} unidades disponibles.`
       );
       return;
     }
@@ -375,20 +368,11 @@ export function ManageLocationsDialog({
 
         <div className="max-h-[68vh] space-y-4 overflow-y-auto pr-1">
           <div className="flex flex-wrap items-center gap-3 rounded-md border border-gray-100 bg-gray-50/60 p-3 dark:border-slate-800 dark:bg-slate-800/40">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-white text-gray-400 dark:border-slate-700 dark:bg-slate-900">
-              {variant.imageUrl || product.imageUrl ? (
-                <span
-                  className="h-full w-full bg-cover bg-center"
-                  style={{
-                    backgroundImage: `url("${
-                      variant.imageUrl ?? product.imageUrl
-                    }")`,
-                  }}
-                />
-              ) : (
-                <span className="text-xs">—</span>
-              )}
-            </span>
+            <ProductThumbnail
+              src={variant.imageUrl ?? product.imageUrl}
+              alt={variant.name}
+              className="h-11 w-11 bg-white dark:bg-slate-900"
+            />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                 {variant.name}
@@ -628,18 +612,38 @@ export function ManageLocationsDialog({
           <div
             className={cn(
               'flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-[10px]',
-              canSave
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
-                : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'
+              exceedsStock
+                ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'
+                : canSave
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
+                  : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'
             )}
           >
             <span>
               Total asignado: {numberFormatter.format(assigned)} /{' '}
               {numberFormatter.format(physicalStock)} unidades
             </span>
-            {canSave ? (
+            {exceedsStock ? (
+              <span className="font-medium">
+                Excedes el stock disponible en{' '}
+                {numberFormatter.format(assigned - physicalStock)} unidades.
+              </span>
+            ) : duplicateLocation ? (
+              <span className="font-medium">
+                No puedes repetir la misma ubicación en dos filas.
+              </span>
+            ) : hasMissingLocation ? (
+              <span className="font-medium">
+                Selecciona una ubicación en cada fila.
+              </span>
+            ) : canSave && unassigned === 0 ? (
               <span className="font-medium">
                 Todas las unidades tienen una ubicación asignada.
+              </span>
+            ) : canSave && unassigned > 0 ? (
+              <span className="font-medium">
+                Quedarán {numberFormatter.format(unassigned)} unidades sin
+                ubicación.
               </span>
             ) : (
               <span className="font-medium">
@@ -665,8 +669,8 @@ export function ManageLocationsDialog({
 
           <p className="flex items-start gap-2 text-[10px] text-gray-400 dark:text-slate-500">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            La distribución de ubicaciones es administrada por el ERP y no
-            modifica las existencias de Contifico.
+            La distribución de ubicaciones es administrada por el ERP sobre el
+            stock registrado.
           </p>
         </div>
 

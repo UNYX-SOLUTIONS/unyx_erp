@@ -22,7 +22,6 @@ export function ProductsTable() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [validation, setValidation] = useState(ALL);
-  const [sync, setSync] = useState(ALL);
   const [line, setLine] = useState(ALL);
   const [active, setActive] = useState<'active' | 'inactive' | 'annulled'>(
     'active'
@@ -41,10 +40,9 @@ export function ProductsTable() {
       ...(debouncedSearch ? { search: debouncedSearch } : {}),
       active: active as ProductListParams['active'],
       ...(validation !== ALL ? { validation: validation as ProductListParams['validation'] } : {}),
-      ...(sync !== ALL ? { syncStatus: sync as ProductListParams['syncStatus'] } : {}),
       ...(line !== ALL ? { line } : {}),
     }),
-    [pagination, debouncedSearch, active, validation, sync, line]
+    [pagination, debouncedSearch, active, validation, line]
   );
 
   const { data, isLoading, isError, isFetching, refetch } = useProducts(params);
@@ -61,11 +59,6 @@ export function ProductsTable() {
 
   const handleValidationChange = (value: string) => {
     setValidation(value);
-    resetPage();
-  };
-
-  const handleSyncChange = (value: string) => {
-    setSync(value);
     resetPage();
   };
 
@@ -87,8 +80,6 @@ export function ProductsTable() {
           onSearchChange={handleSearchChange}
           validation={validation}
           onValidationChange={handleValidationChange}
-          sync={sync}
-          onSyncChange={handleSyncChange}
           line={line}
           onLineChange={handleLineChange}
           active={active}
@@ -121,8 +112,6 @@ export function ProductsTable() {
         onSearchChange={handleSearchChange}
         validation={validation}
         onValidationChange={handleValidationChange}
-        sync={sync}
-        onSyncChange={handleSyncChange}
         line={line}
         onLineChange={handleLineChange}
         active={active}

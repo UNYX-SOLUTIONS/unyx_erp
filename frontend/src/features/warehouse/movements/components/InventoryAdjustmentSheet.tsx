@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   Dialog,
   DialogContent,
@@ -29,6 +30,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
+import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
 import type { Warehouse } from '@/features/warehouses/types/warehouse-types';
 import { cn } from '@/lib/utils';
 import type {
@@ -79,23 +81,11 @@ function ProductThumb({
   className?: string;
 }) {
   return (
-    <span
-      className={cn(
-        'flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500',
-        className
-      )}
-    >
-      {imageUrl ? (
-        <span
-          role="img"
-          aria-label={name}
-          className="h-full w-full bg-cover bg-center"
-          style={{ backgroundImage: `url("${imageUrl}")` }}
-        />
-      ) : (
-        <span className="text-xs">—</span>
-      )}
-    </span>
+    <ProductThumbnail
+      src={imageUrl}
+      alt={name}
+      className={cn('h-10 w-10', className)}
+    />
   );
 }
 
@@ -121,6 +111,8 @@ export function InventoryAdjustmentSheet({
   const [reason, setReason] = useState(REASONS[0]);
   const [notes, setNotes] = useState('');
   const [evidenceName, setEvidenceName] = useState<string | null>(null);
+  const storeLocations = useLocationStore((state) => state.locations);
+  const fetchLocations = useLocationStore((state) => state.fetchLocations);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
 
@@ -138,9 +130,10 @@ export function InventoryAdjustmentSheet({
       setReason(REASONS[0]);
       setNotes('');
       setEvidenceName(null);
+      void fetchLocations(true).catch(() => undefined);
     }
     wasOpenRef.current = open;
-  }, [open]);
+  }, [fetchLocations, open]);
 
   const query = search.trim().toLowerCase();
   const results = useMemo(() => {
@@ -165,7 +158,7 @@ export function InventoryAdjustmentSheet({
   const allocations = selectedVariant
     ? getVariantAllocations(
         selectedVariant,
-        distributions[selectedVariant.id],
+        distributions[selectedVariant.id] ?? distributions[selectedVariant.sku],
         defaultWarehouseId
       )
     : [];
@@ -189,6 +182,20 @@ export function InventoryAdjustmentSheet({
   );
   const warehouse = warehouses.find((item) => item.id === warehouseId) ?? null;
 
+  const warehouseLocations = useMemo(() => {
+    if (!warehouse) return [];
+    const codeUpper = warehouse.code.toUpperCase();
+    const cityLower = (warehouse.city ?? '').trim().toLowerCase();
+    return storeLocations
+      .filter(
+        (loc) =>
+          loc.status === 'ACTIVE' &&
+          (loc.warehouseCode.toUpperCase() === codeUpper ||
+            (cityLower.length > 0 && loc.warehouseCity.trim().toLowerCase() === cityLower))
+      )
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }, [storeLocations, warehouse]);
+
   const actualNumber = Number(actualQuantity);
   const difference =
     Number.isFinite(actualNumber) && actualQuantity !== ''
@@ -206,7 +213,7 @@ export function InventoryAdjustmentSheet({
     setSelectedVariant(variant);
     const variantAllocations = getVariantAllocations(
       variant,
-      distributions[variant.id],
+      distributions[variant.id] ?? distributions[variant.sku],
       defaultWarehouseId
     );
     const firstAllocation = variantAllocations[0];
@@ -218,7 +225,7 @@ export function InventoryAdjustmentSheet({
       null;
     if (targetWarehouse) {
       setWarehouseId(targetWarehouse.id);
-      setLocationCode(`${targetWarehouse.code}-01`);
+      setLocationCode('');
       setActualQuantity(String(firstAllocation?.quantity ?? 0));
     } else {
       setWarehouseId('');
@@ -235,8 +242,7 @@ export function InventoryAdjustmentSheet({
     const allocation = allocations.find(
       (item) => item.warehouseId === nextWarehouseId
     );
-    const nextWarehouse = warehouses.find((item) => item.id === nextWarehouseId);
-    setLocationCode(nextWarehouse ? `${nextWarehouse.code}-01` : '');
+    setLocationCode('');
     setActualQuantity(String(allocation?.quantity ?? 0));
   };
 
@@ -249,6 +255,11 @@ export function InventoryAdjustmentSheet({
       type: 'ADJUSTMENT',
       variantId: selectedVariant.id,
       variantSku: selectedVariant.sku,
+      productSku: selectedProduct?.sku ?? '',
+      productName: selectedProduct?.name ?? selectedVariant.name,
+      variantName: selectedVariant.name,
+      imageUrl: selectedVariant.imageUrl ?? selectedProduct?.imageUrl ?? null,
+      category: selectedProduct?.line ?? selectedProduct?.category ?? null,
       quantity: difference,
       warehouseId: warehouse.id,
       reference: `AJU-${Date.now().toString().slice(-6)}`,
@@ -256,7 +267,7 @@ export function InventoryAdjustmentSheet({
         evidenceName ? ` · Evidencia: ${evidenceName}` : ''
       }`,
       reason,
-      locationCode,
+      locationCode: locationCode || null,
       evidenceName,
       impact: {
         physicalBefore: registeredQuantity,
@@ -530,7 +541,12 @@ export function InventoryAdjustmentSheet({
                     onChange={(event) => setLocationCode(event.target.value)}
                     className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
-                    <option value={`${warehouse.code}-01`}>{warehouse.code}-01 · Principal</option>
+                    <option value="">Sin ubicación específica</option>
+                    {warehouseLocations.map((loc) => (
+                      <option key={loc.id} value={loc.code}>
+                        {loc.code} · {loc.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -784,8 +800,8 @@ export function InventoryAdjustmentSheet({
                 </section>
 
                 <p className="rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-[10px] text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
-                  El ajuste se registrará en UNYX ERP y se enviará a Contifico para su
-                  sincronización.
+                  El ajuste se registrará en la base de datos del ERP y actualizará
+                  el stock físico.
                 </p>
               </>
             )}

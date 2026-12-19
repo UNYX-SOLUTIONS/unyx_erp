@@ -11,7 +11,6 @@ import {
 import { SheetTitle } from '@/components/ui/sheet';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { mapProductDtoToUi } from '../../mappers';
-import { SyncCell } from '../SyncCell';
 import { ValidationCell } from '../ValidationCell';
 import type { ProductDto } from '../../types/product.types';
 
@@ -32,12 +31,7 @@ export function ProductDetailHeader({
 }: ProductDetailHeaderProps) {
   const ui = product ? mapProductDtoToUi(product) : null;
   const hasExternalMappings = Boolean(
-    product?.variants?.some(
-      (variant) =>
-        Boolean(variant.contificoId) ||
-        Boolean(variant.contificoSku) ||
-        Boolean(variant.metaRetailerId)
-    )
+    product?.variants?.some((variant) => Boolean(variant.metaRetailerId))
   );
 
   return (
@@ -59,7 +53,6 @@ export function ProductDetailHeader({
                 </StatusBadge>
               ) : null}
               <ValidationCell status={ui.status} />
-              <SyncCell status={ui.syncStatus} />
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
               <span className="font-medium text-blue-600">{product.sku}</span>
@@ -95,7 +88,7 @@ export function ProductDetailHeader({
                 disabled={hasExternalMappings}
                 title={
                   hasExternalMappings
-                    ? 'Quita los mapeos de Contifico/Meta de sus variantes antes de eliminar'
+                    ? 'Quita el mapeo de Meta de sus variantes antes de eliminar'
                     : undefined
                 }
                 onClick={onRequestPermanentDelete}

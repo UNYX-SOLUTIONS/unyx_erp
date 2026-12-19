@@ -2,15 +2,12 @@
 
 import { useRouter } from 'next/navigation';
 import {
-  ArrowRight,
   CheckCircle2,
-  Clock,
   ExternalLink,
-  Package,
   X,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import type { MovementRow } from '../types/movement.types';
@@ -98,15 +95,9 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
             <p className="mt-1 flex items-center gap-2 text-sm text-slate-500">
               Fecha: {formatDateTime(movement.occurredAt)}
               <span className="h-1 w-1 rounded-full bg-slate-300" />
-              <span className={cn(
-                'inline-flex items-center gap-1',
-                movement.syncStatus === 'CONTIFICO' ? 'text-emerald-600' : 'text-slate-500'
-              )}>
-                <span className={cn(
-                  'h-1.5 w-1.5 rounded-full',
-                  movement.syncStatus === 'CONTIFICO' ? 'bg-emerald-500' : 'bg-slate-400'
-                )} />
-                {movement.syncStatus === 'CONTIFICO' ? 'Sincronizado con Contifico' : 'Solo ERP'}
+              <span className="inline-flex items-center gap-1 text-emerald-600">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Registrado en ERP
               </span>
             </p>
           </div>
@@ -127,13 +118,12 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
               Producto
             </h3>
             <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded bg-slate-50 border border-slate-100">
-                {movement.imageUrl ? (
-                  <span className="h-full w-full bg-cover bg-center" style={{ backgroundImage: `url("${movement.imageUrl}")` }} />
-                ) : (
-                  <Package className="h-5 w-5 text-slate-300" />
-                )}
-              </span>
+              <ProductThumbnail
+                src={movement.imageUrl}
+                alt={movement.productName}
+                size="sm"
+                className="h-10 w-10"
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-base font-semibold text-slate-900">
                   {movement.productName} {movement.variantName}
@@ -206,41 +196,6 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
                   ))}
                 </tbody>
               </table>
-            </div>
-          </section>
-
-          {/* SINCRONIZACIÓN CON CONTIFICO */}
-          <section>
-            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-              Sincronización con Contifico
-            </h3>
-            <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Estado</span>
-                <span className={cn(
-                  'inline-flex items-center gap-1 font-medium',
-                  movement.syncStatus === 'CONTIFICO' ? 'text-emerald-600' : 'text-slate-500'
-                )}>
-                  {movement.syncStatus === 'CONTIFICO' ? <CheckCircle2 className="h-4 w-4" /> : <Clock className="h-4 w-4" />}
-                  {movement.syncStatus === 'CONTIFICO' ? 'Sincronizado' : 'Solo ERP'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Fecha de sincronización</span>
-                <span className="text-slate-700">{formatDateTime(movement.occurredAt)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Referencia externa</span>
-                <span className="text-slate-700">{movement.syncStatus === 'CONTIFICO' ? movement.reference : 'No aplica'}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => toast('Detalle de sincronización', { description: 'Se conectará al backend.' })}
-                className="inline-flex items-center gap-1 pt-2 font-medium text-blue-600 hover:text-blue-700"
-              >
-                Ver detalle de sincronización
-                <ArrowRight className="h-4 w-4" />
-              </button>
             </div>
           </section>
 

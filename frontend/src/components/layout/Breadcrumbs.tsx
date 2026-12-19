@@ -14,6 +14,7 @@ interface Crumb {
 const SETTINGS_LABELS: Record<string, string> = {
   '/operations/settings/profile': 'Mi perfil',
   '/operations/settings/company': 'Empresa',
+  '/operations/settings/warehouses': 'Bodegas',
   '/operations/settings/users': 'Usuarios',
   '/operations/settings/roles': 'Roles',
   '/operations/settings/billing': 'Facturación',

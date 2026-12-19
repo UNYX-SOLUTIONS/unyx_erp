@@ -123,6 +123,10 @@ export const warehouseOpsApi = {
       imageUrl?: string | null;
       category?: string | null;
       orderNumber?: string | null;
+      originLocationId?: string | null;
+      destinationLocationId?: string | null;
+      originLocationCode?: string | null;
+      destinationLocationCode?: string | null;
     }
   ) => {
     const response = await apiClient.post<ApiResponse<InventoryMovement>>(

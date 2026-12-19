@@ -1,10 +1,5 @@
-import type { Metadata } from 'next';
-import { ProductsPageContent } from '@/features/ai-knowledge-base/products/components/ProductsPageContent';
-
-export const metadata: Metadata = {
-  title: 'Productos · Base de conocimiento IA',
-};
+import { redirect } from 'next/navigation';
 
 export default function KnowledgeProductsPage() {
-  return <ProductsPageContent />;
+  redirect('/operations/warehouse/products');
 }

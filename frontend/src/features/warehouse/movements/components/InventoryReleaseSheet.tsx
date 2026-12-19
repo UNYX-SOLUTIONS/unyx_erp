@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Paperclip, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   Dialog,
   DialogContent,
@@ -92,23 +93,11 @@ function ProductThumb({
   className?: string;
 }) {
   return (
-    <span
-      className={cn(
-        'flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500',
-        className
-      )}
-    >
-      {imageUrl ? (
-        <span
-          role="img"
-          aria-label={name}
-          className="h-full w-full bg-cover bg-center"
-          style={{ backgroundImage: `url("${imageUrl}")` }}
-        />
-      ) : (
-        <span className="text-xs">—</span>
-      )}
-    </span>
+    <ProductThumbnail
+      src={imageUrl}
+      alt={name}
+      className={cn('h-10 w-10', className)}
+    />
   );
 }
 
@@ -185,7 +174,7 @@ export function InventoryReleaseSheet({
   const allocations = selectedVariant
     ? getVariantAllocations(
         selectedVariant,
-        distributions[selectedVariant.id],
+        distributions[selectedVariant.id] ?? distributions[selectedVariant.sku],
         defaultWarehouseId
       )
     : [];
@@ -234,7 +223,7 @@ export function InventoryReleaseSheet({
     setSelectedVariant(variant);
     const variantAllocations = getVariantAllocations(
       variant,
-      distributions[variant.id],
+      distributions[variant.id] ?? distributions[variant.sku],
       defaultWarehouseId
     );
     const firstWithBlock = variantAllocations.find(
@@ -275,13 +264,17 @@ export function InventoryReleaseSheet({
       type: 'RELEASE',
       variantId: selectedVariant.id,
       variantSku: selectedVariant.sku,
+      productSku: selectedProduct?.sku ?? '',
+      productName: selectedProduct?.name ?? selectedVariant.name,
+      variantName: selectedVariant.name,
+      imageUrl: selectedVariant.imageUrl ?? selectedProduct?.imageUrl ?? null,
+      category: selectedProduct?.line ?? selectedProduct?.category ?? null,
       quantity: quantityNumber,
       warehouseId: warehouse.id,
       reference: `LIB-${Date.now().toString().slice(-6)}`,
       sourceReference: selectedBlock.movement.reference,
       reason,
-      locationCode:
-        selectedBlock.movement.locationCode || `${warehouse.code}-01`,
+      locationCode: selectedBlock.movement.locationCode ?? null,
       notes: `Liberación de ${selectedBlock.movement.reference}${
         notes.trim() ? ` · ${notes.trim()}` : ''
       }${evidenceName ? ` · Evidencia: ${evidenceName}` : ''}`,
@@ -872,7 +865,7 @@ export function InventoryReleaseSheet({
                     pendientes de liberación.
                   </span>
                   <span className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[9px] font-medium dark:border-slate-700 dark:bg-slate-900">
-                    Solo ERP
+                    ERP
                   </span>
                 </div>
               </>

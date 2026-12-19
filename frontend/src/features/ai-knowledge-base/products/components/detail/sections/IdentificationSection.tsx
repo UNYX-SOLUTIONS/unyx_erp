@@ -208,7 +208,6 @@ export function IdentificationSection({
 
         <FormField
           label="Subcategoría"
-          required
           error={formState.errors.subcategoryId?.message}
         >
           <Controller

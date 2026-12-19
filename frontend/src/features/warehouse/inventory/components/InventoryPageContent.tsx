@@ -114,7 +114,7 @@ export function InventoryPageContent() {
       product.variants.some((variant) =>
         getVariantAllocations(
           variant,
-          local.distributions[variant.id],
+          local.distributions[variant.id] ?? local.distributions[variant.sku],
           defaultWarehouseId
         ).some(
           (allocation) =>
@@ -297,7 +297,7 @@ export function InventoryPageContent() {
         const reserved = local.reservedBySku[variant.sku] ?? 0;
         const allocations = getVariantAllocations(
           variant,
-          local.distributions[variant.id],
+          local.distributions[variant.id] ?? local.distributions[variant.sku],
           defaultWarehouseId
         );
         const codes = allocations
@@ -343,7 +343,8 @@ export function InventoryPageContent() {
   const manageAllocations = manageTarget
     ? getVariantAllocations(
         manageTarget.variant,
-        local.distributions[manageTarget.variant.id],
+        local.distributions[manageTarget.variant.id] ??
+          local.distributions[manageTarget.variant.sku],
         defaultWarehouseId
       )
     : [];
@@ -381,11 +382,6 @@ export function InventoryPageContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Conectado con Contifico
-          </span>
-
           <div className="relative">
             <Building2 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
             <select

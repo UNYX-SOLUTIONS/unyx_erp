@@ -1,6 +1,8 @@
 'use client';
 
-import { Building2 } from 'lucide-react';
+import Link from 'next/link';
+import { Building2, Warehouse } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { BranchesSection } from '@/features/organization/components/BranchesSection';
@@ -17,16 +19,24 @@ export default function CompanySettingsPage() {
       </div>
       <Card>
         <CardHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted dark:bg-slate-800">
-              <Building2 className="h-5 w-5" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted dark:bg-slate-800">
+                <Building2 className="h-5 w-5" />
+              </div>
+              <div>
+                <CardTitle>{company?.name ?? 'Sin empresa'}</CardTitle>
+                <CardDescription>
+                  Moneda: {company?.currency ?? '—'} · Zona horaria: {company?.timezone ?? '—'}
+                </CardDescription>
+              </div>
             </div>
-            <div>
-              <CardTitle>{company?.name ?? 'Sin empresa'}</CardTitle>
-              <CardDescription>
-                Moneda: {company?.currency ?? '—'} · Zona horaria: {company?.timezone ?? '—'}
-              </CardDescription>
-            </div>
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
+              <Link href="/operations/settings/warehouses">
+                <Warehouse className="h-4 w-4" />
+                Gestionar bodegas
+              </Link>
+            </Button>
           </div>
         </CardHeader>
         <CardContent>

@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { NavSection as NavSectionData } from '@/config/navigation';
+import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import type { CompanyRole } from '@/features/auth/types/auth-types';
 import { usePermission } from '@/hooks/usePermission';
 import { useUiStore } from '@/stores/ui-store';
 import { NavItem } from './NavItem';
@@ -20,15 +22,40 @@ function isItemActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+function roleAllowed(
+  allowedRoles: CompanyRole[] | undefined,
+  userRole: CompanyRole | undefined,
+  isSuperAdmin: boolean | undefined
+): boolean {
+  if (!allowedRoles || allowedRoles.length === 0) {
+    return true;
+  }
+  if (isSuperAdmin || userRole === 'SYSTEM') {
+    return true;
+  }
+  return Boolean(userRole && allowedRoles.includes(userRole));
+}
+
 export function NavSection({ section, pathname }: NavSectionProps) {
   const [openSubcategories, setOpenSubcategories] = useState<Record<string, boolean>>({});
   const { can } = usePermission();
+  const { user } = useCurrentUser();
   const collapsed = useUiStore((state) => state.sidebarCollapsed);
   const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed);
 
-  const items = section.items.filter((item) => !item.permission || can(item.permission));
+  if (!roleAllowed(section.roles, user?.role, user?.isSuperAdmin)) {
+    return null;
+  }
+
+  const items = section.items.filter(
+    (item) =>
+      roleAllowed(item.roles, user?.role, user?.isSuperAdmin) &&
+      (!item.permission || can(item.permission))
+  );
   const subcategories = (section.subcategories ?? []).filter(
-    (subcategory) => !subcategory.permission || can(subcategory.permission)
+    (subcategory) =>
+      roleAllowed(subcategory.roles, user?.role, user?.isSuperAdmin) &&
+      (!subcategory.permission || can(subcategory.permission))
   );
 
   if (items.length === 0 && subcategories.length === 0) {
@@ -106,7 +133,11 @@ export function NavSection({ section, pathname }: NavSectionProps) {
               {isOpen && (
                 <div className="space-y-0.5">
                   {subcategory.items
-                    .filter((item) => !item.permission || can(item.permission))
+                    .filter(
+                      (item) =>
+                        roleAllowed(item.roles, user?.role, user?.isSuperAdmin) &&
+                        (!item.permission || can(item.permission))
+                    )
                     .map((item) => (
                       <NavItem
                         key={item.href}

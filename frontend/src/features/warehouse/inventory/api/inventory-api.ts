@@ -189,14 +189,11 @@ export async function fetchInventoryProducts(): Promise<InventoryProduct[]> {
 
   for (;;) {
     const response = await apiClient.get<ApiResponse<CatalogProductRaw[]>>(
-      '/api/v1/integrations/altosa/products',
+      '/api/v1/products',
       {
         params: {
           page,
-          pageSize,
-          withVariants: 'true',
-          active: 'all',
-          includeInactiveVariants: 'true',
+          limit: pageSize,
         },
       }
     );

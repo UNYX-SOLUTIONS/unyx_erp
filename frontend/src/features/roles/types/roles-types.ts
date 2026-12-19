@@ -56,24 +56,19 @@ export interface AssignCustomRolePayload {
   customRoleKey: string | null;
 }
 
+export const SIDEBAR_MODULES = ['warehouses', 'orders', 'logistics'] as const;
+
 export const MODULE_LABELS: Record<string, string> = {
-  companies: 'Empresas',
-  branches: 'Ramas / Sucursales',
-  employees: 'Empleados',
   warehouses: 'Bodegas',
-  users: 'Usuarios',
-  roles: 'Roles',
-  permissions: 'Permisos',
-  categories: 'Categorías',
-  products: 'Productos',
-  inventory: 'Inventario',
-  customers: 'Clientes',
   orders: 'Pedidos',
-  licenses: 'Licencias',
-  integrations: 'Integraciones',
-  reports: 'Reportes',
-  audit: 'Auditoría',
-  settings: 'Configuración',
+  logistics: 'Logística',
+};
+
+export const MODULE_DESCRIPTIONS: Record<string, string> = {
+  warehouses:
+    'Inventario, productos, categorías, picking, movimientos, transferencias, conteos y ubicaciones.',
+  orders: 'Listado, creación, edición y seguimiento de pedidos.',
+  logistics: 'Despachos y entregas, agenda e incidencias.',
 };
 
 export const ACTION_LABELS: Record<PermissionAction, string> = {

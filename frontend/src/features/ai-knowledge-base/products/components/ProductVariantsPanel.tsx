@@ -1,16 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
 import {
-  AlertTriangle,
   GripVertical,
-  Package,
+  MapPin,
   PackageOpen,
   Plus,
   QrCode,
   SquarePen,
 } from 'lucide-react';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
+import { AssignProductLocationDialog } from '@/features/warehouse/components/AssignProductLocationDialog';
 import {
   WarehouseQrLabelDialog,
   formatProductVariantDescription,
@@ -18,17 +18,14 @@ import {
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TableCell, TableRow } from '@/components/ui/table';
-import { formatCurrency } from '@/lib/formatters';
+import { formatCurrency, formatLastUpdate } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
 import type { Product, VariantDto } from '../types/product.types';
-import { useExternalHealth } from '../hooks/useExternalHealth';
 import {
   orderVariantsById,
   useProductVariantsUiStore,
 } from '../stores/product-variants-ui-store';
-import { ContificoMappingDialog } from './detail/sections/ContificoMappingDialog';
 import { MetaMappingDialog } from './detail/sections/MetaMappingDialog';
-import { ExternalHealthDialog } from './ExternalHealthDialog';
 
 interface ProductVariantsPanelProps {
   product: Product;
@@ -49,22 +46,6 @@ function VariantStatus({ variant }: { variant: VariantDto }) {
     return (
       <StatusBadge variant="neutral" dot>
         Inactiva
-      </StatusBadge>
-    );
-  }
-
-  if (!variant.contificoId) {
-    return (
-      <StatusBadge
-        variant="warning"
-        className="border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
-      >
-        <span className="flex flex-col items-start leading-tight">
-          <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80">
-            Falta precio
-          </span>
-          <span className="text-xs font-medium">Contifico</span>
-        </span>
       </StatusBadge>
     );
   }
@@ -110,36 +91,9 @@ export function ProductVariantsPanel({
   const canAddVariant = product.estadoId !== 3;
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const [contificoVariant, setContificoVariant] = useState<VariantDto | null>(null);
   const [metaVariant, setMetaVariant] = useState<VariantDto | null>(null);
   const [qrVariant, setQrVariant] = useState<VariantDto | null>(null);
-  const [healthOpen, setHealthOpen] = useState(false);
-  const healthQuery = useExternalHealth();
-  const healthByVariant = new Map(
-    (healthQuery.data?.data.items ?? []).map((item) => [
-      String(item.variantId),
-      item,
-    ])
-  );
-
-  const healthChip = (
-    label: string,
-    tone: 'danger' | 'warning'
-  ) => (
-    <button
-      type="button"
-      onClick={() => setHealthOpen(true)}
-      title="Ver y reparar mapeos externos"
-      className={
-        tone === 'danger'
-          ? 'inline-flex h-7 items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300'
-          : 'inline-flex h-7 items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 text-xs font-medium text-amber-700 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300'
-      }
-    >
-      <AlertTriangle className="h-3.5 w-3.5" />
-      {label}
-    </button>
-  );
+  const [locationVariant, setLocationVariant] = useState<VariantDto | null>(null);
 
   const resetDrag = () => {
     setDraggedId(null);
@@ -215,21 +169,6 @@ export function ProductVariantsPanel({
         </TableRow>
       ) : (
         variants.map((variant, index) => {
-          const health = healthByVariant.get(variant.id);
-          const stockSource = !variant.contificoId
-            ? 'Local / sin mapeo'
-            : health?.contifico === 'missing'
-              ? 'Contifico (no encontrado)'
-              : health?.contifico === 'inactive'
-                ? 'Contifico (inactivo)'
-                : health?.contifico === 'mismatch'
-                  ? 'Contifico (desactualizado)'
-                  : 'Contifico';
-          const stockSourceClass = !variant.contificoId
-            ? 'text-gray-400 dark:text-slate-500'
-            : health?.contifico && health.contifico !== 'ok'
-              ? 'text-amber-600 dark:text-amber-400'
-              : 'text-blue-600 dark:text-blue-400';
           return (
           <TableRow
             key={variant.id}
@@ -283,20 +222,11 @@ export function ProductVariantsPanel({
                 >
                   <GripVertical className="h-4 w-4" />
                 </span>
-                {variant.imageUrl ? (
-                  <Image
-                    src={variant.imageUrl}
-                    alt={variant.name}
-                    width={36}
-                    height={36}
-                    sizes="36px"
-                    className="h-9 w-9 shrink-0 rounded-md border border-gray-200 object-cover dark:border-slate-700"
-                  />
-                ) : (
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-gray-200 bg-gray-50 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
-                    <Package className="h-4 w-4" />
-                  </span>
-                )}
+                <ProductThumbnail
+                  src={variant.imageUrl ?? product.thumbnailUrl}
+                  alt={variant.name}
+                  size="sm"
+                />
                 <div className="min-w-0">
                   <button
                     type="button"
@@ -341,82 +271,29 @@ export function ProductVariantsPanel({
               <VariantStatus variant={variant} />
             </TableCell>
 
-            {/* Sincronización */}
-            <TableCell className="px-4 py-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {health?.contifico === 'missing' ? (
-                  healthChip('Contifico no encontrado', 'warning')
-                ) : health?.contifico === 'mismatch' ? (
-                  healthChip('Contifico desactualizado', 'warning')
-                ) : health?.contifico === 'inactive' ? (
-                  healthChip('Contifico inactivo', 'warning')
-                ) : variant.contificoId ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setContificoVariant(variant)}
-                    className="h-7 gap-1 border-blue-200 bg-blue-50/60 px-2 text-xs text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-300"
-                  >
-                    <span className="text-blue-500">✓</span> Contifico
-                  </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setContificoVariant(variant)}
-                    className="h-7 gap-1 border-gray-200 px-2 text-xs text-gray-600 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300"
-                  >
-                    + Contifico
-                  </Button>
-                )}
-
-                {health?.meta === 'missing' ? (
-                  healthChip('Meta eliminado', 'danger')
-                ) : variant.metaRetailerId ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setMetaVariant(variant)}
-                    className="h-7 gap-1 border-gray-200 px-2 text-xs text-gray-600 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300"
-                  >
-                    <span className="text-gray-400">✓</span> Meta
-                  </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setMetaVariant(variant)}
-                    className="h-7 gap-1 border-gray-200 px-2 text-xs text-gray-600 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300"
-                  >
-                    + Meta
-                  </Button>
-                )}
-              </div>
-            </TableCell>
-
             {/* Stock */}
             <TableCell className="whitespace-nowrap px-4 py-3 text-xs text-gray-500 dark:text-slate-400">
               <div className="flex flex-col">
                 <span>
-                  Stock:{' '}
-                  <span className="font-medium text-gray-700 dark:text-slate-200">
+                  <span className="font-semibold text-gray-700 dark:text-slate-200">
                     {variant.stock} uds
                   </span>
                 </span>
                 <span
                   className={cn(
                     'text-[10px] font-medium uppercase tracking-wide',
-                    stockSourceClass
+                    'text-gray-400 dark:text-slate-500'
                   )}
-                  title={
-                    variant.contificoId
-                      ? 'Stock sincronizado desde Contifico'
-                      : 'Stock local de Altosa; la variante no está mapeada a Contifico'
-                  }
+                  title="Stock almacenado en la base de datos local del ERP"
                 >
-                  {stockSource}
+                  BD ERP
                 </span>
               </div>
+            </TableCell>
+
+            {/* Última actualización */}
+            <TableCell className="whitespace-nowrap px-4 py-3 text-xs text-gray-500 dark:text-slate-400">
+              {formatLastUpdate(variant.updatedAt)}
             </TableCell>
 
             {/* Acciones */}
@@ -431,6 +308,17 @@ export function ProductVariantsPanel({
                     className="rounded p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-slate-400 dark:hover:bg-blue-900/20 dark:hover:text-blue-300"
                   >
                     <Plus className="h-4 w-4" />
+                  </button>
+                )}
+                {variant.isActive && variant.estadoId !== 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setLocationVariant(variant)}
+                    title="Asignar ubicación en bodega"
+                    aria-label="Asignar ubicación en bodega"
+                    className="rounded p-1.5 text-gray-600 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-gray-400 dark:hover:bg-blue-900/20 dark:hover:text-blue-300"
+                  >
+                    <MapPin className="h-4 w-4" />
                   </button>
                 )}
                 <button
@@ -475,22 +363,6 @@ export function ProductVariantsPanel({
         </TableRow>
       )}
 
-      {contificoVariant && (
-        <ContificoMappingDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              setContificoVariant(null);
-            }
-          }}
-          productId={product.id}
-          variantId={contificoVariant.id}
-          variantName={contificoVariant.name}
-          sku={contificoVariant.sku}
-          selectedContificoSku={contificoVariant.contificoSku ?? null}
-        />
-      )}
-
       {metaVariant && (
         <MetaMappingDialog
           open
@@ -506,8 +378,6 @@ export function ProductVariantsPanel({
           selectedRetailerId={metaVariant.metaRetailerId ?? null}
         />
       )}
-
-      <ExternalHealthDialog open={healthOpen} onOpenChange={setHealthOpen} />
 
       {qrVariant && (
         <WarehouseQrLabelDialog
@@ -530,6 +400,30 @@ export function ProductVariantsPanel({
             qrVariant.name,
             qrVariant.color
           )}
+        />
+      )}
+
+      {locationVariant && (
+        <AssignProductLocationDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setLocationVariant(null);
+            }
+          }}
+          productName={product.name}
+          productSku={product.sku}
+          variants={[
+            {
+              id: locationVariant.id,
+              sku: locationVariant.sku,
+              name: locationVariant.name,
+              stock: locationVariant.stock,
+              color: locationVariant.color,
+              imageUrl: locationVariant.imageUrl ?? product.thumbnailUrl,
+            },
+          ]}
+          initialVariantId={locationVariant.id}
         />
       )}
     </>

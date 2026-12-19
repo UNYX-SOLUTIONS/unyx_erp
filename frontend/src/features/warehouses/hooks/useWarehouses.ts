@@ -35,6 +35,7 @@ export function useCreateWarehouse() {
     onSuccess: () => {
       toast.success('Bodega registrada correctamente');
       queryClient.invalidateQueries({ queryKey: [WAREHOUSES_KEY] });
+      queryClient.invalidateQueries({ queryKey: ['branches'] });
     },
     onError: (err: unknown) => {
       const msg =
@@ -85,6 +86,7 @@ export function useDeleteWarehouse() {
     onSuccess: () => {
       toast.success('Bodega eliminada');
       queryClient.invalidateQueries({ queryKey: [WAREHOUSES_KEY] });
+      queryClient.invalidateQueries({ queryKey: ['branches'] });
     },
     onError: () => {
       toast.error('No se pudo eliminar la bodega');

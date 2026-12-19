@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, EyeOff, MoreVertical, Plus, QrCode, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, MapPin, MoreVertical, Plus, QrCode, Trash2 } from 'lucide-react';
+import { AssignProductLocationDialog } from '@/features/warehouse/components/AssignProductLocationDialog';
 import {
   WarehouseQrLabelDialog,
   formatProductVariantDescription,
@@ -39,15 +40,13 @@ export function ProductActions({ product }: { product: Product }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmPermanentOpen, setConfirmPermanentOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [assignLocationOpen, setAssignLocationOpen] = useState(false);
   const isAnnulled = product.estadoId === 3;
   const annulledCount = product.variantDetails.filter(
     (variant) => variant.estadoId === 3
   ).length;
-  const hasExternalMappings = product.variantDetails.some(
-    (variant) =>
-      Boolean(variant.contificoId) ||
-      Boolean(variant.contificoSku) ||
-      Boolean(variant.metaRetailerId)
+  const hasExternalMappings = product.variantDetails.some((variant) =>
+    Boolean(variant.metaRetailerId)
   );
 
   const openVariants = (createVariant = false) => {
@@ -109,6 +108,12 @@ export function ProductActions({ product }: { product: Product }) {
             <QrCode className="mr-2 h-4 w-4" />
             Generar código QR
           </DropdownMenuItem>
+          {!isAnnulled && (
+            <DropdownMenuItem onClick={() => setAssignLocationOpen(true)}>
+              <MapPin className="mr-2 h-4 w-4" />
+              Asignar ubicación en bodega
+            </DropdownMenuItem>
+          )}
           {!isAnnulled ? (
             <DropdownMenuItem onClick={() => openVariants(true)}>
               <Plus className="mr-2 h-4 w-4" />
@@ -144,7 +149,7 @@ export function ProductActions({ product }: { product: Product }) {
                 disabled={hasExternalMappings}
                 title={
                   hasExternalMappings
-                    ? 'Quita los mapeos de Contifico/Meta de sus variantes antes de eliminar'
+                    ? 'Quita el mapeo de Meta de sus variantes antes de eliminar'
                     : undefined
                 }
                 onClick={() => setConfirmPermanentOpen(true)}
@@ -164,8 +169,7 @@ export function ProductActions({ product }: { product: Product }) {
             <DialogTitle>Anular producto</DialogTitle>
             <DialogDescription>
               «{product.name}» y todas sus variantes pasarán a la lista de
-              anulados y se desactivarán en Contifico y Meta. No se borran de la
-              base de datos ni de los catálogos externos.
+              anulados. No se borran de la base de datos.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -197,7 +201,7 @@ export function ProductActions({ product }: { product: Product }) {
             <DialogTitle>Eliminar producto permanentemente</DialogTitle>
             <DialogDescription>
               ¿Estás seguro de eliminar permanentemente este producto? Se
-              borrará de la base de datos de Altosa junto con sus variantes y no
+              borrará de la base de datos del ERP junto con sus variantes y no
               se puede deshacer.
             </DialogDescription>
           </DialogHeader>
@@ -233,6 +237,25 @@ export function ProductActions({ product }: { product: Product }) {
         qrValue={String(product.id)}
         subtitle={qrLabelDescription}
       />
+
+      {assignLocationOpen && (
+        <AssignProductLocationDialog
+          open={assignLocationOpen}
+          onOpenChange={setAssignLocationOpen}
+          productName={product.name}
+          productSku={product.sku}
+          variants={product.variantDetails
+            .filter((variant) => variant.isActive && variant.estadoId !== 3)
+            .map((variant) => ({
+              id: variant.id,
+              sku: variant.sku,
+              name: variant.name,
+              stock: variant.stock,
+              color: variant.color,
+              imageUrl: variant.imageUrl ?? product.thumbnailUrl,
+            }))}
+        />
+      )}
     </div>
   );
 }

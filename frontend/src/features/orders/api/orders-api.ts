@@ -19,7 +19,7 @@ import type {
 
 const ORDERS_BASE = '/api/v1/orders';
 const KOMMO_BASE = '/api/v1/integrations/kommo';
-const CATALOG_BASE = '/api/v1/integrations/altosa';
+const CATALOG_BASE = '/api/v1/products';
 
 interface AltosaVariantRaw {
   id: number;
@@ -283,15 +283,12 @@ export async function searchCatalogProducts(params: {
   pageSize?: number;
 }): Promise<{ items: OrderCatalogProduct[]; meta?: PaginationMeta }> {
   const { data } = await apiClient.get<ApiResponse<CatalogProductRaw[]>>(
-    `${CATALOG_BASE}/products`,
+    CATALOG_BASE,
     {
       params: {
         page: params.page ?? 1,
-        pageSize: params.pageSize ?? 24,
+        limit: params.pageSize ?? 24,
         ...(params.search ? { search: params.search } : {}),
-        withVariants: 'true',
-        active: 'true',
-        includeInactiveVariants: 'false',
       },
     }
   );

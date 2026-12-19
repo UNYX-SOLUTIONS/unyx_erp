@@ -38,7 +38,7 @@ export function AttentionPanel({ className }: { className?: string }) {
         <footer className="flex items-center justify-between border-t border-gray-100 dark:border-slate-800 px-5 py-3">
           <span className="text-xs text-gray-500 dark:text-slate-400">Prioridad operativa alta</span>
           <Link
-            href="/ai/knowledge-base/products"
+            href="/operations/warehouse/products"
             className="flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
           >
             Ver pendientes ({ATTENTION_ITEMS.length})

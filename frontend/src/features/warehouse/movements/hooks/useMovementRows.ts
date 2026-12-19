@@ -46,9 +46,14 @@ export function useMovementRows() {
       total: rows.length,
       ingress: rows.filter((row) => row.kind === 'IN').length,
       egress: rows.filter((row) => row.kind === 'OUT').length,
-      pendingSync: rows.filter((row) => row.syncStatus === 'ERP').length,
+      adjustments: rows.filter((row) => row.kind === 'ADJUSTMENT').length,
     };
   }, [rows]);
+
+  const refetch = async () => {
+    local.reloadReservations();
+    return productsQuery.refetch();
+  };
 
   return {
     rows,
@@ -62,7 +67,7 @@ export function useMovementRows() {
     movements: local.movements,
     isLoading: productsQuery.isLoading,
     isError: productsQuery.isError,
-    refetch: productsQuery.refetch,
+    refetch,
     reloadReservations: local.reloadReservations,
   };
 }

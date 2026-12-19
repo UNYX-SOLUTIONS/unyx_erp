@@ -4,6 +4,7 @@
 
 import { Info, Loader2, PackageCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   Dialog,
   DialogContent,
@@ -106,13 +107,22 @@ export function OrderReserveConfirmDialog({
               {order.items.map((item) => (
                 <tr key={item.id} className="border-t border-gray-100 dark:border-slate-800">
                   <td className="px-3 py-2.5">
-                    <p className="font-medium text-gray-900 dark:text-slate-100">
-                      {item.productName}
-                      {item.variantName ? ` ${item.variantName}` : ''}
-                    </p>
-                    <p className="mt-0.5 text-[10px] text-gray-400 dark:text-slate-500">
-                      {item.variantSku}
-                    </p>
+                    <div className="flex items-center gap-2.5">
+                      <ProductThumbnail
+                        src={item.imageUrl}
+                        alt={item.productName}
+                        size="xs"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-medium text-gray-900 dark:text-slate-100">
+                          {item.productName}
+                          {item.variantName ? ` ${item.variantName}` : ''}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-gray-400 dark:text-slate-500">
+                          {item.variantSku}
+                        </p>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-3 py-2.5 text-right text-gray-400 dark:text-slate-500">—</td>
                   <td className="px-3 py-2.5 text-right text-gray-400 dark:text-slate-500">—</td>

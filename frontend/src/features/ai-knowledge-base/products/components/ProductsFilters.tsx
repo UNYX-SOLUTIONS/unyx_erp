@@ -13,12 +13,6 @@ const VALIDATION_OPTIONS = [
   { label: 'Requiere corrección', value: 'REQUIERE_CORRECCION' },
 ];
 
-const SYNC_OPTIONS = [
-  { label: 'Todos', value: 'all' },
-  { label: 'Sincronizado', value: 'SINCRONIZADO' },
-  { label: 'Sin sincronizar', value: 'SIN_SINCRONIZAR' },
-];
-
 const ACTIVE_OPTIONS = [
   { label: 'Activos', value: 'active' },
   { label: 'Inactivos', value: 'inactive' },
@@ -30,8 +24,6 @@ interface ProductsFiltersProps {
   onSearchChange: (value: string) => void;
   validation: string;
   onValidationChange: (value: string) => void;
-  sync: string;
-  onSyncChange: (value: string) => void;
   line: string;
   onLineChange: (value: string) => void;
   active: string;
@@ -43,8 +35,6 @@ export function ProductsFilters({
   onSearchChange,
   validation,
   onValidationChange,
-  sync,
-  onSyncChange,
   line,
   onLineChange,
   active,
@@ -96,13 +86,6 @@ export function ProductsFilters({
         value={validation}
         onChange={onValidationChange}
         className="w-48"
-      />
-      <FilterSelect
-        label="Sincronización"
-        options={SYNC_OPTIONS}
-        value={sync}
-        onChange={onSyncChange}
-        className="w-44"
       />
       <FilterSelect
         label="Categoría"

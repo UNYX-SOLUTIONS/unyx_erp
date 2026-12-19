@@ -130,7 +130,7 @@ export function InventoryVariantsPanel({
                 >
                   <GripVertical className="h-4 w-4" />
                 </span>
-                <Thumb imageUrl={variant.imageUrl} name={variant.name} />
+                <Thumb imageUrl={variant.imageUrl ?? product.imageUrl} name={variant.name} />
                 <div className="min-w-0">
                   <button
                     type="button"
@@ -169,6 +169,7 @@ export function InventoryVariantsPanel({
             </TableCell>
             <TableCell className="px-4 py-3 text-right ml-20">
               <InventoryVariantsActions
+                onManageLocations={() => onManageLocations(product, variant)}
                 onEditVariant={() => onEditVariant(product, variant)}
                 onGenerateQr={() => onGenerateQr(product, variant)}
               />

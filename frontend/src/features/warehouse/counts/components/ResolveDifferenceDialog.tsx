@@ -18,6 +18,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
+import { useInventoryProducts } from '@/features/warehouse/inventory/hooks/useInventoryData';
 import {
   Dialog,
   DialogContent,
@@ -121,6 +123,19 @@ export function ResolveDifferenceDialog({
   const [movementSearch, setMovementSearch] = useState('');
   const [selectedMovement, setSelectedMovement] =
     useState<CountExistingMovement | null>(null);
+  const inventoryProductsQuery = useInventoryProducts();
+  const imageBySku = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const product of inventoryProductsQuery.data ?? []) {
+      for (const variant of product.variants) {
+        const src = variant.imageUrl ?? product.imageUrl;
+        if (src) {
+          map.set(variant.sku.toUpperCase(), src);
+        }
+      }
+    }
+    return map;
+  }, [inventoryProductsQuery.data]);
 
   useEffect(() => {
     if (open) {
@@ -215,9 +230,15 @@ export function ResolveDifferenceDialog({
           <div className="rounded-md border border-gray-200 bg-gray-50/60 p-3 dark:border-slate-700 dark:bg-slate-800/40">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-gray-200 bg-white text-gray-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500">
-                  <Package className="h-4 w-4" />
-                </span>
+                <ProductThumbnail
+                  src={
+                    record?.imageUrl ??
+                    (record?.sku ? imageBySku.get(record.sku.toUpperCase()) : null) ??
+                    null
+                  }
+                  alt={record?.name ?? 'Producto'}
+                  size="sm"
+                />
                 <div>
                   <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
                     {record?.name ?? '—'}

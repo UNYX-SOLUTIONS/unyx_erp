@@ -41,7 +41,7 @@ const OPTIONS: Array<{
     id: 'ADJUSTMENT',
     title: 'Ajuste de inventario',
     description: 'Incrementar o disminuir las existencias físicas.',
-    tag: 'ERP + Contifico',
+    tag: 'Stock físico',
     tagClassName:
       'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
     icon: SlidersHorizontal,
@@ -50,7 +50,7 @@ const OPTIONS: Array<{
     id: 'BLOCK',
     title: 'Bloquear unidades',
     description: 'Restringir la disponibilidad de productos por daños u otros motivos.',
-    tag: 'Solo ERP',
+    tag: 'Disponibilidad',
     tagClassName:
       'border-gray-200 bg-gray-50 text-gray-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400',
     icon: Lock,
@@ -59,7 +59,7 @@ const OPTIONS: Array<{
     id: 'RELEASE',
     title: 'Liberar unidades',
     description: 'Restablecer la disponibilidad de unidades bloqueadas.',
-    tag: 'Solo ERP',
+    tag: 'Disponibilidad',
     tagClassName:
       'border-gray-200 bg-gray-50 text-gray-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400',
     icon: Unlock,
@@ -68,7 +68,7 @@ const OPTIONS: Array<{
     id: 'TRANSFER',
     title: 'Reubicar unidades',
     description: 'Trasladar productos entre ubicaciones de una misma bodega.',
-    tag: 'Solo ERP',
+    tag: 'Ubicaciones',
     tagClassName:
       'border-gray-200 bg-gray-50 text-gray-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400',
     icon: Shuffle,

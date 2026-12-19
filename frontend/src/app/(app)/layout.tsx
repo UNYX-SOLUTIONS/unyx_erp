@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Topbar } from '@/components/layout/Topbar';
+import { ModulePermissionGuard } from '@/components/layout/ModulePermissionGuard';
 import { SplashScreen } from '@/components/SplashScreen';
 import { ImpersonationBanner } from '@/features/platform/components/ImpersonationBanner';
 
@@ -38,7 +39,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           key={companyId ?? 'no-company'}
           className="flex-1 space-y-6 overflow-y-auto bg-gray-50 p-6 dark:bg-slate-950"
         >
-          {children}
+          <ModulePermissionGuard>{children}</ModulePermissionGuard>
         </main>
       </div>
     </div>

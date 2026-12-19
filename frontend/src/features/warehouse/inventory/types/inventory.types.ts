@@ -49,7 +49,10 @@ export type InventoryMovementType =
   | 'BLOCK'
   | 'RELEASE'
   | 'TRANSFER'
-  | 'INITIAL';
+  | 'INITIAL'
+  | 'IN'
+  | 'OUT'
+  | 'RETURN';
 
 export interface InventoryMovementImpact {
   physicalBefore: number;
@@ -64,8 +67,14 @@ export interface InventoryMovementImpact {
 
 export interface InventoryMovement {
   id: string;
+  code?: string;
   variantId: string;
   variantSku: string;
+  productSku?: string;
+  productName?: string;
+  variantName?: string;
+  imageUrl?: string | null;
+  category?: string | null;
   type: InventoryMovementType;
   reference: string;
   quantity: number;
@@ -74,8 +83,13 @@ export interface InventoryMovement {
   notes?: string | null;
   reason?: string | null;
   locationCode?: string | null;
+  originLocationId?: string | null;
+  destinationLocationId?: string | null;
+  originLocationCode?: string | null;
+  destinationLocationCode?: string | null;
   evidenceName?: string | null;
   sourceReference?: string | null;
+  orderNumber?: string | null;
   createdAt: string;
   impact?: InventoryMovementImpact;
 }

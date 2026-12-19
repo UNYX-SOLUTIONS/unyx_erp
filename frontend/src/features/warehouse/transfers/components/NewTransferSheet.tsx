@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
+import { useInventoryProducts } from '@/features/warehouse/inventory/hooks/useInventoryData';
 import {
   Dialog,
   DialogContent,
@@ -98,20 +100,19 @@ function formatDateLabel(value: string): string {
 function ProductThumb({
   className,
   name,
+  imageUrl,
 }: {
   className?: string;
   name: string;
+  imageUrl?: string | null;
 }) {
   return (
-    <span
-      title={name}
-      className={cn(
-        'flex h-9 w-9 shrink-0 items-center justify-center rounded border border-gray-200 bg-gray-50 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500',
-        className
-      )}
-    >
-      <Package className="h-4 w-4" />
-    </span>
+    <ProductThumbnail
+      src={imageUrl}
+      alt={name}
+      size="sm"
+      className={className}
+    />
   );
 }
 
@@ -231,6 +232,19 @@ function WarehouseRoute({
 
 export function NewTransferSheet({ open, onOpenChange }: Props) {
   const createTransfer = useTransferStore((state) => state.createTransfer);
+  const inventoryProductsQuery = useInventoryProducts();
+  const imageBySku = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const product of inventoryProductsQuery.data ?? []) {
+      for (const variant of product.variants) {
+        const src = variant.imageUrl ?? product.imageUrl;
+        if (src) {
+          map.set(variant.sku.toUpperCase(), src);
+        }
+      }
+    }
+    return map;
+  }, [inventoryProductsQuery.data]);
   const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState<Step>(1);
   const [sourceCode, setSourceCode] = useState('UIO');
@@ -664,7 +678,14 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                       key={product.id}
                       className="flex items-center gap-3 rounded-md border border-gray-200 px-3 py-2.5 dark:border-slate-700"
                     >
-                      <ProductThumb name={product.name} />
+                      <ProductThumb
+                        name={product.name}
+                        imageUrl={
+                          product.variants
+                            .map((v) => imageBySku.get(v.sku.toUpperCase()))
+                            .find(Boolean) ?? null
+                        }
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-semibold text-gray-900 dark:text-slate-100">
                           {product.name}
@@ -714,7 +735,10 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                           className="rounded-md border border-gray-200 p-3 dark:border-slate-700"
                         >
                           <div className="flex items-start gap-2.5">
-                            <ProductThumb name={line.productName} />
+                            <ProductThumb
+                              name={line.productName}
+                              imageUrl={imageBySku.get(line.sku.toUpperCase()) ?? null}
+                            />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-semibold text-gray-900 dark:text-slate-100">
                                 {line.productName}
@@ -872,6 +896,7 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                                 <div className="flex items-center gap-2">
                                   <ProductThumb
                                     name={line.productName}
+                                    imageUrl={imageBySku.get(line.sku.toUpperCase()) ?? null}
                                     className="h-7 w-7"
                                   />
                                   <div>
@@ -1080,6 +1105,7 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                         <div className="flex items-center gap-2">
                           <ProductThumb
                             name={variant.name}
+                            imageUrl={imageBySku.get(variant.sku.toUpperCase()) ?? null}
                             className="h-7 w-7"
                           />
                           <span

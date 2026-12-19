@@ -19,7 +19,10 @@ const SETTINGS_NAV: SettingsNavGroup[] = [
   },
   {
     title: 'Espacio de trabajo',
-    items: [{ title: 'Configuración del espacio', href: '/operations/settings/company' }],
+    items: [
+      { title: 'Configuración del espacio', href: '/operations/settings/company' },
+      { title: 'Bodegas', href: '/operations/settings/warehouses' },
+    ],
   },
   {
     title: 'Facturación',
@@ -53,6 +56,7 @@ export function SettingsNav() {
     user?.isSuperAdmin;
   const canManageBilling = user?.role === 'OWNER' || user?.role === 'SYSTEM';
   const restrictedGroups = new Set([
+    'Espacio de trabajo',
     'Gestión de usuarios',
     'Integraciones',
     'Facturación',

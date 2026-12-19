@@ -4,7 +4,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, Package, X } from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -79,7 +80,7 @@ export function InventoryDetailSheet({
 
   const allocations = getVariantAllocations(
     variant,
-    distributions[variant.id],
+    distributions[variant.id] ?? distributions[variant.sku],
     defaultWarehouseId
   );
   const reservedQuantity = reservedBySku[variant.sku] ?? 0;
@@ -102,18 +103,12 @@ export function InventoryDetailSheet({
 
           <div className="border-b border-gray-100 px-6 py-5 dark:border-slate-800">
             <div className="flex items-start gap-4">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800">
-                {variant.imageUrl || product.imageUrl ? (
-                  <span
-                    className="h-full w-full bg-cover bg-center"
-                    style={{
-                      backgroundImage: `url("${variant.imageUrl ?? product.imageUrl}")`,
-                    }}
-                  />
-                ) : (
-                  <Package className="h-6 w-6 text-gray-300 dark:text-slate-600" />
-                )}
-              </span>
+              <ProductThumbnail
+                src={variant.imageUrl ?? product.imageUrl}
+                alt={variant.name}
+                size="lg"
+                className="rounded-lg"
+              />
 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -123,17 +118,13 @@ export function InventoryDetailSheet({
                   <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
                     Activa
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    Sincronizado con Contifico
-                  </span>
                 </div>
                 <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
                   SKU: <span className="font-medium">{variant.sku}</span> · Producto:{' '}
                   {product.name} · {product.line ?? product.category ?? 'Sin categoría'}
                 </p>
                 <Link
-                  href="/ai-knowledge-base/products"
+                  href="/operations/warehouse/products"
                   className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"
                 >
                   Ver ficha del producto

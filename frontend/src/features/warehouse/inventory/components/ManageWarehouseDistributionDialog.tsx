@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Info, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   Dialog,
   DialogContent,
@@ -177,16 +178,11 @@ export function ManageWarehouseDistributionDialog({
 
         <div className="space-y-4 overflow-y-auto max-h-[60vh] px-2 pb-4">
           <div className="flex items-center gap-3 rounded-md border border-gray-100 bg-gray-50/60 p-3 dark:border-slate-800 dark:bg-slate-800/40">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-white text-gray-400 dark:border-slate-700 dark:bg-slate-900">
-              {variant.imageUrl ? (
-                <span
-                  className="h-full w-full bg-cover bg-center"
-                  style={{ backgroundImage: `url("${variant.imageUrl}")` }}
-                />
-              ) : (
-                <span className="text-xs">—</span>
-              )}
-            </span>
+            <ProductThumbnail
+              src={variant.imageUrl ?? product.imageUrl}
+              alt={variant.name}
+              className="h-11 w-11 bg-white dark:bg-slate-900"
+            />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                 {variant.name}

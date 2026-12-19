@@ -8,7 +8,11 @@ const passwordSchema = z
   .regex(/\d/, 'Debe contener al menos un número');
 
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email('Ingresa un correo electrónico válido.'),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3, 'Ingresa tu correo electrónico o usuario.'),
   password: z.string().min(1, 'La contraseña es requerida'),
 });
 

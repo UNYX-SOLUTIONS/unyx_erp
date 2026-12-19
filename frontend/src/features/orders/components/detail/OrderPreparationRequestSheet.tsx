@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, CircleDot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -70,6 +71,7 @@ export function OrderPreparationRequestSheet({
         productName: item.productName,
         variantName: item.variantName,
         variantSku: item.variantSku,
+        imageUrl: item.imageUrl,
         reservedQuantity: item.quantity,
         unitPrice: item.unitPrice,
       })),
@@ -327,12 +329,21 @@ export function OrderPreparationRequestSheet({
                         className="border-t border-gray-100 dark:border-slate-800"
                       >
                         <td className="px-3 py-2">
-                          <p className="font-medium text-gray-900 dark:text-slate-100">
-                            {item.productName}
-                          </p>
-                          <p className="text-[10px] text-gray-400 dark:text-slate-500">
-                            {item.variantSku}
-                          </p>
+                          <div className="flex items-center gap-2.5">
+                            <ProductThumbnail
+                              src={item.imageUrl}
+                              alt={item.productName}
+                              size="xs"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-medium text-gray-900 dark:text-slate-100">
+                                {item.productName}
+                              </p>
+                              <p className="text-[10px] text-gray-400 dark:text-slate-500">
+                                {item.variantSku}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-2 py-2 text-right text-gray-600 dark:text-slate-300">
                           {item.reservedQuantity}

@@ -1,6 +1,3 @@
-import { apiClient } from '@/lib/api-client';
-import type { ApiResponse } from '@/types/api-types';
-
 export interface ContificoSyncResult {
   products: {
     updated: number;
@@ -16,22 +13,18 @@ export interface ContificoSyncResult {
   };
 }
 
-export async function syncContificoVariant(sku: string) {
-  const response = await apiClient.post<ApiResponse<ContificoSyncResult>>(
-    '/api/v1/integrations/contifico/sync',
-    { onlySku: sku, dryRun: false },
-    { timeout: 300_000 }
-  );
-  return response.data;
+export async function syncContificoVariant(_sku: string): Promise<{
+  success: boolean;
+  data: ContificoSyncResult;
+}> {
+  throw new Error('La integración con Contifico está desconectada en el frontend.');
 }
 
-export async function syncAllContifico() {
-  const response = await apiClient.post<ApiResponse<ContificoSyncResult>>(
-    '/api/v1/integrations/contifico/sync',
-    { dryRun: false },
-    { timeout: 300_000 }
-  );
-  return response.data;
+export async function syncAllContifico(): Promise<{
+  success: boolean;
+  data: ContificoSyncResult;
+}> {
+  throw new Error('La integración con Contifico está desconectada en el frontend.');
 }
 
 export interface ContificoPushResult {
@@ -47,14 +40,12 @@ export interface ContificoPushResult {
   warnings: string[];
 }
 
-export async function pushContificoBatch(input: {
+export async function pushContificoBatch(_input: {
   cursor?: number;
   limit?: number;
-}) {
-  const response = await apiClient.post<ApiResponse<ContificoPushResult>>(
-    '/api/v1/integrations/contifico/push',
-    { ...input, dryRun: false },
-    { timeout: 180_000 }
-  );
-  return response.data;
+}): Promise<{
+  success: boolean;
+  data: ContificoPushResult;
+}> {
+  throw new Error('La integración con Contifico está desconectada en el frontend.');
 }

@@ -66,4 +66,6 @@ export function removeVariantFromProductCache(
 
 export function markProductsListStale(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['products'], refetchType: 'none' });
+  void queryClient.invalidateQueries({ queryKey: ['inventory', 'products'] });
+  void queryClient.invalidateQueries({ queryKey: ['altosa-categories'] });
 }

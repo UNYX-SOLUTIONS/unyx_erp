@@ -82,15 +82,15 @@ export function LoginForm() {
             htmlFor="email"
             className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500"
           >
-            Correo Electrónico
+            Correo o Usuario
           </label>
           <div className={inputContainerClass(hasEmailError)}>
             <Mail className="mr-3 h-5 w-5 shrink-0 text-slate-400" />
             <input
               id="email"
-              type="email"
-              autoComplete="email"
-              placeholder="nombre@empresa.com"
+              type="text"
+              autoComplete="username"
+              placeholder="nombre@empresa.com o usuario"
               className="h-full w-full bg-transparent text-[14px] font-normal text-slate-900 placeholder-slate-400 focus:outline-none"
               {...form.register('email')}
             />

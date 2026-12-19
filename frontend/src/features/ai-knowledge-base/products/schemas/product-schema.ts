@@ -3,8 +3,8 @@ import { z } from 'zod';
 export const generalSchema = z.object({
   name: z.string().trim().min(2, 'El nombre del producto es requerido'),
   sku: z.string().trim().min(2, 'El SKU es requerido'),
-  categoryId: z.number().int().positive('Selecciona una categoría'),
-  subcategoryId: z.number().int().positive('Selecciona una subcategoría'),
+  categoryId: z.number().int().min(0).optional().default(0),
+  subcategoryId: z.number().int().min(0).optional().default(0),
   line: z.string().optional().or(z.literal('')),
   category: z.string().optional().or(z.literal('')),
   subcategory: z.string().optional().or(z.literal('')),

@@ -8,6 +8,7 @@ export interface LocationProductLine {
   id: string;
   name: string;
   sku: string;
+  imageUrl?: string | null;
   physical: number;
   reserved: number;
   unavailable: number;

@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { Input } from '@/components/ui/input';
 import {
   Dialog,
@@ -97,23 +98,11 @@ function ProductThumb({
   className?: string;
 }) {
   return (
-    <span
-      className={cn(
-        'flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800',
-        className
-      )}
-    >
-      {imageUrl ? (
-        <span
-          role="img"
-          aria-label={name}
-          className="h-full w-full bg-cover bg-center"
-          style={{ backgroundImage: `url("${imageUrl}")` }}
-        />
-      ) : (
-        <Package className="h-4 w-4 text-gray-400 dark:text-slate-500" />
-      )}
-    </span>
+    <ProductThumbnail
+      src={imageUrl}
+      alt={name}
+      className={cn('h-10 w-10', className)}
+    />
   );
 }
 

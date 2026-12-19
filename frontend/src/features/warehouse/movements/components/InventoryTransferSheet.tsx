@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Paperclip, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   Dialog,
   DialogContent,
@@ -34,11 +35,7 @@ import {
   allocateReservedProportionally,
   getVariantAllocations,
 } from '@/features/warehouse/inventory/utils/inventory-local';
-import {
-  getWarehouseLocations,
-  LOCATION_DESCRIPTIONS,
-  saveWarehouseLocations,
-} from '@/features/warehouse/inventory/utils/inventory-locations';
+import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
 import { getBlockedQuantity } from '../utils/movements-local';
 
 type Step = 1 | 2 | 3;
@@ -70,11 +67,6 @@ const TRANSFER_REASONS = [
 
 const STEP_LABELS = ['Producto', 'Reubicación', 'Confirmación'];
 
-function locationDescription(code: string): string {
-  const suffix = code.slice(-2);
-  return LOCATION_DESCRIPTIONS[suffix] ?? 'Ubicación física';
-}
-
 function ProductThumb({
   imageUrl,
   name,
@@ -85,23 +77,11 @@ function ProductThumb({
   className?: string;
 }) {
   return (
-    <span
-      className={cn(
-        'flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500',
-        className
-      )}
-    >
-      {imageUrl ? (
-        <span
-          role="img"
-          aria-label={name}
-          className="h-full w-full bg-cover bg-center"
-          style={{ backgroundImage: `url("${imageUrl}")` }}
-        />
-      ) : (
-        <span className="text-xs">—</span>
-      )}
-    </span>
+    <ProductThumbnail
+      src={imageUrl}
+      alt={name}
+      className={cn('h-10 w-10', className)}
+    />
   );
 }
 
@@ -122,8 +102,9 @@ export function InventoryTransferSheet({
   const [selectedVariant, setSelectedVariant] = useState<InventoryVariant | null>(null);
   const [variantProduct, setVariantProduct] = useState<InventoryProduct | null>(null);
   const [variantChoice, setVariantChoice] = useState<string | null>(null);
+  const storeLocations = useLocationStore((state) => state.locations);
+  const fetchLocations = useLocationStore((state) => state.fetchLocations);
   const [warehouseId, setWarehouseId] = useState('');
-  const [locations, setLocations] = useState<Record<string, number>>({});
   const [originCode, setOriginCode] = useState('');
   const [destinationCode, setDestinationCode] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -142,16 +123,16 @@ export function InventoryTransferSheet({
       setVariantProduct(null);
       setVariantChoice(null);
       setWarehouseId('');
-      setLocations({});
       setOriginCode('');
       setDestinationCode('');
       setQuantity('1');
       setReason(TRANSFER_REASONS[0]);
       setNotes('');
       setEvidenceName(null);
+      void fetchLocations(true).catch(() => undefined);
     }
     wasOpenRef.current = open;
-  }, [open]);
+  }, [fetchLocations, open]);
 
   const query = search.trim().toLowerCase();
   const results = useMemo(() => {
@@ -176,7 +157,7 @@ export function InventoryTransferSheet({
   const allocations = selectedVariant
     ? getVariantAllocations(
         selectedVariant,
-        distributions[selectedVariant.id],
+        distributions[selectedVariant.id] ?? distributions[selectedVariant.sku],
         defaultWarehouseId
       )
     : [];
@@ -198,75 +179,97 @@ export function InventoryTransferSheet({
   const available = Math.max(0, physical - reserved - unavailable);
   const warehouse = warehouses.find((item) => item.id === warehouseId) ?? null;
 
-  const locationEntries = Object.entries(locations).filter(([, qty]) => qty >= 0);
-  const positiveLocationEntries = locationEntries.filter(([, qty]) => qty > 0);
-  const locationReservedShares = allocateReservedProportionally(
-    reserved,
-    positiveLocationEntries.map(([code, qty]) => ({
-      warehouseId: code,
-      quantity: qty,
-    }))
+  const warehouseLocations = useMemo(() => {
+    if (!warehouse) return [];
+    const codeUpper = warehouse.code.toUpperCase();
+    const cityLower = (warehouse.city ?? '').trim().toLowerCase();
+    const skuUpper = selectedVariant?.sku.toUpperCase() ?? '';
+    return storeLocations
+      .filter(
+        (loc) =>
+          loc.status === 'ACTIVE' &&
+          (loc.warehouseCode.toUpperCase() === codeUpper ||
+            (cityLower.length > 0 && loc.warehouseCity.trim().toLowerCase() === cityLower))
+      )
+      .map((loc) => {
+        const line = skuUpper
+          ? loc.products.find((p) => p.sku.toUpperCase() === skuUpper)
+          : undefined;
+        const locPhysical = line?.physical ?? 0;
+        const locReserved = line?.reserved ?? 0;
+        const locUnavailable = line?.unavailable ?? 0;
+        const locAvailable =
+          typeof line?.available === 'number'
+            ? line.available
+            : Math.max(0, locPhysical - locReserved - locUnavailable);
+        return {
+          id: loc.id,
+          code: loc.code,
+          name: loc.name,
+          description: [loc.zone, loc.name].filter(Boolean).join(' · ') || 'Ubicación física',
+          physical: locPhysical,
+          reserved: locReserved,
+          unavailable: locUnavailable,
+          available: locAvailable,
+        };
+      })
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }, [selectedVariant?.sku, storeLocations, warehouse]);
+
+  const positiveLocations = useMemo(
+    () => warehouseLocations.filter((loc) => loc.physical > 0),
+    [warehouseLocations]
   );
-  const locationUnavailableShares = allocateReservedProportionally(
-    unavailable,
-    positiveLocationEntries.map(([code, qty]) => ({
-      warehouseId: code,
-      quantity: qty,
-    }))
-  );
-  const originPhysical = locations[originCode] ?? 0;
-  const originIndex = positiveLocationEntries.findIndex(([code]) => code === originCode);
-  const originReserved =
-    originIndex >= 0 ? locationReservedShares[originIndex] ?? 0 : 0;
-  const originUnavailable =
-    originIndex >= 0 ? locationUnavailableShares[originIndex] ?? 0 : 0;
-  const originAvailable = Math.max(
-    0,
-    originPhysical - originReserved - originUnavailable
-  );
-  const destinationPhysical = locations[destinationCode] ?? 0;
+
+  useEffect(() => {
+    if (!warehouse || !selectedVariant) return;
+    if (
+      !originCode ||
+      !positiveLocations.some((loc) => loc.code === originCode)
+    ) {
+      const nextOrigin = positiveLocations[0]?.code ?? '';
+      setOriginCode(nextOrigin);
+      const nextDest =
+        warehouseLocations.find((loc) => loc.code !== nextOrigin)?.code ?? '';
+      setDestinationCode(nextDest);
+    } else if (
+      !destinationCode ||
+      destinationCode === originCode ||
+      !warehouseLocations.some((loc) => loc.code === destinationCode)
+    ) {
+      setDestinationCode(
+        warehouseLocations.find((loc) => loc.code !== originCode)?.code ?? ''
+      );
+    }
+  }, [destinationCode, originCode, positiveLocations, selectedVariant, warehouse, warehouseLocations]);
+
+  const originLocation =
+    warehouseLocations.find((loc) => loc.code === originCode) ?? null;
+  const destinationLocation =
+    warehouseLocations.find((loc) => loc.code === destinationCode) ?? null;
+  const originPhysical = originLocation?.physical ?? 0;
+  const originAvailable = originLocation?.available ?? 0;
+  const destinationPhysical = destinationLocation?.physical ?? 0;
   const quantityNumber = Number(quantity);
   const canContinue =
     Boolean(selectedVariant) &&
     Boolean(warehouse) &&
-    Boolean(originCode) &&
-    Boolean(destinationCode) &&
-    originCode !== destinationCode &&
+    Boolean(originLocation) &&
+    Boolean(destinationLocation) &&
+    originLocation?.id !== destinationLocation?.id &&
     Number.isFinite(quantityNumber) &&
     quantityNumber > 0 &&
     quantityNumber <= originAvailable;
 
-  const initLocations = (variant: InventoryVariant, nextWarehouse: Warehouse) => {
-    const variantAllocations = getVariantAllocations(
-      variant,
-      distributions[variant.id],
-      defaultWarehouseId
-    );
-    const total =
-      variantAllocations.find(
-        (allocation) => allocation.warehouseId === nextWarehouse.id
-      )?.quantity ?? 0;
-    const map = getWarehouseLocations(
-      variant.id,
-      nextWarehouse.id,
-      nextWarehouse.code,
-      total
-    );
-    setLocations(map);
-    const codes = Object.keys(map);
-    const origin =
-      codes.find((code) => (map[code] ?? 0) > 0) ?? codes[0] ?? '';
-    setOriginCode(origin);
-    setDestinationCode(codes.find((code) => code !== origin) ?? '');
-    setQuantity('1');
-  };
+  const locationDescription = (code: string) =>
+    warehouseLocations.find((loc) => loc.code === code)?.description ?? 'Ubicación física';
 
   const selectVariant = (product: InventoryProduct, variant: InventoryVariant) => {
     setSelectedProduct(product);
     setSelectedVariant(variant);
     const variantAllocations = getVariantAllocations(
       variant,
-      distributions[variant.id],
+      distributions[variant.id] ?? distributions[variant.sku],
       defaultWarehouseId
     );
     const allocatedWarehouse = variantAllocations[0]
@@ -277,11 +280,12 @@ export function InventoryTransferSheet({
     const targetWarehouse = allocatedWarehouse ?? warehouses[0] ?? null;
     if (targetWarehouse) {
       setWarehouseId(targetWarehouse.id);
-      initLocations(variant, targetWarehouse);
     } else {
       setWarehouseId('');
-      setLocations({});
     }
+    setOriginCode('');
+    setDestinationCode('');
+    setQuantity('1');
     setVariantProduct(null);
     setVariantChoice(null);
     setStep(1);
@@ -293,30 +297,41 @@ export function InventoryTransferSheet({
       return;
     }
     setWarehouseId(nextWarehouseId);
-    initLocations(selectedVariant, nextWarehouse);
+    setOriginCode('');
+    setDestinationCode('');
+    setQuantity('1');
   };
 
   const handleTransfer = () => {
-    if (!selectedVariant || !warehouse || !canContinue) {
+    if (
+      !selectedVariant ||
+      !warehouse ||
+      !originLocation ||
+      !destinationLocation ||
+      !canContinue
+    ) {
       toast.error('Completa la reubicación antes de registrarla.');
       return;
     }
-    const nextLocations = {
-      ...locations,
-      [originCode]: Math.max(0, (locations[originCode] ?? 0) - quantityNumber),
-      [destinationCode]: (locations[destinationCode] ?? 0) + quantityNumber,
-    };
-    saveWarehouseLocations(selectedVariant.id, warehouse.id, nextLocations);
     onRegister({
       type: 'TRANSFER',
       variantId: selectedVariant.id,
       variantSku: selectedVariant.sku,
+      productSku: selectedProduct?.sku ?? '',
+      productName: selectedProduct?.name ?? selectedVariant.name,
+      variantName: selectedVariant.name,
+      imageUrl: selectedVariant.imageUrl ?? selectedProduct?.imageUrl ?? null,
+      category: selectedProduct?.line ?? selectedProduct?.category ?? null,
       quantity: quantityNumber,
       warehouseId: warehouse.id,
       reference: `REU-${Date.now().toString().slice(-6)}`,
       reason,
-      locationCode: destinationCode,
-      notes: `${originCode} → ${destinationCode}${
+      locationCode: destinationLocation.code,
+      originLocationId: originLocation.id,
+      destinationLocationId: destinationLocation.id,
+      originLocationCode: originLocation.code,
+      destinationLocationCode: destinationLocation.code,
+      notes: `${originLocation.code} → ${destinationLocation.code}${
         notes.trim() ? ` · ${notes.trim()}` : ''
       }${evidenceName ? ` · Evidencia: ${evidenceName}` : ''}`,
       evidenceName,
@@ -623,50 +638,65 @@ export function InventoryTransferSheet({
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
                     Ubicaciones
                   </p>
-                  <div className="space-y-1">
-                    <p className="text-[10px] text-gray-500 dark:text-slate-400">
-                      Ubicación de origen
+                  {warehouseLocations.length < 2 ? (
+                    <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                      Esta bodega necesita al menos 2 ubicaciones activas registradas
+                      en base de datos para realizar una reubicación.
                     </p>
-                    <select
-                      value={originCode}
-                      onChange={(event) => setOriginCode(event.target.value)}
-                      className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    >
-                      {positiveLocationEntries.map(([code]) => (
-                        <option key={code} value={code}>
-                          {code} · {locationDescription(code)}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-[10px] text-gray-400 dark:text-slate-500">
-                      {originCode} · {locationDescription(originCode)}. Stock físico:{' '}
-                      {numberFormatter.format(originPhysical)} unidades · Disponible para
-                      reubicar: {numberFormatter.format(originAvailable)} unidades.
+                  ) : positiveLocations.length === 0 ? (
+                    <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                      Esta variante aún no tiene unidades ubicadas en{' '}
+                      {warehouse.code}. Asigna una ubicación primero desde
+                      Inventario o Productos.
                     </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] text-gray-500 dark:text-slate-400">
-                      Ubicación de destino
-                    </p>
-                    <select
-                      value={destinationCode}
-                      onChange={(event) => setDestinationCode(event.target.value)}
-                      className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    >
-                      {locationEntries
-                        .filter(([code]) => code !== originCode)
-                        .map(([code]) => (
-                          <option key={code} value={code}>
-                            {code} · {locationDescription(code)}
-                          </option>
-                        ))}
-                    </select>
-                    <p className="text-[10px] text-gray-400 dark:text-slate-500">
-                      {destinationCode} · {locationDescription(destinationCode)}. Stock
-                      físico actual: {numberFormatter.format(destinationPhysical)}{' '}
-                      unidades.
-                    </p>
-                  </div>
+                  ) : (
+                    <>
+                      <div className="space-y-1">
+                        <p className="text-[10px] text-gray-500 dark:text-slate-400">
+                          Ubicación de origen
+                        </p>
+                        <select
+                          value={originCode}
+                          onChange={(event) => setOriginCode(event.target.value)}
+                          className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          {positiveLocations.map((loc) => (
+                            <option key={loc.id} value={loc.code}>
+                              {loc.code} · {loc.description}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-[10px] text-gray-400 dark:text-slate-500">
+                          {originCode} · {locationDescription(originCode)}. Stock físico:{' '}
+                          {numberFormatter.format(originPhysical)} unidades · Disponible para
+                          reubicar: {numberFormatter.format(originAvailable)} unidades.
+                        </p>
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-[10px] text-gray-500 dark:text-slate-400">
+                          Ubicación de destino
+                        </p>
+                        <select
+                          value={destinationCode}
+                          onChange={(event) => setDestinationCode(event.target.value)}
+                          className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          {warehouseLocations
+                            .filter((loc) => loc.code !== originCode)
+                            .map((loc) => (
+                              <option key={loc.id} value={loc.code}>
+                                {loc.code} · {loc.description}
+                              </option>
+                            ))}
+                        </select>
+                        <p className="text-[10px] text-gray-400 dark:text-slate-500">
+                          {destinationCode} · {locationDescription(destinationCode)}. Stock
+                          físico actual: {numberFormatter.format(destinationPhysical)}{' '}
+                          unidades.
+                        </p>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <div className="space-y-1">

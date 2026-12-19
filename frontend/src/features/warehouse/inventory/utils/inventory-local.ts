@@ -153,17 +153,14 @@ export function readLocalReservations(): InventoryLocalReservation[] {
 }
 
 export function getVariantAllocations(
-  variant: InventoryVariant,
+  _variant: InventoryVariant,
   saved: Record<string, number> | undefined,
-  defaultWarehouseId: string | null
+  _defaultWarehouseId?: string | null
 ): WarehouseAllocation[] {
   if (saved && Object.keys(saved).length > 0) {
     return Object.entries(saved)
       .filter(([, quantity]) => quantity > 0)
       .map(([warehouseId, quantity]) => ({ warehouseId, quantity }));
-  }
-  if (variant.physicalStock > 0 && defaultWarehouseId) {
-    return [{ warehouseId: defaultWarehouseId, quantity: variant.physicalStock }];
   }
   return [];
 }

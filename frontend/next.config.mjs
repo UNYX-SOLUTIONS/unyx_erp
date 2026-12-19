@@ -9,6 +9,7 @@ const nextConfig = {
     ? { output: 'standalone' }
     : {}),
   images: {
+    unoptimized: true,
     remotePatterns: [
       { protocol: 'http', hostname: 'localhost' },
       { protocol: 'https', hostname: '**.unyxsolutions.com' },

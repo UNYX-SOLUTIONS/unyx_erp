@@ -229,11 +229,6 @@ export function VariantsTab({
               initialTemplate={product.variants[index]?.kommoTemplate ?? null}
               initialMetaRetailerId={product.variants[index]?.metaRetailerId ?? null}
               initialMetaMappingLocked={product.variants[index]?.metaMappingLocked ?? false}
-              initialContificoId={product.variants[index]?.contificoId ?? null}
-              initialContificoSku={product.variants[index]?.contificoSku ?? null}
-              initialContificoMappingLocked={
-                product.variants[index]?.contificoMappingLocked ?? false
-              }
               isFocused={
                 (focusVariantId != null &&
                   product.variants[index]?.id === focusVariantId) ||

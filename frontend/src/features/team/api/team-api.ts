@@ -4,6 +4,7 @@ import type {
   AddWorkspaceMemberPayload,
   CreateTeamUserPayload,
   TeamUser,
+  UpdateTeamUserPayload,
 } from '../types/team-types';
 
 export const teamApi = {
@@ -14,6 +15,14 @@ export const teamApi = {
 
   createUser: async (input: CreateTeamUserPayload) => {
     const response = await apiClient.post<ApiResponse<TeamUser>>('/api/v1/users', input);
+    return response.data;
+  },
+
+  updateUser: async (userId: string, input: UpdateTeamUserPayload) => {
+    const response = await apiClient.patch<ApiResponse<TeamUser>>(
+      `/api/v1/users/${encodeURIComponent(userId)}`,
+      input
+    );
     return response.data;
   },
 

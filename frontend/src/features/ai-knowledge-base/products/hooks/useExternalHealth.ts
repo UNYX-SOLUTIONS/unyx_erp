@@ -13,6 +13,7 @@ export function useExternalHealth() {
   return useQuery({
     queryKey: ['external-health'],
     queryFn: () => getExternalHealth(),
+    enabled: false,
     staleTime: 120_000,
     refetchOnWindowFocus: false,
   });

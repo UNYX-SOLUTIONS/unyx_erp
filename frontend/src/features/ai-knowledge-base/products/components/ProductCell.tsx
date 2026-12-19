@@ -1,25 +1,17 @@
-import Image from 'next/image';
-import { ChevronRight, Package } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import type { Product } from '../types/product.types';
 
 export function ProductCell({ product }: { product: Product }) {
+  const imageSrc =
+    product.thumbnailUrl ??
+    product.variantDetails.find((variant) => Boolean(variant.imageUrl?.trim()))
+      ?.imageUrl ??
+    null;
   return (
     <div className="flex items-center gap-3">
       <ChevronRight className="h-4 w-4 shrink-0 text-gray-400 transition-transform duration-200 group-data-[expanded=true]:rotate-90 dark:text-slate-500" />
-      {product.thumbnailUrl ? (
-        <Image
-          src={product.thumbnailUrl}
-          alt={product.name}
-          width={48}
-          height={48}
-          sizes="48px"
-          className="h-12 w-12 shrink-0 rounded-md border border-gray-200 object-cover dark:border-slate-800"
-        />
-      ) : (
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-gray-200 dark:border-slate-800 bg-gray-100 dark:bg-slate-800 text-gray-400 dark:text-slate-500">
-          <Package className="h-5 w-5" />
-        </span>
-      )}
+      <ProductThumbnail src={imageSrc} alt={product.name} size="md" />
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-sm font-medium text-gray-900 dark:text-slate-100">

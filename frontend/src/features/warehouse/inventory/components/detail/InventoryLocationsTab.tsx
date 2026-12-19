@@ -2,9 +2,10 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  ChevronRight,
   Download,
   Eye,
   History,
@@ -22,6 +23,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
 import type { Warehouse } from '@/features/warehouses/types/warehouse-types';
 import { cn } from '@/lib/utils';
 import type {
@@ -51,10 +53,107 @@ export function InventoryLocationsTab({
 }: Props) {
   const router = useRouter();
   const [selectedWarehouse, setSelectedWarehouse] = useState<'all' | string>('all');
+  const [expandedIds, setExpandedIds] = useState<string[]>([]);
+
+  const locations = useLocationStore((state) => state.locations);
+  const locationsLoaded = useLocationStore((state) => state.loaded);
+  const locationsLoading = useLocationStore((state) => state.isLoading);
+  const fetchLocations = useLocationStore((state) => state.fetchLocations);
+
+  useEffect(() => {
+    if (!locationsLoaded) {
+      void fetchLocations().catch(() => undefined);
+    }
+  }, [fetchLocations, locationsLoaded]);
+
+  const toggleWarehouse = (warehouseId: string) => {
+    setExpandedIds((current) =>
+      current.includes(warehouseId)
+        ? current.filter((id) => id !== warehouseId)
+        : [...current, warehouseId]
+    );
+  };
+
   const warehouseById = useMemo(
     () => new Map(warehouses.map((warehouse) => [warehouse.id, warehouse])),
     [warehouses]
   );
+
+  const skuUpper = variant.sku.toUpperCase();
+
+  const getWarehouseLocations = (warehouseId: string, allocationQuantity: number) => {
+    const warehouse = warehouseById.get(warehouseId);
+    if (!warehouse) {
+      return {
+        matchedLocations: [] as Array<{
+          id: string;
+          code: string;
+          name: string;
+          meta: string;
+          physical: number;
+          reserved: number;
+          unavailable: number;
+          available: number;
+        }>,
+        locatedTotal: 0,
+        unlocatedInWarehouse: Math.max(0, allocationQuantity),
+      };
+    }
+    const codeUpper = warehouse.code.toUpperCase();
+    const cityLower = (warehouse.city ?? '').trim().toLowerCase();
+    const matchedLocations = locations
+      .filter(
+        (location) =>
+          location.warehouseCode.toUpperCase() === codeUpper ||
+          (cityLower.length > 0 &&
+            location.warehouseCity.trim().toLowerCase() === cityLower)
+      )
+      .map((location) => {
+        const line = location.products.find(
+          (candidate) => candidate.sku.toUpperCase() === skuUpper
+        );
+        if (!line || line.physical <= 0) {
+          return null;
+        }
+        const metaParts = [
+          location.zone,
+          location.rack ? `Rack ${location.rack}` : '',
+          location.level ? `Nivel ${location.level}` : '',
+        ].filter(Boolean);
+        return {
+          id: location.id,
+          code: location.code,
+          name: location.name,
+          meta: metaParts.join(' · '),
+          physical: line.physical,
+          reserved: line.reserved,
+          unavailable: line.unavailable,
+          available:
+            typeof line.available === 'number'
+              ? line.available
+              : Math.max(0, line.physical - line.reserved - line.unavailable),
+        };
+      })
+      .filter(
+        (
+          item
+        ): item is {
+          id: string;
+          code: string;
+          name: string;
+          meta: string;
+          physical: number;
+          reserved: number;
+          unavailable: number;
+          available: number;
+        } => Boolean(item)
+      )
+      .sort((a, b) => a.code.localeCompare(b.code));
+
+    const locatedTotal = matchedLocations.reduce((sum, item) => sum + item.physical, 0);
+    const unlocatedInWarehouse = Math.max(0, allocationQuantity - locatedTotal);
+    return { matchedLocations, locatedTotal, unlocatedInWarehouse };
+  };
   const reservedShares = allocateReservedProportionally(reservedQuantity, allocations);
   const assigned = allocations.reduce((sum, allocation) => sum + allocation.quantity, 0);
   const unassigned = Math.max(0, variant.physicalStock - assigned);
@@ -172,93 +271,246 @@ export function InventoryLocationsTab({
                 (item) => item.warehouseId === allocation.warehouseId
               );
               const reserved = reservedShares[index] ?? 0;
+              const isExpanded = expandedIds.includes(allocation.warehouseId);
+              const { matchedLocations, unlocatedInWarehouse } =
+                getWarehouseLocations(allocation.warehouseId, allocation.quantity);
+              const summaryLabel =
+                matchedLocations.length > 0
+                  ? `${matchedLocations.length} ${
+                      matchedLocations.length === 1 ? 'ubicación' : 'ubicaciones'
+                    }`
+                  : 'Sin ubicaciones asignadas';
               return (
-                <tr
-                  key={allocation.warehouseId}
-                  className="border-t border-gray-100 dark:border-slate-800"
-                >
-                  <td className="px-3 py-2.5">
-                    <p className="font-medium text-gray-800 dark:text-slate-200">
-                      {warehouse?.code ?? 'Bodega'} · {warehouse?.name ?? allocation.warehouseId}
-                    </p>
-                    <p className="text-[10px] text-gray-400 dark:text-slate-500">
-                      {warehouse?.city ?? 'Sin ciudad'}
-                    </p>
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-gray-800 dark:text-slate-200">
-                    {numberFormatter.format(allocation.quantity)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-gray-500 dark:text-slate-400">
-                    {numberFormatter.format(reserved)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-gray-400 dark:text-slate-500">
-                    0
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-semibold text-gray-900 dark:text-slate-100">
-                    {numberFormatter.format(Math.max(0, allocation.quantity - reserved))}
-                  </td>
-                  <td className="px-2 py-2.5 text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="Acciones de ubicación"
-                          className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:text-slate-500 dark:hover:bg-slate-800"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onClick={() =>
-                            router.push(
-                              `/operations/warehouse/locations${
-                                warehouse?.code
-                                  ? `?bodega=${encodeURIComponent(warehouse.code)}`
-                                  : ''
-                              }`
-                            )
-                          }
-                        >
-                          <Eye className="mr-2 h-4 w-4" />
-                          Ver ubicaciones de la bodega
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            onManageLocations(allocation.warehouseId)
-                          }
-                        >
-                          <Shuffle className="mr-2 h-4 w-4" />
-                          Gestionar ubicaciones
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={onViewHistory}>
-                          <History className="mr-2 h-4 w-4" />
-                          Ver historial
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            toast('Código QR', {
-                              description: 'La etiqueta QR se habilitará con el módulo de ubicaciones.',
-                            })
-                          }
-                        >
-                          <QrCode className="mr-2 h-4 w-4" />
-                          Ver código QR
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            toast('Etiqueta QR', {
-                              description: 'La descarga se habilitará con el módulo de ubicaciones.',
-                            })
-                          }
-                        >
-                          <Download className="mr-2 h-4 w-4" />
-                          Descargar etiqueta QR
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </td>
-                </tr>
+                <Fragment key={allocation.warehouseId}>
+                  <tr
+                    onClick={() => toggleWarehouse(allocation.warehouseId)}
+                    aria-expanded={isExpanded}
+                    className="cursor-pointer border-t border-gray-100 transition-colors hover:bg-gray-50/80 dark:border-slate-800 dark:hover:bg-slate-800/40"
+                  >
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-start gap-2">
+                        <ChevronRight
+                          className={cn(
+                            'mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition-transform',
+                            isExpanded && 'rotate-90 text-blue-600 dark:text-blue-400'
+                          )}
+                        />
+                        <div className="min-w-0">
+                          <p className="font-medium text-gray-800 dark:text-slate-200">
+                            {warehouse?.code ?? 'Bodega'} ·{' '}
+                            {warehouse?.name ?? allocation.warehouseId}
+                          </p>
+                          <p className="text-[10px] text-gray-400 dark:text-slate-500">
+                            {warehouse?.city ?? 'Sin ciudad'} · {summaryLabel}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-gray-800 dark:text-slate-200">
+                      {numberFormatter.format(allocation.quantity)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-gray-500 dark:text-slate-400">
+                      {numberFormatter.format(reserved)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-gray-400 dark:text-slate-500">
+                      0
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold text-gray-900 dark:text-slate-100">
+                      {numberFormatter.format(Math.max(0, allocation.quantity - reserved))}
+                    </td>
+                    <td
+                      className="px-2 py-2.5 text-right"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label="Acciones de ubicación"
+                            className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:text-slate-500 dark:hover:bg-slate-800"
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={() =>
+                              router.push(
+                                `/operations/warehouse/locations${
+                                  warehouse?.code
+                                    ? `?bodega=${encodeURIComponent(warehouse.code)}`
+                                    : ''
+                                }`
+                              )
+                            }
+                          >
+                            <Eye className="mr-2 h-4 w-4" />
+                            Ver ubicaciones de la bodega
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              onManageLocations(allocation.warehouseId)
+                            }
+                          >
+                            <Shuffle className="mr-2 h-4 w-4" />
+                            Gestionar ubicaciones
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={onViewHistory}>
+                            <History className="mr-2 h-4 w-4" />
+                            Ver historial
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              toast('Código QR', {
+                                description: 'La etiqueta QR se habilitará con el módulo de ubicaciones.',
+                              })
+                            }
+                          >
+                            <QrCode className="mr-2 h-4 w-4" />
+                            Ver código QR
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              toast('Etiqueta QR', {
+                                description: 'La descarga se habilitará con el módulo de ubicaciones.',
+                              })
+                            }
+                          >
+                            <Download className="mr-2 h-4 w-4" />
+                            Descargar etiqueta QR
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
+                  </tr>
+                  {isExpanded && (
+                    <tr className="border-t border-gray-100 bg-gray-50/70 dark:border-slate-800 dark:bg-slate-900/60">
+                      <td colSpan={6} className="px-4 py-3">
+                        {locationsLoading && !locationsLoaded ? (
+                          <p className="py-2 text-center text-[11px] text-gray-500 dark:text-slate-400">
+                            Cargando ubicaciones de la bodega...
+                          </p>
+                        ) : matchedLocations.length === 0 &&
+                          unlocatedInWarehouse === 0 ? (
+                          <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-gray-200 bg-white px-4 py-4 text-center dark:border-slate-700 dark:bg-slate-900">
+                            <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                              No hay unidades ubicadas en esta bodega.
+                            </p>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                onManageLocations(allocation.warehouseId)
+                              }
+                              className="h-7 gap-1.5 text-[11px]"
+                            >
+                              <SlidersHorizontal className="h-3 w-3" />
+                              Gestionar ubicaciones
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="overflow-hidden rounded-md border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                            <table className="w-full text-[11px]">
+                              <thead className="bg-gray-50 text-[9px] uppercase tracking-wider text-gray-500 dark:bg-slate-800/60 dark:text-slate-400">
+                                <tr>
+                                  <th className="px-3 py-1.5 text-left font-medium">
+                                    Ubicación
+                                  </th>
+                                  <th className="px-2 py-1.5 text-right font-medium">
+                                    Físico
+                                  </th>
+                                  <th className="px-2 py-1.5 text-right font-medium">
+                                    Reservado
+                                  </th>
+                                  <th className="px-2 py-1.5 text-right font-medium">
+                                    No disponible
+                                  </th>
+                                  <th className="px-3 py-1.5 text-right font-medium">
+                                    Disponible
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
+                                {matchedLocations.map((loc) => (
+                                  <tr key={loc.id}>
+                                    <td className="px-3 py-2">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                                          {loc.code}
+                                        </span>
+                                        <span className="font-medium text-gray-700 dark:text-slate-200">
+                                          {loc.name}
+                                        </span>
+                                      </div>
+                                      {loc.meta && (
+                                        <p className="mt-0.5 text-[10px] text-gray-400 dark:text-slate-500">
+                                          {loc.meta}
+                                        </p>
+                                      )}
+                                    </td>
+                                    <td className="px-2 py-2 text-right font-medium text-gray-800 dark:text-slate-200">
+                                      {numberFormatter.format(loc.physical)}
+                                    </td>
+                                    <td className="px-2 py-2 text-right text-gray-500 dark:text-slate-400">
+                                      {numberFormatter.format(loc.reserved)}
+                                    </td>
+                                    <td className="px-2 py-2 text-right text-gray-400 dark:text-slate-500">
+                                      {numberFormatter.format(loc.unavailable)}
+                                    </td>
+                                    <td className="px-3 py-2 text-right font-semibold text-blue-600 dark:text-blue-400">
+                                      {numberFormatter.format(loc.available)}
+                                    </td>
+                                  </tr>
+                                ))}
+                                {unlocatedInWarehouse > 0 && (
+                                  <tr className="bg-amber-50/70 dark:bg-amber-500/10">
+                                    <td className="px-3 py-2">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex items-center gap-1.5">
+                                          <MapPin className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                                          <span className="font-medium text-amber-800 dark:text-amber-300">
+                                            Sin ubicación
+                                          </span>
+                                          <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80">
+                                            Pendientes de ubicar en esta bodega
+                                          </span>
+                                        </div>
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() =>
+                                            onManageLocations(allocation.warehouseId)
+                                          }
+                                          className="h-6 border-amber-300 bg-white px-2 text-[10px] font-medium text-amber-800 hover:bg-amber-50 dark:border-amber-500/40 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-500/10"
+                                        >
+                                          Ubicar
+                                        </Button>
+                                      </div>
+                                    </td>
+                                    <td className="px-2 py-2 text-right font-semibold text-amber-700 dark:text-amber-300">
+                                      {numberFormatter.format(unlocatedInWarehouse)}
+                                    </td>
+                                    <td className="px-2 py-2 text-right text-amber-700/70 dark:text-amber-400/70">
+                                      0
+                                    </td>
+                                    <td className="px-2 py-2 text-right text-amber-700/70 dark:text-amber-400/70">
+                                      0
+                                    </td>
+                                    <td className="px-3 py-2 text-right font-semibold text-amber-700 dark:text-amber-300">
+                                      {numberFormatter.format(unlocatedInWarehouse)}
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
           </tbody>

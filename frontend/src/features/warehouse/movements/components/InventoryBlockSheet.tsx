@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Paperclip, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   Dialog,
   DialogContent,
@@ -23,6 +24,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
+import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
 import type { Warehouse } from '@/features/warehouses/types/warehouse-types';
 import { cn } from '@/lib/utils';
 import type {
@@ -34,6 +36,7 @@ import {
   allocateReservedProportionally,
   getVariantAllocations,
 } from '@/features/warehouse/inventory/utils/inventory-local';
+import { getBlockedQuantity } from '../utils/movements-local';
 
 type Step = 1 | 2 | 3;
 
@@ -45,6 +48,7 @@ interface Props {
   distributions: Record<string, Record<string, number>>;
   defaultWarehouseId: string | null;
   reservedBySku: Record<string, number>;
+  movements: InventoryMovement[];
   onRegister: (
     input: Omit<InventoryMovement, 'id' | 'responsible' | 'createdAt'> & {
       responsible?: string;
@@ -68,23 +72,11 @@ function ProductThumb({
   className?: string;
 }) {
   return (
-    <span
-      className={cn(
-        'flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500',
-        className
-      )}
-    >
-      {imageUrl ? (
-        <span
-          role="img"
-          aria-label={name}
-          className="h-full w-full bg-cover bg-center"
-          style={{ backgroundImage: `url("${imageUrl}")` }}
-        />
-      ) : (
-        <span className="text-xs">—</span>
-      )}
-    </span>
+    <ProductThumbnail
+      src={imageUrl}
+      alt={name}
+      className={cn('h-10 w-10', className)}
+    />
   );
 }
 
@@ -96,6 +88,7 @@ export function InventoryBlockSheet({
   distributions,
   defaultWarehouseId,
   reservedBySku,
+  movements,
   onRegister,
 }: Props) {
   const [step, setStep] = useState<Step>(1);
@@ -110,6 +103,8 @@ export function InventoryBlockSheet({
   const [reason, setReason] = useState(REASONS[0]);
   const [notes, setNotes] = useState('');
   const [evidenceName, setEvidenceName] = useState<string | null>(null);
+  const storeLocations = useLocationStore((state) => state.locations);
+  const fetchLocations = useLocationStore((state) => state.fetchLocations);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
 
@@ -127,9 +122,10 @@ export function InventoryBlockSheet({
       setReason(REASONS[0]);
       setNotes('');
       setEvidenceName(null);
+      void fetchLocations(true).catch(() => undefined);
     }
     wasOpenRef.current = open;
-  }, [open]);
+  }, [fetchLocations, open]);
 
   const query = search.trim().toLowerCase();
   const results = useMemo(() => {
@@ -154,7 +150,7 @@ export function InventoryBlockSheet({
   const allocations = selectedVariant
     ? getVariantAllocations(
         selectedVariant,
-        distributions[selectedVariant.id],
+        distributions[selectedVariant.id] ?? distributions[selectedVariant.sku],
         defaultWarehouseId
       )
     : [];
@@ -170,9 +166,26 @@ export function InventoryBlockSheet({
     (allocation) => allocation.warehouseId === warehouseId
   );
   const reserved = selectedIndex >= 0 ? reservedShares[selectedIndex] ?? 0 : 0;
-  const unavailable = 0;
+  const unavailable = selectedVariant
+    ? getBlockedQuantity(movements, selectedVariant.sku, warehouseId)
+    : 0;
   const available = Math.max(0, physical - reserved - unavailable);
   const warehouse = warehouses.find((item) => item.id === warehouseId) ?? null;
+
+  const warehouseLocations = useMemo(() => {
+    if (!warehouse) return [];
+    const codeUpper = warehouse.code.toUpperCase();
+    const cityLower = (warehouse.city ?? '').trim().toLowerCase();
+    return storeLocations
+      .filter(
+        (loc) =>
+          loc.status === 'ACTIVE' &&
+          (loc.warehouseCode.toUpperCase() === codeUpper ||
+            (cityLower.length > 0 && loc.warehouseCity.trim().toLowerCase() === cityLower))
+      )
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }, [storeLocations, warehouse]);
+
   const quantityNumber = Number(blockQuantity);
   const canContinue =
     Boolean(selectedVariant) &&
@@ -186,7 +199,7 @@ export function InventoryBlockSheet({
     setSelectedVariant(variant);
     const variantAllocations = getVariantAllocations(
       variant,
-      distributions[variant.id],
+      distributions[variant.id] ?? distributions[variant.sku],
       defaultWarehouseId
     );
     const firstAllocation = variantAllocations[0];
@@ -198,7 +211,7 @@ export function InventoryBlockSheet({
       null;
     if (targetWarehouse) {
       setWarehouseId(targetWarehouse.id);
-      setLocationCode(`${targetWarehouse.code}-01`);
+      setLocationCode('');
     } else {
       setWarehouseId('');
       setLocationCode('');
@@ -210,8 +223,7 @@ export function InventoryBlockSheet({
 
   const changeWarehouse = (nextWarehouseId: string) => {
     setWarehouseId(nextWarehouseId);
-    const nextWarehouse = warehouses.find((item) => item.id === nextWarehouseId);
-    setLocationCode(nextWarehouse ? `${nextWarehouse.code}-01` : '');
+    setLocationCode('');
   };
 
   const handleBlock = () => {
@@ -223,6 +235,11 @@ export function InventoryBlockSheet({
       type: 'BLOCK',
       variantId: selectedVariant.id,
       variantSku: selectedVariant.sku,
+      productSku: selectedProduct?.sku ?? '',
+      productName: selectedProduct?.name ?? selectedVariant.name,
+      variantName: selectedVariant.name,
+      imageUrl: selectedVariant.imageUrl ?? selectedProduct?.imageUrl ?? null,
+      category: selectedProduct?.line ?? selectedProduct?.category ?? null,
       quantity: quantityNumber,
       warehouseId: warehouse.id,
       reference: `BLQ-${Date.now().toString().slice(-6)}`,
@@ -230,7 +247,7 @@ export function InventoryBlockSheet({
         evidenceName ? ` · Evidencia: ${evidenceName}` : ''
       }`,
       reason,
-      locationCode,
+      locationCode: locationCode || null,
       evidenceName,
       impact: {
         physicalBefore: physical,
@@ -540,9 +557,12 @@ export function InventoryBlockSheet({
                     onChange={(event) => setLocationCode(event.target.value)}
                     className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
-                    <option value={`${warehouse.code}-01`}>
-                      {warehouse.code}-01 · Principal
-                    </option>
+                    <option value="">Sin ubicación específica</option>
+                    {warehouseLocations.map((loc) => (
+                      <option key={loc.id} value={loc.code}>
+                        {loc.code} · {loc.name}
+                      </option>
+                    ))}
                   </select>
                   <p className="text-[10px] text-gray-400 dark:text-slate-500">
                     Existen {numberFormatter.format(available)} unidades disponibles para
@@ -760,7 +780,7 @@ export function InventoryBlockSheet({
                     El bloqueo se registrará en UNYX ERP sin modificar las existencias físicas.
                   </span>
                   <span className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[9px] font-medium dark:border-slate-700 dark:bg-slate-900">
-                    Solo ERP
+                    ERP
                   </span>
                 </div>
               </>

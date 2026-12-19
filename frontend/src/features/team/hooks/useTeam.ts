@@ -4,7 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/lib/utils';
 import { teamApi } from '../api/team-api';
-import type { AddWorkspaceMemberPayload, CreateTeamUserPayload } from '../types/team-types';
+import type {
+  AddWorkspaceMemberPayload,
+  CreateTeamUserPayload,
+  UpdateTeamUserPayload,
+} from '../types/team-types';
 
 const USERS_KEY = ['team-users'];
 const ROLES_KEY = ['company-roles'];
@@ -29,6 +33,28 @@ export function useCreateTeamUser() {
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error, 'No se pudo crear el usuario'));
+    },
+  });
+}
+
+export function useUpdateTeamUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, input }: { userId: string; input: UpdateTeamUserPayload }) =>
+      teamApi.updateUser(userId, input),
+    onSuccess: (_response, variables) => {
+      void queryClient.invalidateQueries({ queryKey: USERS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ROLES_KEY });
+      if (variables.input.password) {
+        toast.success('Contraseña actualizada correctamente');
+      } else if (variables.input.isActive !== undefined) {
+        toast.success(variables.input.isActive ? 'Usuario activado' : 'Usuario desactivado');
+      } else {
+        toast.success('Usuario actualizado correctamente');
+      }
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'No se pudo actualizar el usuario'));
     },
   });
 }

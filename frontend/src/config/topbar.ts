@@ -26,23 +26,21 @@ export const TOPBAR_PAGE_CONFIG: Record<string, TopbarPageConfig> = {
     action: 'sync-knowledge',
     actionMeta: 'Última sincronización: 21 Sep 2026, 16:32',
   },
-  '/ai/knowledge-base/products': {
+  '/operations/warehouse/products': {
     breadcrumb: [
       { label: 'Inicio', href: '/operations/dashboard' },
-      { label: 'Base de conocimiento', href: '/ai/knowledge-base/summary' },
+      { label: 'Bodega', href: '/operations/warehouse/inventory' },
       { label: 'Productos' },
     ],
-    badge: 'KB-02 · Módulo IA',
-    badgeTone: 'blue',
-    subtitle: 'Base de conocimiento · Productos',
+    subtitle: 'Bodega · Productos',
   },
-  '/ai/knowledge-base/categories': {
+  '/operations/warehouse/categories': {
     breadcrumb: [
       { label: 'Inicio', href: '/operations/dashboard' },
-      { label: 'Base de conocimiento', href: '/ai/knowledge-base/summary' },
+      { label: 'Bodega', href: '/operations/warehouse/inventory' },
       { label: 'Categorías' },
     ],
-    subtitle: 'Base de conocimiento · Categorías',
+    subtitle: 'Bodega · Categorías',
   },
   '/operations/settings/integrations/meta': {
     breadcrumb: [

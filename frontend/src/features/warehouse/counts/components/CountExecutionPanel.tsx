@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
+import { useInventoryProducts } from '@/features/warehouse/inventory/hooks/useInventoryData';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -137,12 +139,16 @@ function locationMeta(
   };
 }
 
-function ProductCell({ record }: { record: CountRecord }) {
+function ProductCell({
+  record,
+  imageSrc,
+}: {
+  record: CountRecord;
+  imageSrc: string | null;
+}) {
   return (
     <div className="flex items-center gap-2">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-gray-200 bg-gray-50 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
-        <Package className="h-4 w-4" />
-      </span>
+      <ProductThumbnail src={imageSrc} alt={record.name} size="xs" />
       <div className="min-w-0">
         <p className="truncate text-[11px] font-medium text-gray-900 dark:text-slate-100">
           {record.name}
@@ -172,6 +178,19 @@ export function CountExecutionPanel({
   const [executionFilter, setExecutionFilter] =
     useState<ExecutionFilter>('ALL');
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('ALL');
+  const inventoryProductsQuery = useInventoryProducts();
+  const imageBySku = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const product of inventoryProductsQuery.data ?? []) {
+      for (const variant of product.variants) {
+        const src = variant.imageUrl ?? product.imageUrl;
+        if (src) {
+          map.set(variant.sku.toUpperCase(), src);
+        }
+      }
+    }
+    return map;
+  }, [inventoryProductsQuery.data]);
 
   const isReview =
     count.status === 'REVIEW' || count.status === 'COMPLETED';
@@ -513,7 +532,14 @@ export function CountExecutionPanel({
                         className="border-t border-gray-100 dark:border-slate-800"
                       >
                         <td className="px-3 py-2">
-                          <ProductCell record={record} />
+                          <ProductCell
+                          record={record}
+                          imageSrc={
+                            record.imageUrl ??
+                            imageBySku.get(record.sku.toUpperCase()) ??
+                            null
+                          }
+                        />
                         </td>
                         <td className="px-3 py-2 text-right text-gray-700 dark:text-slate-300">
                           {numberFormatter.format(record.expected)}
@@ -665,7 +691,14 @@ export function CountExecutionPanel({
                         className="border-t border-gray-100 dark:border-slate-800"
                       >
                         <td className="px-3 py-2">
-                          <ProductCell record={record} />
+                          <ProductCell
+                          record={record}
+                          imageSrc={
+                            record.imageUrl ??
+                            imageBySku.get(record.sku.toUpperCase()) ??
+                            null
+                          }
+                        />
                         </td>
                         <td className="px-3 py-2 text-center">
                           <input

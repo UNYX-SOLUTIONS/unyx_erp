@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -387,18 +388,11 @@ export function RegisterReceptionSheet({
                       className="space-y-3 rounded-md border border-gray-200 p-3 dark:border-slate-700"
                     >
                       <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800">
-                          {row.item.imageUrl ? (
-                            <span
-                              className="h-full w-full bg-cover bg-center"
-                              style={{
-                                backgroundImage: `url("${row.item.imageUrl}")`,
-                              }}
-                            />
-                          ) : (
-                            <Package className="h-4 w-4 text-gray-400 dark:text-slate-500" />
-                          )}
-                        </span>
+                        <ProductThumbnail
+                          src={row.item.imageUrl}
+                          alt={row.item.productName}
+                          className="h-10 w-10"
+                        />
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
                             {row.item.productName}
@@ -563,18 +557,11 @@ export function RegisterReceptionSheet({
                     className="space-y-3 rounded-md border border-gray-200 p-3 dark:border-slate-700"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800">
-                        {row.item.imageUrl ? (
-                          <span
-                            className="h-full w-full bg-cover bg-center"
-                            style={{
-                              backgroundImage: `url("${row.item.imageUrl}")`,
-                            }}
-                          />
-                        ) : (
-                          <Package className="h-4 w-4 text-gray-400 dark:text-slate-500" />
-                        )}
-                      </span>
+                      <ProductThumbnail
+                        src={row.item.imageUrl}
+                        alt={row.item.productName}
+                        className="h-10 w-10"
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
                           {row.item.productName}

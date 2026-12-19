@@ -28,13 +28,30 @@ import {
 } from '../hooks/useRoles';
 import {
   ACTION_LABELS,
+  MODULE_DESCRIPTIONS,
   MODULE_LABELS,
+  SIDEBAR_MODULES,
   type CustomRoleItem,
   type ModulePermissionsMap,
   type PermissionAction,
 } from '../types/roles-types';
 
 const DEFAULT_ACTIONS: PermissionAction[] = ['view', 'create', 'edit', 'update', 'delete'];
+const SIDEBAR_MODULE_SET = new Set<string>(SIDEBAR_MODULES);
+
+function filterSidebarPermissions(raw: ModulePermissionsMap | undefined): ModulePermissionsMap {
+  if (!raw) {
+    return {};
+  }
+  const next: ModulePermissionsMap = {};
+  for (const mod of SIDEBAR_MODULES) {
+    const actions = raw[mod];
+    if (actions && actions.length > 0) {
+      next[mod] = actions;
+    }
+  }
+  return next;
+}
 
 export function RolesSettings() {
   const { user } = useCurrentUser();
@@ -52,7 +69,14 @@ export function RolesSettings() {
   const deleteRole = useDeleteCustomRole();
 
   const roles = rolesQuery.data?.customRoles ?? [];
-  const availableModules = modulesQuery.data?.modules ?? [];
+  const availableModules = useMemo(() => {
+    const fromApi = modulesQuery.data?.modules ?? [];
+    const allowed = new Set(fromApi.filter((item) => SIDEBAR_MODULE_SET.has(item)));
+    if (allowed.size === 0) {
+      return [...SIDEBAR_MODULES];
+    }
+    return SIDEBAR_MODULES.filter((mod) => allowed.has(mod));
+  }, [modulesQuery.data?.modules]);
   const availableActions = modulesQuery.data?.actions ?? DEFAULT_ACTIONS;
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -84,7 +108,7 @@ export function RolesSettings() {
       setKeyInput(selectedRole.key);
       setDescription(selectedRole.description ?? '');
       setIsActive(selectedRole.isActive);
-      setPermissions(selectedRole.permissions ?? {});
+      setPermissions(filterSidebarPermissions(selectedRole.permissions));
     }
   }, [isCreating, selectedRole]);
 
@@ -168,7 +192,8 @@ export function RolesSettings() {
       return;
     }
 
-    const modules = Object.keys(permissions);
+    const cleanedPermissions = filterSidebarPermissions(permissions);
+    const modules = Object.keys(cleanedPermissions);
     if (isCreating || !selectedRole) {
       createRole.mutate(
         {
@@ -177,7 +202,7 @@ export function RolesSettings() {
           description: description.trim() || null,
           isActive,
           modules,
-          permissions,
+          permissions: cleanedPermissions,
         },
         {
           onSuccess: (response) => {
@@ -196,7 +221,7 @@ export function RolesSettings() {
         description: description.trim() || null,
         isActive,
         modules,
-        permissions,
+        permissions: cleanedPermissions,
       },
     });
   };
@@ -409,10 +434,19 @@ export function RolesSettings() {
                         return (
                           <TableRow key={moduleName}>
                             <TableCell className="font-medium">
-                              <span>{MODULE_LABELS[moduleName] ?? moduleName}</span>
-                              <span className="ml-2 font-mono text-[11px] text-muted-foreground">
-                                {moduleName}
-                              </span>
+                              <div className="flex flex-col">
+                                <span className="flex items-center gap-2">
+                                  <span>{MODULE_LABELS[moduleName] ?? moduleName}</span>
+                                  <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                                    {moduleName}
+                                  </span>
+                                </span>
+                                {MODULE_DESCRIPTIONS[moduleName] && (
+                                  <span className="mt-0.5 text-xs font-normal text-muted-foreground">
+                                    {MODULE_DESCRIPTIONS[moduleName]}
+                                  </span>
+                                )}
+                              </div>
                             </TableCell>
                             <TableCell className="text-center">
                               <Checkbox

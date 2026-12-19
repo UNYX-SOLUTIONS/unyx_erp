@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -633,9 +634,11 @@ export function LocationDetailPage({ locationId }: Props) {
                       >
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-gray-200 bg-gray-50 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
-                              <Package className="h-4 w-4" />
-                            </span>
+                            <ProductThumbnail
+                              src={product.imageUrl}
+                              alt={product.name}
+                              size="xs"
+                            />
                             <div>
                               <p className="font-medium text-gray-800 dark:text-slate-200">
                                 {product.name}

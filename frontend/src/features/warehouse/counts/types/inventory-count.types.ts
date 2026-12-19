@@ -25,6 +25,7 @@ export interface CountRecord {
   variantId: string;
   name: string;
   sku: string;
+  imageUrl?: string | null;
   expected: number;
   counted: number | null;
   isFinding: boolean;

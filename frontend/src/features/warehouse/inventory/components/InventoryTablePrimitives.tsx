@@ -2,8 +2,7 @@
 
 'use client';
 
-import Image from 'next/image';
-import { Package } from 'lucide-react';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { cn } from '@/lib/utils';
 import type {
   InventoryProduct,
@@ -40,7 +39,11 @@ export function variantCodes(
   codeById: Map<string, string>
 ): string[] {
   return getWarehouseCodes(
-    getVariantAllocations(variant, distributions[variant.id], defaultWarehouseId),
+    getVariantAllocations(
+      variant,
+      distributions[variant.id] ?? distributions[variant.sku],
+      defaultWarehouseId
+    ),
     codeById
   );
 }
@@ -74,33 +77,7 @@ export function Thumb({
   name: string;
   size?: 'sm' | 'md';
 }) {
-  const dimension = size === 'md' ? 'h-12 w-12' : 'h-9 w-9';
-  const pixels = size === 'md' ? 48 : 36;
-
-  if (imageUrl) {
-    return (
-      <Image
-        src={imageUrl}
-        alt={name}
-        width={pixels}
-        height={pixels}
-        sizes={`${pixels}px`}
-        className={`${dimension} shrink-0 rounded-md border border-gray-200 object-cover dark:border-slate-800`}
-      />
-    );
-  }
-
-  return (
-    <span
-      className={`${dimension} flex shrink-0 items-center justify-center rounded-md border border-gray-200 ${
-        size === 'md'
-          ? 'bg-gray-100 dark:bg-slate-800'
-          : 'bg-gray-50 dark:bg-slate-800'
-      } text-gray-400 dark:border-slate-800 dark:text-slate-500`}
-    >
-      <Package className={size === 'md' ? 'h-5 w-5' : 'h-4 w-4'} />
-    </span>
-  );
+  return <ProductThumbnail src={imageUrl} alt={name} size={size} />;
 }
 
 export function CodeChips({ codes }: { codes: string[] }) {

@@ -101,7 +101,7 @@ export function buildMovementRows({
     }
   }
 
-  const rows: Omit<MovementRow, 'code'>[] = [];
+  const rows: Array<Omit<MovementRow, 'code'> & { code?: string }> = [];
   const cumulativeReserved = new Map<string, number>();
 
   const sortedReservations = [...reservations].sort(
@@ -115,7 +115,7 @@ export function buildMovementRows({
     const allocations = variant
       ? getVariantAllocations(
           variant,
-          distributions[variant.id],
+          distributions[variant.id] ?? distributions[variant.sku],
           defaultWarehouseId
         ).sort((a, b) => b.quantity - a.quantity)
       : [];
@@ -124,7 +124,6 @@ export function buildMovementRows({
       ? warehouseById.get(primaryAllocation.warehouseId) ?? null
       : null;
     const physical = variant?.physicalStock ?? 0;
-    const currentReserved = reservedBySku[reservation.variantSku] ?? 0;
     const beforeReserved = cumulativeReserved.get(reservation.variantSku) ?? 0;
     const afterReserved = beforeReserved + reservation.reservedQuantity;
     cumulativeReserved.set(reservation.variantSku, afterReserved);
@@ -146,7 +145,7 @@ export function buildMovementRows({
       quantity: reservation.reservedQuantity,
       reference: reservation.orderNumber,
       responsible: 'Asesor',
-      syncStatus: 'CONTIFICO',
+      syncStatus: 'ERP',
       origin: 'Módulo de Pedidos',
       notes: `Reserva generada desde el pedido ${reservation.orderNumber}.`,
       orderNumber: reservation.orderNumber,
@@ -175,36 +174,45 @@ export function buildMovementRows({
       : null;
     const physical = variant?.physicalStock ?? 0;
     const reserved = variant ? reservedBySku[variant.sku] ?? 0 : 0;
-    const kind =
+    const kind: MovementRow['kind'] =
       movement.type === 'ADJUSTMENT'
         ? 'ADJUSTMENT'
         : movement.type === 'BLOCK'
           ? 'BLOCK'
           : movement.type === 'RELEASE'
             ? 'RELEASE'
-            : 'TRANSFER';
+            : movement.type === 'IN' || movement.type === 'INITIAL' || movement.type === 'RETURN'
+              ? 'IN'
+              : movement.type === 'OUT'
+                ? 'OUT'
+                : movement.type === 'RESERVATION'
+                  ? 'RESERVATION'
+                  : movement.type === 'AUTHORIZATION'
+                    ? 'AUTHORIZATION'
+                    : 'TRANSFER';
 
     rows.push({
       id: movement.id,
+      code: movement.code,
       kind,
       occurredAt: movement.createdAt,
-      productName: product?.name ?? movement.variantSku,
-      productSku: product?.sku ?? '',
+      productName: movement.productName ?? product?.name ?? movement.variantSku,
+      productSku: movement.productSku ?? product?.sku ?? '',
       variantId: variant?.id ?? movement.variantId,
       variantSku: movement.variantSku,
-      variantName: variant?.name ?? '',
-      imageUrl: variant?.imageUrl ?? product?.imageUrl ?? null,
-      category: product?.line ?? product?.category ?? null,
+      variantName: movement.variantName ?? variant?.name ?? '',
+      imageUrl: movement.imageUrl ?? variant?.imageUrl ?? product?.imageUrl ?? null,
+      category: movement.category ?? product?.line ?? product?.category ?? null,
       warehouseId: warehouse?.id ?? null,
       warehouseCode: warehouse?.code ?? null,
       warehouseName: warehouse?.name ?? null,
       quantity: movement.quantity,
       reference: movement.reference,
       responsible: movement.responsible,
-      syncStatus: movement.type === 'ADJUSTMENT' ? 'CONTIFICO' : 'ERP',
+      syncStatus: 'ERP',
       origin: 'Módulo de Bodega',
       notes: movement.notes || movement.reference,
-      orderNumber: null,
+      orderNumber: movement.orderNumber ?? null,
       impact:
         movement.impact ?? {
           ...emptyImpact(),
@@ -224,6 +232,8 @@ export function buildMovementRows({
 
   return sorted.map((row, index) => ({
     ...row,
-    code: `MOV-${String(85 + sorted.length - 1 - index).padStart(4, '0')}`,
+    code:
+      row.code?.trim() ||
+      `MOV-${String(85 + sorted.length - 1 - index).padStart(4, '0')}`,
   }));
 }

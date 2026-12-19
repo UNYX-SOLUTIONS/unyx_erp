@@ -16,6 +16,7 @@ export interface TeamUser {
   branchId: string | null;
   membershipId: string;
   email: string;
+  username: string;
   firstName: string;
   lastName: string;
   role: CompanyRole;
@@ -37,6 +38,15 @@ export interface CreateTeamUserPayload {
   role?: WorkspaceMemberRole;
   customRoleKey?: string | null;
   branchId?: string;
+}
+
+export interface UpdateTeamUserPayload {
+  firstName?: string;
+  lastName?: string;
+  password?: string;
+  role?: WorkspaceMemberRole;
+  customRoleKey?: string | null;
+  isActive?: boolean;
 }
 
 export interface AddWorkspaceMemberPayload {

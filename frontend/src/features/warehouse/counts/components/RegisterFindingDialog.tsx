@@ -13,6 +13,8 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
+import { useInventoryProducts } from '@/features/warehouse/inventory/hooks/useInventoryData';
 import {
   Dialog,
   DialogContent,
@@ -53,6 +55,19 @@ export function RegisterFindingDialog({
   const [quantity, setQuantity] = useState('1');
   const [observation, setObservation] = useState('');
   const [evidenceName, setEvidenceName] = useState<string | null>(null);
+  const inventoryProductsQuery = useInventoryProducts();
+  const imageBySku = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const product of inventoryProductsQuery.data ?? []) {
+      for (const variant of product.variants) {
+        const src = variant.imageUrl ?? product.imageUrl;
+        if (src) {
+          map.set(variant.sku.toUpperCase(), src);
+        }
+      }
+    }
+    return map;
+  }, [inventoryProductsQuery.data]);
 
   useEffect(() => {
     if (open) {
@@ -135,9 +150,11 @@ export function RegisterFindingDialog({
 
           {selected ? (
             <div className="flex items-center gap-2.5 rounded-md border border-gray-200 px-3 py-2.5 dark:border-slate-700">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-gray-200 bg-gray-50 text-amber-500 dark:border-slate-700 dark:bg-slate-800">
-                <Package className="h-4 w-4" />
-              </span>
+              <ProductThumbnail
+                src={imageBySku.get(selected.sku.toUpperCase()) ?? null}
+                alt={selected.name}
+                size="xs"
+              />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
                   {selected.name}
@@ -196,7 +213,11 @@ export function RegisterFindingDialog({
                         }}
                         className="flex w-full items-center gap-2 border-b border-gray-100 px-3 py-2 text-left last:border-0 hover:bg-gray-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
                       >
-                        <Package className="h-4 w-4 text-gray-400" />
+                        <ProductThumbnail
+                          src={imageBySku.get(product.sku.toUpperCase()) ?? null}
+                          alt={product.name}
+                          size="xs"
+                        />
                         <div>
                           <p className="text-[10px] font-semibold text-gray-800 dark:text-slate-200">
                             {product.name}

@@ -25,6 +25,7 @@ import { DataTablePagination } from '@/components/data-table/DataTablePagination
 import { FilterSelect } from '@/components/filters/FilterSelect';
 import { SearchInput } from '@/components/filters/SearchInput';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +34,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { useMovementRows } from '../hooks/useMovementRows';
-import type { MovementKind, MovementRow, MovementSyncStatus } from '../types/movement.types';
+import type { MovementKind, MovementRow } from '../types/movement.types';
 import { InventoryAdjustmentSheet } from './InventoryAdjustmentSheet';
 import { InventoryBlockSheet } from './InventoryBlockSheet';
 import { InventoryReleaseSheet } from './InventoryReleaseSheet';
@@ -90,22 +91,6 @@ const KIND_META: Record<
     label: 'Ajuste',
     icon: SlidersHorizontal,
     className: 'text-amber-600 dark:text-amber-400',
-  },
-};
-
-const SYNC_META: Record<
-  MovementSyncStatus,
-  { label: string; dot: string; className: string }
-> = {
-  CONTIFICO: {
-    label: 'Sincronizado',
-    dot: 'bg-emerald-500',
-    className: 'text-emerald-700 dark:text-emerald-300',
-  },
-  ERP: {
-    label: 'Solo ERP',
-    dot: 'bg-gray-400',
-    className: 'text-gray-500 dark:text-slate-400',
   },
 };
 
@@ -175,7 +160,6 @@ export function MovementsPageContent() {
   const [warehouseFilter, setWarehouseFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState<'all' | MovementKind>('all');
   const [period, setPeriod] = useState<'30' | '90' | 'all'>('30');
-  const [syncFilter, setSyncFilter] = useState<'all' | MovementSyncStatus>('all');
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState<MovementRow | null>(null);
@@ -204,9 +188,6 @@ export function MovementsPageContent() {
       if (kindFilter !== 'all' && row.kind !== kindFilter) {
         return false;
       }
-      if (syncFilter !== 'all' && row.syncStatus !== syncFilter) {
-        return false;
-      }
       if (cutoff && new Date(row.occurredAt).getTime() < cutoff) {
         return false;
       }
@@ -228,7 +209,7 @@ export function MovementsPageContent() {
       }
       return true;
     });
-  }, [kindFilter, period, rows, search, syncFilter, warehouseFilter]);
+  }, [kindFilter, period, rows, search, warehouseFilter]);
 
   const pageRows = filtered.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
   const resetPage = () => setPageIndex(0);
@@ -244,7 +225,6 @@ export function MovementsPageContent() {
       'Cantidad',
       'Referencia',
       'Responsable',
-      'Sincronización',
     ];
     const lines = [header.join(',')];
     for (const row of filtered) {
@@ -259,7 +239,6 @@ export function MovementsPageContent() {
           quantityLabel(row),
           row.reference,
           row.responsible,
-          SYNC_META[row.syncStatus].label,
         ]
           .map((value) => `"${String(value).replace(/"/g, '""')}"`)
           .join(',')
@@ -295,9 +274,9 @@ export function MovementsPageContent() {
       className: 'text-red-600 dark:text-red-300',
     },
     {
-      label: 'Pendientes de sincronización',
-      value: summary.pendingSync,
-      icon: RefreshCw,
+      label: 'Ajustes',
+      value: summary.adjustments,
+      icon: SlidersHorizontal,
       className: 'text-amber-600 dark:text-amber-300',
       filter: true,
     },
@@ -315,10 +294,6 @@ export function MovementsPageContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Conectado con Contifico
-          </span>
           <Button variant="outline" size="sm" onClick={exportCsv} className="gap-1.5">
             <Download className="h-3.5 w-3.5" />
             Exportar
@@ -352,7 +327,7 @@ export function MovementsPageContent() {
                     <button
                       type="button"
                       onClick={() => {
-                        setSyncFilter('ERP');
+                        setKindFilter('ADJUSTMENT');
                         resetPage();
                       }}
                       className="text-[10px] font-medium text-blue-600 hover:underline dark:text-blue-400"
@@ -427,20 +402,6 @@ export function MovementsPageContent() {
           }}
           className="w-44"
         />
-        <FilterSelect
-          label="Sync"
-          options={[
-            { label: 'Todas', value: 'all' },
-            { label: 'Sincronizado', value: 'CONTIFICO' },
-            { label: 'Solo ERP', value: 'ERP' },
-          ]}
-          value={syncFilter}
-          onChange={(value) => {
-            setSyncFilter(value as 'all' | MovementSyncStatus);
-            resetPage();
-          }}
-          className="w-40"
-        />
         <Button
           variant="ghost"
           size="sm"
@@ -449,7 +410,6 @@ export function MovementsPageContent() {
             setWarehouseFilter('all');
             setKindFilter('all');
             setPeriod('30');
-            setSyncFilter('all');
             resetPage();
           }}
           className="gap-1.5 text-gray-500 hover:text-gray-700 dark:text-slate-400"
@@ -472,7 +432,6 @@ export function MovementsPageContent() {
                   'Cantidad',
                   'Referencia',
                   'Responsable',
-                  'Sincronización',
                   '',
                 ].map((header) => (
                   <th
@@ -487,13 +446,13 @@ export function MovementsPageContent() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-xs text-gray-500 dark:text-slate-400">
+                  <td colSpan={8} className="px-4 py-12 text-center text-xs text-gray-500 dark:text-slate-400">
                     Cargando movimientos...
                   </td>
                 </tr>
               ) : isError ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center">
+                  <td colSpan={8} className="px-4 py-12 text-center">
                     <p className="text-xs text-gray-500 dark:text-slate-400">
                       No se pudieron cargar los movimientos.
                     </p>
@@ -510,7 +469,7 @@ export function MovementsPageContent() {
                 </tr>
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-14 text-center">
+                  <td colSpan={8} className="px-4 py-14 text-center">
                     <ArrowLeftRight className="mx-auto mb-2 h-7 w-7 text-gray-300 dark:text-slate-600" />
                     <p className="text-sm font-medium text-gray-700 dark:text-slate-200">
                       Sin movimientos
@@ -524,7 +483,6 @@ export function MovementsPageContent() {
                 pageRows.map((row) => {
                   const kindMeta = KIND_META[row.kind];
                   const Icon = kindMeta.icon;
-                  const syncMeta = SYNC_META[row.syncStatus];
                   return (
                     <tr
                       key={row.id}
@@ -541,16 +499,11 @@ export function MovementsPageContent() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800">
-                            {row.imageUrl ? (
-                              <span
-                                className="h-full w-full bg-cover bg-center"
-                                style={{ backgroundImage: `url("${row.imageUrl}")` }}
-                              />
-                            ) : (
-                              <Package className="h-3.5 w-3.5 text-gray-400 dark:text-slate-500" />
-                            )}
-                          </span>
+                          <ProductThumbnail
+                            src={row.imageUrl}
+                            alt={row.productName}
+                            size="xs"
+                          />
                           <div>
                             <p className="text-xs font-medium text-gray-900 dark:text-slate-100">
                               {row.productName}
@@ -578,12 +531,6 @@ export function MovementsPageContent() {
                       </td>
                       <td className="px-4 py-3 text-xs text-gray-600 dark:text-slate-300">
                         {row.responsible}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={cn('inline-flex items-center gap-1.5 text-[10px]', syncMeta.className)}>
-                          <span className={cn('h-1.5 w-1.5 rounded-full', syncMeta.dot)} />
-                          {syncMeta.label}
-                        </span>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <DropdownMenu>
@@ -619,17 +566,6 @@ export function MovementsPageContent() {
                                 Ver pedido de origen
                               </DropdownMenuItem>
                             )}
-                            <DropdownMenuItem
-                              onClick={() =>
-                                toast('Sincronización', {
-                                  description:
-                                    'La consulta de sincronización con Contifico se conectará al backend.',
-                                })
-                              }
-                            >
-                              <RefreshCw className="mr-2 h-4 w-4" />
-                              Consultar sincronización
-                            </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </td>
@@ -701,6 +637,7 @@ export function MovementsPageContent() {
         distributions={distributions}
         defaultWarehouseId={defaultWarehouseId}
         reservedBySku={reservedBySku}
+        movements={movements}
         onRegister={registerMovement}
       />
 

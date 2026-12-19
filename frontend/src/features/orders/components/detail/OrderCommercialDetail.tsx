@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -87,11 +88,20 @@ function ProductsTable({ items }: { items: OrderItemDto[] }) {
               className="border-b border-gray-100 last:border-0 dark:border-slate-800"
             >
               <td className="px-4 py-3">
-                <div className="text-[13px] font-medium text-gray-900 dark:text-slate-100">
-                  {item.productName}
-                </div>
-                <div className="text-[10px] text-blue-600 dark:text-blue-400">
-                  {item.productSku}
+                <div className="flex items-center gap-3">
+                  <ProductThumbnail
+                    src={item.imageUrl}
+                    alt={item.productName}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium text-gray-900 dark:text-slate-100">
+                      {item.productName}
+                    </div>
+                    <div className="text-[10px] text-blue-600 dark:text-blue-400">
+                      {item.productSku}
+                    </div>
+                  </div>
                 </div>
               </td>
               <td className="px-4 py-3">

@@ -3,10 +3,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { warehouseOpsApi } from '@/features/warehouse/api/warehouse-ops-api';
+import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
 import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
 import { getApiErrorMessage } from '@/lib/utils';
 import { fetchInventoryProducts } from '../api/inventory-api';
@@ -16,7 +17,6 @@ import type {
   InventoryVariant,
   WarehouseAllocation,
 } from '../types/inventory.types';
-import { readLocalReservations } from '../utils/inventory-local';
 
 export function useInventoryProducts() {
   return useQuery({
@@ -35,15 +35,13 @@ export function useInventoryWarehouses() {
 }
 
 export function useInventoryLocalState() {
+  const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const [distributions, setDistributions] = useState<
     Record<string, Record<string, number>>
   >({});
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [dbReservations, setDbReservations] = useState<InventoryLocalReservation[]>([]);
-  const [sessionReservations, setSessionReservations] = useState<
-    InventoryLocalReservation[]
-  >([]);
 
   const syncFromServer = useCallback(async () => {
     try {
@@ -57,12 +55,10 @@ export function useInventoryLocalState() {
   }, []);
 
   const reloadReservations = useCallback(() => {
-    setSessionReservations(readLocalReservations());
     void syncFromServer();
   }, [syncFromServer]);
 
   useEffect(() => {
-    setSessionReservations(readLocalReservations());
     void syncFromServer();
 
     const handleFocus = () => reloadReservations();
@@ -79,16 +75,7 @@ export function useInventoryLocalState() {
     };
   }, [reloadReservations, syncFromServer]);
 
-  const reservations = useMemo(() => {
-    const merged = new Map<string, InventoryLocalReservation>();
-    for (const item of dbReservations) {
-      merged.set(`${item.orderNumber}:${item.variantSku}`, item);
-    }
-    for (const item of sessionReservations) {
-      merged.set(`${item.orderNumber}:${item.variantSku}`, item);
-    }
-    return Array.from(merged.values());
-  }, [dbReservations, sessionReservations]);
+  const reservations = dbReservations;
 
   const responsible =
     [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
@@ -138,6 +125,9 @@ export function useInventoryLocalState() {
         setDistributions(serverState.distributions);
         setMovements(serverState.movements);
         setDbReservations(serverState.reservations);
+        void queryClient.invalidateQueries({ queryKey: ['inventory', 'products'] });
+        void queryClient.invalidateQueries({ queryKey: ['products'] });
+        void useLocationStore.getState().fetchLocations(true).catch(() => undefined);
       })
       .catch((error) => {
         toast.error(
@@ -176,8 +166,12 @@ export function useInventoryLocalState() {
           current.map((item) => (item.id === tempId ? created : item))
         );
         void syncFromServer();
+        void queryClient.invalidateQueries({ queryKey: ['inventory', 'products'] });
+        void queryClient.invalidateQueries({ queryKey: ['products'] });
+        void useLocationStore.getState().fetchLocations(true).catch(() => undefined);
       })
       .catch((error) => {
+        setMovements((current) => current.filter((item) => item.id !== tempId));
         toast.error(
           getApiErrorMessage(error, 'No se pudo registrar el movimiento en base de datos.')
         );

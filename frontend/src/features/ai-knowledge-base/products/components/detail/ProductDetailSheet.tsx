@@ -32,7 +32,6 @@ import { VariantsTab } from './tabs/VariantsTab';
 import { ProductDetailFooter } from './ProductDetailFooter';
 import { ProductDetailHeader } from './ProductDetailHeader';
 import { ProductDetailTabs, type DetailTab } from './ProductDetailTabs';
-import { ContificoProductSearch } from './ContificoProductSearch';
 import type { VariantDto } from '../../types/product.types';
 import type { VariantsFormValues } from '../../schemas/product-schema';
 
@@ -92,8 +91,6 @@ function variantHasChanges(
     Number(variant.price ?? 0) !== Number(original.price ?? 0) ||
     Number(variant.ivaPercent ?? 15) !== Number(original.ivaPercent ?? 15) ||
     (variant.description ?? '') !== (original.description ?? '') ||
-    (variant.descripcionContifico ?? '') !==
-      (original.descripcionContifico ?? '') ||
     (variant.imageUrl ?? '') !== (original.imageUrl ?? '') ||
     Boolean(variant.isActive) !== Boolean(original.isActive) ||
     (variant.kommoTemplateId ?? null) !== (original.kommoTemplateId ?? null) ||
@@ -279,7 +276,6 @@ export function ProductDetailSheet() {
           price: variant.price,
           ivaPercent: variant.ivaPercent ?? 15,
           description: variant.description ?? '',
-          descripcionContifico: variant.descripcionContifico ?? '',
           imageUrl: variant.imageUrl ?? '',
           isActive: variant.isActive,
           kommoTemplateId: variant.kommoTemplateId ?? null,
@@ -378,17 +374,7 @@ export function ProductDetailSheet() {
             <>
               <ProductDetailHeader product={null} onClose={requestClose} />
               <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-900 px-6 py-6">
-                <div className="space-y-6">
-                  <ContificoProductSearch />
-                  <div className="flex items-center gap-3">
-                    <div className="h-px flex-1 bg-gray-200 dark:bg-slate-800" />
-                    <span className="whitespace-nowrap text-xs font-medium uppercase tracking-wide text-gray-400 dark:text-slate-500">
-                      O registra un producto manualmente
-                    </span>
-                    <div className="h-px flex-1 bg-gray-200 dark:bg-slate-800" />
-                  </div>
-                  <GeneralTab form={generalForm} />
-                </div>
+                <GeneralTab form={generalForm} />
               </div>
               <ProductDetailFooter
                 canSave
@@ -486,7 +472,7 @@ export function ProductDetailSheet() {
             <DialogTitle>Eliminar producto permanentemente</DialogTitle>
             <DialogDescription>
               ¿Estás seguro de eliminar permanentemente este producto? Se
-              borrará de la base de datos de Altosa junto con sus variantes y no
+              borrará de la base de datos del ERP junto con sus variantes y no
               se puede deshacer.
             </DialogDescription>
           </DialogHeader>

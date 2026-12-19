@@ -1,12 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { 
   ChevronDown, 
   ChevronUp, 
-  ImageIcon, 
   Loader2, 
   MoreVertical, 
   Trash2,
@@ -14,6 +12,7 @@ import {
   ShieldCheck,
   Library
 } from 'lucide-react';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -45,7 +44,6 @@ import { CurrencyInput } from '../CurrencyInput';
 import { FormField, detailInputClassName } from '../FormField';
 import { KommoTemplateField } from './KommoTemplateField';
 import { MetaMappingField } from './MetaMappingField';
-import { ContificoMappingField } from './ContificoMappingField';
 import type { VariantsFormValues } from '../../../schemas/product-schema';
 import type { KommoTemplateDto } from '../../../types/product.types';
 
@@ -57,9 +55,6 @@ interface VariantCardProps {
   initialTemplate?: KommoTemplateDto | null;
   initialMetaRetailerId?: string | null;
   initialMetaMappingLocked?: boolean;
-  initialContificoId?: string | null;
-  initialContificoSku?: string | null;
-  initialContificoMappingLocked?: boolean;
   isFocused?: boolean;
   defaultOpen?: boolean;
   onDuplicate: (index: number) => void;
@@ -77,9 +72,6 @@ export function VariantCard({
   initialTemplate,
   initialMetaRetailerId = null,
   initialMetaMappingLocked = false,
-  initialContificoId = null,
-  initialContificoSku = null,
-  initialContificoMappingLocked = false,
   isFocused = false,
   defaultOpen,
   onDuplicate,
@@ -93,9 +85,7 @@ export function VariantCard({
   const errors = formState.errors.variants?.[index];
   const variantNumber = String(index + 1).padStart(2, '0');
   const [confirmPermanentOpen, setConfirmPermanentOpen] = useState(false);
-  const hasExternalMappings = Boolean(
-    initialContificoId || initialContificoSku || initialMetaRetailerId
-  );
+  const hasExternalMappings = Boolean(initialMetaRetailerId);
   const subtotal = Number(variant?.price ?? 0) || 0;
   const ivaPercent = Number(variant?.ivaPercent ?? 15) || 0;
   const ivaAmount = Math.round(subtotal * ivaPercent * 100) / 10000;
@@ -173,6 +163,13 @@ export function VariantCard({
           ) : (
             <ChevronDown className="h-5 w-5 text-gray-400" />
           )}
+
+          {/* Miniatura */}
+          <ProductThumbnail
+            src={variant?.imageUrl}
+            alt={variant?.name || `Variante ${variantNumber}`}
+            size="xs"
+          />
 
           {/* Nombre */}
           <span className="text-sm font-semibold text-gray-900 dark:text-slate-100 min-w-[180px] truncate">
@@ -276,7 +273,7 @@ export function VariantCard({
                     disabled={hasExternalMappings || isPermanentDeleting}
                     title={
                       hasExternalMappings
-                        ? 'Quita los mapeos de Contifico/Meta antes de eliminar'
+                        ? 'Quita el mapeo de Meta antes de eliminar'
                         : undefined
                     }
                     onClick={() => setConfirmPermanentOpen(true)}
@@ -334,8 +331,7 @@ export function VariantCard({
             <DialogTitle>Eliminar variante permanentemente</DialogTitle>
             <DialogDescription>
               ¿Estás seguro de eliminar permanentemente esta variante? Se
-              borrará de la base de datos de Altosa y no se puede deshacer.
-              Solo es posible porque no está mapeada a Contifico ni Meta.
+              borrará de la base de datos del ERP y no se puede deshacer.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -470,13 +466,11 @@ export function VariantCard({
             {/* Fila 3: Imagen (Se mantiene tu lógica intacta) */}
             <FormField label="Imagen de la variante" className="sm:col-span-2" error={errors?.imageUrl?.message}>
               <div className="flex items-start gap-4">
-                <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-slate-800 dark:bg-slate-800">
-                  {variant?.imageUrl ? (
-                    <Image src={variant.imageUrl} alt="Imagen" fill sizes="80px" className="object-cover" />
-                  ) : (
-                    <ImageIcon className="absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 text-gray-300 dark:text-slate-600" />
-                  )}
-                </div>
+                <ProductThumbnail
+                  src={variant?.imageUrl}
+                  alt={variant?.name || 'Imagen de la variante'}
+                  className="h-20 w-20 rounded-lg"
+                />
                 <div className="flex flex-col items-start gap-2">
                   <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
                   <Button type="button" variant="outline" size="sm" disabled={isBusy || uploadImage.isPending} onClick={() => fileInputRef.current?.click()} className="gap-1.5 border-gray-300">
@@ -507,25 +501,7 @@ export function VariantCard({
                 className="resize-none"
               />
               <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
-                Se usa para la IA y el catálogo. No se envía a Contífico.
-              </p>
-            </FormField>
-
-            <FormField
-              label="DESCRIPCIÓN PARA CONTÍFICO (opcional)"
-              htmlFor={`variant-${index}-descripcion-contifico`}
-              className="sm:col-span-2"
-              error={errors?.descripcionContifico?.message}
-            >
-              <Textarea
-                id={`variant-${index}-descripcion-contifico`}
-                rows={2}
-                placeholder="Déjala vacía para limpiar la descripción en Contífico."
-                {...register(`variants.${index}.descripcionContifico`)}
-                className="resize-none"
-              />
-              <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
-                Solo esta descripción se envía al producto plano de Contífico.
+                Descripción interna del catálogo del ERP.
               </p>
             </FormField>
 
@@ -629,32 +605,20 @@ export function VariantCard({
               )}
             </FormField>
 
-            {/* Integraciones (Kommo, Meta, Contifico) */}
+            {/* Integraciones (Kommo, Meta) */}
             <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2 pt-4 border-t border-gray-100 dark:border-slate-800">
               <KommoTemplateField form={form} index={index} initialTemplate={initialTemplate} />
               
               {variant?.id && (
-                <>
-                  <MetaMappingField
-                    productId={productId}
-                    variantId={variant.id}
-                    sku={variant.sku}
-                    variantName={variant.name}
-                    initialRetailerId={initialMetaRetailerId}
-                    initialMappingLocked={initialMetaMappingLocked}
-                    isBusy={isBusy}
-                  />
-                  <ContificoMappingField
-                    productId={productId}
-                    variantId={variant.id}
-                    sku={variant.sku}
-                    variantName={variant.name}
-                    initialContificoId={initialContificoId}
-                    initialContificoSku={initialContificoSku}
-                    initialContificoMappingLocked={initialContificoMappingLocked}
-                    isBusy={isBusy}
-                  />
-                </>
+                <MetaMappingField
+                  productId={productId}
+                  variantId={variant.id}
+                  sku={variant.sku}
+                  variantName={variant.name}
+                  initialRetailerId={initialMetaRetailerId}
+                  initialMappingLocked={initialMetaMappingLocked}
+                  isBusy={isBusy}
+                />
               )}
             </div>
 

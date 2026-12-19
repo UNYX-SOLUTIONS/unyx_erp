@@ -4,10 +4,6 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProductDetailStore } from '../stores/product-detail-store';
 import { ProductDetailSheet } from './detail/ProductDetailSheet';
-import { ContificoSyncButton } from './ContificoSyncButton';
-import { ExternalHealthButton } from './ExternalHealthButton';
-import { SaveContificoButton } from './SaveContificoButton';
-import { ExternalSyncButton } from './ExternalSyncButton';
 import { MetaFeedDownloadButton } from './MetaFeedDownloadButton';
 import { ProductsSummaryIndicators } from './ProductsSummaryIndicators';
 import { ProductsTable } from './ProductsTable';
@@ -23,16 +19,11 @@ export function ProductsPageContent() {
             Productos
           </h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
-            Administra la información de productos y variantes disponible para el asistente
-            comercial.
+            Administra el catálogo de productos, variantes y su asignación en bodega.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <ProductsSummaryIndicators />
-          <ExternalHealthButton />
-          <ExternalSyncButton />
-          <ContificoSyncButton />
-          <SaveContificoButton />
           <MetaFeedDownloadButton />
           <Button
             onClick={openCreate}

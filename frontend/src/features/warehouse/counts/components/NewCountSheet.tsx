@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ProductThumbnail } from '@/components/ui/product-thumbnail';
+import { useInventoryProducts } from '@/features/warehouse/inventory/hooks/useInventoryData';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -192,6 +194,19 @@ function StatBox({ label, value }: { label: string; value: number }) {
 
 export function NewCountSheet({ open, onOpenChange }: Props) {
   const createCount = useCountStore((state) => state.createCount);
+  const inventoryProductsQuery = useInventoryProducts();
+  const imageBySku = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const product of inventoryProductsQuery.data ?? []) {
+      for (const variant of product.variants) {
+        const src = variant.imageUrl ?? product.imageUrl;
+        if (src) {
+          map.set(variant.sku.toUpperCase(), src);
+        }
+      }
+    }
+    return map;
+  }, [inventoryProductsQuery.data]);
   const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState<Step>(1);
   const [warehouseCode, setWarehouseCode] = useState('GYE');
@@ -834,7 +849,11 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                               onClick={() => addVariant(variant.variantId)}
                               className="flex w-full items-center gap-2 border-b border-gray-100 px-3 py-2 text-left last:border-0 hover:bg-gray-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
                             >
-                              <Package className="h-4 w-4 text-gray-400" />
+                              <ProductThumbnail
+                                src={imageBySku.get(variant.sku.toUpperCase()) ?? null}
+                                alt={variant.name}
+                                size="xs"
+                              />
                               <div className="min-w-0 flex-1">
                                 <p className="text-[10px] font-semibold text-gray-800 dark:text-slate-200">
                                   {variant.name}
@@ -874,9 +893,11 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                           key={variant.variantId}
                           className="flex items-start gap-2.5 rounded-md border border-gray-200 p-3 dark:border-slate-700"
                         >
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-gray-200 bg-gray-50 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
-                            <Package className="h-4 w-4" />
-                          </span>
+                          <ProductThumbnail
+                            src={imageBySku.get(variant.sku.toUpperCase()) ?? null}
+                            alt={variant.name}
+                            size="sm"
+                          />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-xs font-semibold text-gray-900 dark:text-slate-100">
                               {variant.name}
