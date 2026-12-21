@@ -27,7 +27,7 @@ export function CompanySwitcher() {
   };
 
   return (
-    <div className="border-b border-white/10 p-3">
+    <div className="shrink-0 border-b border-white/10 p-3">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button

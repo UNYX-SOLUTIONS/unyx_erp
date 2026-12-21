@@ -30,14 +30,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="fixed inset-0 flex h-screen w-full overflow-hidden supports-[height:100dvh]:h-dvh">
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <ImpersonationBanner />
         <Topbar />
         <main
           key={companyId ?? 'no-company'}
-          className="flex-1 space-y-6 overflow-y-auto bg-gray-50 p-6 dark:bg-slate-950"
+          className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-y-contain bg-gray-50 p-6 dark:bg-slate-950"
         >
           <ModulePermissionGuard>{children}</ModulePermissionGuard>
         </main>

@@ -69,7 +69,7 @@ export function SettingsNav() {
   });
 
   return (
-    <aside className="lg:sticky lg:top-20 lg:w-56 lg:shrink-0 lg:self-start">
+    <aside className="lg:sticky lg:top-0 lg:max-h-[calc(100dvh-7rem)] lg:w-56 lg:shrink-0 lg:self-start lg:overflow-y-auto">
       <h2 className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         Ajustes
       </h2>

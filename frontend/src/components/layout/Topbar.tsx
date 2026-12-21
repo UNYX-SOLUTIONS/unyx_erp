@@ -42,7 +42,7 @@ export function Topbar() {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4">
       <Button variant="ghost" size="icon" onClick={toggleSidebar} className="lg:hidden">
         <Menu className="h-5 w-5" />
       </Button>

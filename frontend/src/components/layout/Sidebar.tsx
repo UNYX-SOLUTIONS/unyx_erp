@@ -33,7 +33,7 @@ export function Sidebar() {
     <>
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-[240px] transform flex-col border-r border-slate-800 bg-black transition-all duration-200 dark:border-slate-700 dark:bg-slate-800 lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex h-full w-[240px] shrink-0 transform flex-col overflow-hidden border-r border-slate-800 bg-black transition-all duration-200 dark:border-slate-700 dark:bg-slate-800 lg:static lg:translate-x-0',
           collapsed && 'lg:w-[76px]',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         )}
@@ -90,13 +90,13 @@ export function Sidebar() {
 
         {!collapsed && <CompanySwitcher />}
 
-        <nav className="scrollbar-hide flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
+        <nav className="scrollbar-hide min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-y-contain px-2 pb-4">
           {NAV_SECTIONS.map((section) => (
             <NavSection key={section.title} section={section} pathname={pathname} />
           ))}
         </nav>
 
-        <div className="border-t border-white/10 p-2">
+        <div className="shrink-0 border-t border-white/10 p-2">
           <button
             type="button"
             onClick={handleNotifications}
@@ -146,7 +146,7 @@ export function Sidebar() {
           </a>
         </div>
 
-        <div className="border-t border-white/10 p-2">
+        <div className="shrink-0 border-t border-white/10 p-2">
           <UserMenu variant="sidebar" collapsed={collapsed} />
         </div>
       </aside>
