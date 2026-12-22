@@ -61,6 +61,7 @@ export function useMovementRows() {
     warehouses,
     products,
     distributions: local.distributions,
+    unavailable: local.unavailable,
     defaultWarehouseId: defaultWarehouse?.id ?? null,
     reservedBySku: local.reservedBySku,
     registerMovement: local.registerMovement,

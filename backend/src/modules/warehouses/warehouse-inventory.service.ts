@@ -1,7 +1,21 @@
 import type { MovementType, Prisma } from '@prisma/client';
 import { StatusCodes } from 'http-status-codes';
 import { prisma } from '../../config/database';
+import {
+  createContificoInventoryMovement,
+  ensureVariantContificoProduct,
+  findContificoProductByCode,
+  formatContificoDate,
+  getContificoProductStock,
+  isContificoConfigured,
+  listContificoWarehouses,
+  resolveContificoPosToken,
+  resolveContificoWarehouseId,
+  resolveVariantContificoProduct,
+  type ContificoSyncMeta,
+} from '../../integrations/contifico/contifico-client';
 import { ApiError } from '../../utils/api-error';
+import { logger } from '../../config/logger';
 import { resolveActorFullName } from './warehouses-service';
 
 export interface InventoryMovementDto {
@@ -27,6 +41,8 @@ export interface InventoryMovementDto {
   orderNumber?: string | null;
   createdAt: string;
   impact?: Record<string, unknown>;
+  syncStatus?: 'CONTIFICO' | 'ERP';
+  contificoSync?: ContificoSyncMeta;
 }
 
 export interface InventoryReservationDto {
@@ -44,6 +60,7 @@ export interface InventoryReservationDto {
 
 export interface InventoryStateDto {
   distributions: Record<string, Record<string, number>>;
+  unavailable: Record<string, Record<string, number>>;
   movements: InventoryMovementDto[];
   reservations: InventoryReservationDto[];
 }
@@ -76,6 +93,8 @@ export async function getInventoryState(actor: AuthUser): Promise<InventoryState
         variantSku: true,
         productName: true,
         quantity: true,
+        reserved: true,
+        unavailable: true,
       },
     }),
     prisma.stockMovement.findMany({
@@ -106,13 +125,27 @@ export async function getInventoryState(actor: AuthUser): Promise<InventoryState
   ]);
 
   const distributions: Record<string, Record<string, number>> = {};
+  const unavailable: Record<string, Record<string, number>> = {};
   for (const row of stocks) {
     const qty = Math.trunc(Number(row.quantity));
-    if (qty <= 0) continue;
-    const keys = [row.variantSku, row.variantId, row.productName].filter((v): v is string => Boolean(v));
-    for (const key of keys) {
-      const target = distributions[key] ?? (distributions[key] = {});
-      target[row.warehouseId] = (target[row.warehouseId] ?? 0) + qty;
+    const unavail = Math.trunc(Number(row.unavailable));
+    if (qty > 0) {
+      const keys = [row.variantSku, row.variantId, row.productName].filter(
+        (v): v is string => Boolean(v)
+      );
+      for (const key of keys) {
+        const target = distributions[key] ?? (distributions[key] = {});
+        target[row.warehouseId] = (target[row.warehouseId] ?? 0) + qty;
+      }
+    }
+    if (unavail > 0) {
+      const unavailKeys = [row.variantSku, row.variantId].filter(
+        (v): v is string => Boolean(v)
+      );
+      for (const key of unavailKeys) {
+        const target = unavailable[key] ?? (unavailable[key] = {});
+        target[row.warehouseId] = (target[row.warehouseId] ?? 0) + unavail;
+      }
     }
   }
 
@@ -152,6 +185,7 @@ export async function getInventoryState(actor: AuthUser): Promise<InventoryState
       orderNumber: mov.orderNumber,
       createdAt: mov.createdAt.toISOString(),
       impact: mov.impact as Record<string, unknown> | undefined,
+      syncStatus: mov.syncStatus === 'CONTIFICO' ? 'CONTIFICO' : 'ERP',
     };
   });
 
@@ -170,6 +204,7 @@ export async function getInventoryState(actor: AuthUser): Promise<InventoryState
 
   return {
     distributions,
+    unavailable,
     movements: mappedMovements,
     reservations: mappedReservations,
   };
@@ -190,12 +225,39 @@ export async function saveVariantDistribution(
 
   const localVariant = await prisma.productVariant.findFirst({
     where: { companyId, deletedAt: null, sku: variantSku },
-    select: { id: true, productId: true, name: true, stock: true },
+    select: {
+      id: true,
+      productId: true,
+      name: true,
+      stock: true,
+      price: true,
+      costPrice: true,
+      taxRate: true,
+      customFields: true,
+    },
   });
+
+  const previousStocks = await prisma.stock.findMany({
+    where: {
+      companyId,
+      OR: [
+        { variantSku },
+        ...(localVariant ? [{ variantId: localVariant.id }] : []),
+      ],
+    },
+    select: { warehouseId: true, quantity: true },
+  });
+  const previousQtyByWarehouse = new Map<string, number>();
+  for (const row of previousStocks) {
+    previousQtyByWarehouse.set(
+      row.warehouseId,
+      (previousQtyByWarehouse.get(row.warehouseId) ?? 0) + Math.trunc(Number(row.quantity))
+    );
+  }
 
   const totalQty = input.allocations.reduce((sum, a) => sum + Math.max(0, Math.trunc(a.quantity)), 0);
 
-  await prisma.$transaction(async (tx) => {
+  const createdMovement = await prisma.$transaction(async (tx) => {
     // Elimina distribuciones previas de este SKU en la empresa
     await tx.stock.deleteMany({
       where: {
@@ -227,7 +289,7 @@ export async function saveVariantDistribution(
     const movCount = await tx.stockMovement.count({ where: { companyId } });
     const code = `MOV-${String(movCount + 85).padStart(4, '0')}`;
 
-    await tx.stockMovement.create({
+    return tx.stockMovement.create({
       data: {
         companyId,
         code,
@@ -247,6 +309,147 @@ export async function saveVariantDistribution(
       },
     });
   });
+
+  if (isContificoConfigured() && localVariant) {
+    try {
+      const newQtyByWarehouse = new Map<string, number>();
+      for (const allocation of input.allocations) {
+        const qty = Math.max(0, Math.trunc(allocation.quantity));
+        newQtyByWarehouse.set(
+          allocation.warehouseId,
+          (newQtyByWarehouse.get(allocation.warehouseId) ?? 0) + qty
+        );
+      }
+      const allWhIds = new Set([
+        ...Array.from(previousQtyByWarehouse.keys()),
+        ...Array.from(newQtyByWarehouse.keys()),
+      ]);
+      const negatives: Array<{ warehouseId: string; qty: number }> = [];
+      const positives: Array<{ warehouseId: string; qty: number }> = [];
+      for (const whId of Array.from(allWhIds)) {
+        const delta = (newQtyByWarehouse.get(whId) ?? 0) - (previousQtyByWarehouse.get(whId) ?? 0);
+        if (delta < 0) negatives.push({ warehouseId: whId, qty: Math.abs(delta) });
+        if (delta > 0) positives.push({ warehouseId: whId, qty: delta });
+      }
+
+      if (negatives.length > 0 || positives.length > 0) {
+        const ensured = await ensureVariantContificoProduct({
+          id: localVariant.id,
+          sku: variantSku,
+          name: input.productName ?? localVariant.name ?? variantSku,
+          price: Number(localVariant.price ?? localVariant.costPrice ?? 0),
+          taxRate: Number(localVariant.taxRate ?? 15),
+          customFields: localVariant.customFields,
+        });
+
+        if (ensured.contificoProductId) {
+          const whRows = await prisma.warehouse.findMany({
+            where: { id: { in: Array.from(allWhIds) }, branch: { companyId } },
+            select: { id: true, code: true },
+          });
+          const whById = new Map(whRows.map((w) => [w.id, w]));
+          const posToken = await resolveContificoPosToken();
+          const unitPrice = Number(localVariant.price ?? localVariant.costPrice ?? 0);
+          let syncedAny = false;
+
+          let negIdx = 0;
+          let posIdx = 0;
+          while (negIdx < negatives.length && posIdx < positives.length) {
+            const from = negatives[negIdx]!;
+            const to = positives[posIdx]!;
+            const moveQty = Math.min(from.qty, to.qty);
+            const fromWh = whById.get(from.warehouseId);
+            const toWh = whById.get(to.warehouseId);
+            if (fromWh && toWh && moveQty > 0) {
+              const [fromRemote, toRemote] = await Promise.all([
+                resolveContificoWarehouseId(fromWh),
+                resolveContificoWarehouseId(toWh),
+              ]);
+              if (fromRemote && toRemote) {
+                await createContificoInventoryMovement({
+                  tipo: 'TRA',
+                  bodega_id: fromRemote,
+                  bodega_destino_id: toRemote,
+                  fecha: formatContificoDate(new Date()),
+                  descripcion: input.note?.trim() || `Distribución ERP ${variantSku}`,
+                  generar_asiento: false,
+                  ...(posToken ? { pos: posToken } : {}),
+                  detalles: [
+                    {
+                      producto_id: ensured.contificoProductId,
+                      cantidad: moveQty,
+                      precio: Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0,
+                    },
+                  ],
+                });
+                syncedAny = true;
+              }
+            }
+            from.qty -= moveQty;
+            to.qty -= moveQty;
+            if (from.qty <= 0) negIdx += 1;
+            if (to.qty <= 0) posIdx += 1;
+          }
+
+          for (const rem of positives.slice(posIdx)) {
+            if (rem.qty <= 0) continue;
+            const wh = whById.get(rem.warehouseId);
+            const remoteId = wh ? await resolveContificoWarehouseId(wh) : null;
+            if (!remoteId) continue;
+            await createContificoInventoryMovement({
+              tipo: 'ING',
+              bodega_id: remoteId,
+              fecha: formatContificoDate(new Date()),
+              descripcion: input.note?.trim() || `Ingreso distribución ERP ${variantSku}`,
+              generar_asiento: false,
+              detalles: [
+                {
+                  producto_id: ensured.contificoProductId,
+                  cantidad: rem.qty,
+                  precio: Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0,
+                },
+              ],
+            });
+            syncedAny = true;
+          }
+
+          for (const rem of negatives.slice(negIdx)) {
+            if (rem.qty <= 0) continue;
+            const wh = whById.get(rem.warehouseId);
+            const remoteId = wh ? await resolveContificoWarehouseId(wh) : null;
+            if (!remoteId) continue;
+            await createContificoInventoryMovement({
+              tipo: 'EGR',
+              bodega_id: remoteId,
+              fecha: formatContificoDate(new Date()),
+              descripcion: input.note?.trim() || `Egreso distribución ERP ${variantSku}`,
+              generar_asiento: false,
+              detalles: [
+                {
+                  producto_id: ensured.contificoProductId,
+                  cantidad: rem.qty,
+                  precio: Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0,
+                },
+              ],
+            });
+            syncedAny = true;
+          }
+
+          if (syncedAny) {
+            await prisma.stockMovement.update({
+              where: { id: createdMovement.id },
+              data: { syncStatus: 'CONTIFICO' },
+            });
+          }
+        }
+      }
+    } catch (error) {
+      logger.warn(
+        { err: error, variantSku },
+        'Error sincronizando distribución de bodegas en Contífico'
+      );
+    }
+  }
 
   return getInventoryState(actor);
 }
@@ -496,8 +699,28 @@ export async function registerInventoryMovement(
 
   const localVariant = await prisma.productVariant.findFirst({
     where: { companyId, deletedAt: null, sku: input.variantSku },
-    select: { id: true, productId: true, name: true, stock: true },
+    select: {
+      id: true,
+      productId: true,
+      name: true,
+      stock: true,
+      price: true,
+      costPrice: true,
+      taxRate: true,
+      description: true,
+      isActive: true,
+      customFields: true,
+    },
   });
+
+  const warehouse = input.warehouseId
+    ? await prisma.warehouse.findFirst({
+        where: { id: input.warehouseId, branch: { companyId }, deletedAt: null },
+        select: { id: true, code: true, name: true },
+      })
+    : null;
+
+  let trackedAppliedDelta = 0;
 
   const movCount = await prisma.stockMovement.count({ where: { companyId } });
   const code = `MOV-${String(movCount + 85).padStart(4, '0')}`;
@@ -664,55 +887,267 @@ export async function registerInventoryMovement(
               ? Math.abs(Math.trunc(Number(input.quantity)))
               : Math.trunc(Number(input.quantity));
 
-        const existingStock = destinationLocation
-          ? await tx.stock.findFirst({
-              where: {
+        const variantWhere = {
+          OR: [
+            { variantSku: input.variantSku },
+            ...(localVariant ? [{ variantId: localVariant.id }] : []),
+          ],
+        };
+
+        if (prismaType === 'ADJUSTMENT') {
+          const allVariantStocks = await tx.stock.findMany({
+            where: { companyId, ...variantWhere },
+          });
+          const totalAllocatedAllWarehouses = allVariantStocks.reduce(
+            (sum, r) => sum + Math.max(0, Math.trunc(Number(r.quantity))),
+            0
+          );
+
+          if (
+            totalAllocatedAllWarehouses === 0 &&
+            localVariant &&
+            localVariant.stock > 0
+          ) {
+            previousStock = localVariant.stock;
+            newStock = Math.max(0, localVariant.stock + delta);
+            trackedAppliedDelta = newStock - previousStock;
+
+            if (newStock > 0) {
+              await tx.stock.create({
+                data: {
+                  companyId,
+                  productId: localVariant.productId,
+                  variantId: localVariant.id,
+                  variantSku: input.variantSku,
+                  productName: input.productName || localVariant.name || input.variantSku,
+                  warehouseId: input.warehouseId,
+                  locationId: destinationLocation?.id ?? null,
+                  updatedById: actor.id,
+                  quantity: newStock,
+                  reserved: 0,
+                  unavailable: 0,
+                },
+              });
+            }
+
+            await tx.productVariant.update({
+              where: { id: localVariant.id },
+              data: { stock: newStock },
+            });
+          } else if (destinationLocation) {
+            const existingLocStock = allVariantStocks.find(
+              (r) =>
+                r.warehouseId === input.warehouseId &&
+                r.locationId === destinationLocation.id
+            );
+            const currentQty = existingLocStock
+              ? Math.trunc(Number(existingLocStock.quantity))
+              : 0;
+            const nextQty = Math.max(0, currentQty + delta);
+            const appliedDelta = nextQty - currentQty;
+            trackedAppliedDelta = appliedDelta;
+            previousStock = currentQty;
+            newStock = nextQty;
+
+            if (existingLocStock) {
+              const reserved = Math.min(
+                Math.trunc(Number(existingLocStock.reserved)),
+                nextQty
+              );
+              const unavailable = Math.min(
+                Math.trunc(Number(existingLocStock.unavailable)),
+                Math.max(0, nextQty - reserved)
+              );
+              if (nextQty <= 0 && reserved <= 0 && unavailable <= 0) {
+                await tx.stock.delete({ where: { id: existingLocStock.id } });
+              } else {
+                await tx.stock.update({
+                  where: { id: existingLocStock.id },
+                  data: {
+                    quantity: nextQty,
+                    reserved,
+                    unavailable,
+                    updatedById: actor.id,
+                  },
+                });
+              }
+            } else if (nextQty > 0) {
+              await tx.stock.create({
+                data: {
+                  companyId,
+                  productId: localVariant?.productId ?? null,
+                  variantId: localVariant?.id ?? null,
+                  variantSku: input.variantSku,
+                  productName: input.productName || localVariant?.name || input.variantSku,
+                  warehouseId: input.warehouseId,
+                  locationId: destinationLocation.id,
+                  updatedById: actor.id,
+                  quantity: nextQty,
+                  reserved: 0,
+                  unavailable: 0,
+                },
+              });
+            }
+
+            if (localVariant) {
+              await tx.productVariant.update({
+                where: { id: localVariant.id },
+                data: { stock: Math.max(0, localVariant.stock + appliedDelta) },
+              });
+            }
+          } else {
+            const warehouseRows = allVariantStocks.filter(
+              (r) => r.warehouseId === input.warehouseId
+            );
+            const warehouseTotal = warehouseRows.reduce(
+              (sum, r) => sum + Math.max(0, Math.trunc(Number(r.quantity))),
+              0
+            );
+            const nextWarehouseTotal = Math.max(0, warehouseTotal + delta);
+            const appliedDelta = nextWarehouseTotal - warehouseTotal;
+            trackedAppliedDelta = appliedDelta;
+            previousStock = warehouseTotal;
+            newStock = nextWarehouseTotal;
+
+            const unlocatedRow = warehouseRows.find((r) => r.locationId === null) ?? null;
+
+            if (appliedDelta > 0) {
+              if (unlocatedRow) {
+                await tx.stock.update({
+                  where: { id: unlocatedRow.id },
+                  data: {
+                    quantity: Math.trunc(Number(unlocatedRow.quantity)) + appliedDelta,
+                    updatedById: actor.id,
+                  },
+                });
+              } else {
+                await tx.stock.create({
+                  data: {
+                    companyId,
+                    productId: localVariant?.productId ?? null,
+                    variantId: localVariant?.id ?? null,
+                    variantSku: input.variantSku,
+                    productName: input.productName || localVariant?.name || input.variantSku,
+                    warehouseId: input.warehouseId,
+                    locationId: null,
+                    updatedById: actor.id,
+                    quantity: appliedDelta,
+                    reserved: 0,
+                    unavailable: 0,
+                  },
+                });
+              }
+            } else if (appliedDelta < 0) {
+              let remainingToDeduct = Math.abs(appliedDelta);
+              const orderedRows = [
+                ...(unlocatedRow ? [unlocatedRow] : []),
+                ...warehouseRows
+                  .filter((r) => r.locationId !== null)
+                  .sort((a, b) => Number(b.quantity) - Number(a.quantity)),
+              ];
+
+              for (const row of orderedRows) {
+                if (remainingToDeduct <= 0) break;
+                const rowQty = Math.max(0, Math.trunc(Number(row.quantity)));
+                if (rowQty <= 0) continue;
+                const deduct = Math.min(rowQty, remainingToDeduct);
+                const nextRowQty = rowQty - deduct;
+                remainingToDeduct -= deduct;
+
+                const reserved = Math.min(
+                  Math.trunc(Number(row.reserved)),
+                  nextRowQty
+                );
+                const unavailable = Math.min(
+                  Math.trunc(Number(row.unavailable)),
+                  Math.max(0, nextRowQty - reserved)
+                );
+
+                if (nextRowQty <= 0 && reserved <= 0 && unavailable <= 0) {
+                  await tx.stock.delete({ where: { id: row.id } });
+                } else {
+                  await tx.stock.update({
+                    where: { id: row.id },
+                    data: {
+                      quantity: nextRowQty,
+                      reserved,
+                      unavailable,
+                      updatedById: actor.id,
+                    },
+                  });
+                }
+              }
+            }
+
+            if (localVariant) {
+              await tx.productVariant.update({
+                where: { id: localVariant.id },
+                data: { stock: Math.max(0, localVariant.stock + appliedDelta) },
+              });
+            }
+          }
+        } else {
+          const existingStock = destinationLocation
+            ? await tx.stock.findFirst({
+                where: {
+                  companyId,
+                  warehouseId: input.warehouseId,
+                  variantSku: input.variantSku,
+                  locationId: destinationLocation.id,
+                },
+              })
+            : (await tx.stock.findFirst({
+                where: {
+                  companyId,
+                  warehouseId: input.warehouseId,
+                  variantSku: input.variantSku,
+                  locationId: null,
+                },
+              })) ??
+              (prismaType === 'OUT'
+                ? await tx.stock.findFirst({
+                    where: {
+                      companyId,
+                      warehouseId: input.warehouseId,
+                      variantSku: input.variantSku,
+                    },
+                  })
+                : null);
+
+          const currentQty = existingStock ? Math.trunc(Number(existingStock.quantity)) : 0;
+          const nextQty = Math.max(0, currentQty + delta);
+          trackedAppliedDelta = nextQty - currentQty;
+          previousStock = currentQty;
+          newStock = nextQty;
+
+          if (existingStock) {
+            await tx.stock.update({
+              where: { id: existingStock.id },
+              data: { quantity: nextQty, updatedById: actor.id },
+            });
+          } else if (nextQty > 0) {
+            await tx.stock.create({
+              data: {
                 companyId,
-                warehouseId: input.warehouseId,
+                productId: localVariant?.productId ?? null,
+                variantId: localVariant?.id ?? null,
                 variantSku: input.variantSku,
-                locationId: destinationLocation.id,
-              },
-            })
-          : await tx.stock.findFirst({
-              where: {
-                companyId,
+                productName: input.productName || localVariant?.name || input.variantSku,
                 warehouseId: input.warehouseId,
-                variantSku: input.variantSku,
+                locationId: destinationLocation?.id ?? null,
+                updatedById: actor.id,
+                quantity: nextQty,
+                unavailable: 0,
               },
             });
+          }
 
-        const currentQty = existingStock ? Number(existingStock.quantity) : 0;
-        const nextQty = Math.max(0, currentQty + delta);
-        previousStock = currentQty;
-        newStock = nextQty;
-
-        if (existingStock) {
-          await tx.stock.update({
-            where: { id: existingStock.id },
-            data: { quantity: nextQty, updatedById: actor.id },
-          });
-        } else if (nextQty > 0) {
-          await tx.stock.create({
-            data: {
-              companyId,
-              productId: localVariant?.productId ?? null,
-              variantId: localVariant?.id ?? null,
-              variantSku: input.variantSku,
-              productName: input.productName || localVariant?.name || input.variantSku,
-              warehouseId: input.warehouseId,
-              locationId: destinationLocation?.id ?? null,
-              updatedById: actor.id,
-              quantity: nextQty,
-              unavailable: 0,
-            },
-          });
-        }
-
-        if (localVariant) {
-          await tx.productVariant.update({
-            where: { id: localVariant.id },
-            data: { stock: Math.max(0, localVariant.stock + delta) },
-          });
+          if (localVariant) {
+            await tx.productVariant.update({
+              where: { id: localVariant.id },
+              data: { stock: Math.max(0, localVariant.stock + delta) },
+            });
+          }
         }
       } else if (prismaType === 'BLOCK' || prismaType === 'RELEASE') {
         const existingStock = destinationLocation
@@ -822,6 +1257,118 @@ export async function registerInventoryMovement(
     return mov;
   });
 
+  let contificoSync: ContificoSyncMeta | undefined;
+  const shouldSyncContifico =
+    (prismaType === 'ADJUSTMENT' || prismaType === 'IN' || prismaType === 'OUT') &&
+    Boolean(warehouse) &&
+    trackedAppliedDelta !== 0 &&
+    isContificoConfigured();
+
+  if (shouldSyncContifico && warehouse) {
+    try {
+      const [contificoWarehouseId, resolvedProduct] = await Promise.all([
+        resolveContificoWarehouseId(warehouse),
+        localVariant
+          ? ensureVariantContificoProduct({
+              id: localVariant.id,
+              sku: input.variantSku,
+              name: localVariant.name || input.productName || input.variantSku,
+              price: Number(localVariant.price ?? localVariant.costPrice ?? 0),
+              taxRate: Number(localVariant.taxRate ?? 15),
+              description: localVariant.description,
+              isActive: localVariant.isActive,
+              customFields: localVariant.customFields,
+            })
+          : resolveVariantContificoProduct({
+              id: input.variantId,
+              sku: input.variantSku,
+            }),
+      ]);
+
+      if (!contificoWarehouseId) {
+        contificoSync = {
+          synced: false,
+          status: 'SKIPPED',
+          message: `La bodega ${warehouse.code} no está vinculada en Contífico.`,
+        };
+      } else if (!resolvedProduct.contificoProductId) {
+        contificoSync = {
+          synced: false,
+          status: 'SKIPPED',
+          message: `El SKU ${input.variantSku} no se encontró en Contífico.`,
+        };
+      } else {
+        const unitPrice = Number(localVariant?.price ?? localVariant?.costPrice ?? 0);
+        const contificoRes = await createContificoInventoryMovement({
+          tipo: trackedAppliedDelta > 0 ? 'ING' : 'EGR',
+          bodega_id: contificoWarehouseId,
+          fecha: formatContificoDate(new Date()),
+          descripcion: input.notes || input.reference || `Ajuste ERP ${code}`,
+          generar_asiento: false,
+          detalles: [
+            {
+              producto_id: resolvedProduct.contificoProductId,
+              cantidad: Math.abs(trackedAppliedDelta),
+              precio: Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0,
+            },
+          ],
+        });
+
+        const existingImpact =
+          created.impact && typeof created.impact === 'object' && !Array.isArray(created.impact)
+            ? (created.impact as Record<string, unknown>)
+            : {};
+
+        await prisma.stockMovement.update({
+          where: { id: created.id },
+          data: {
+            syncStatus: 'CONTIFICO',
+            referenceId: contificoRes.id ? String(contificoRes.id) : null,
+            impact: {
+              ...existingImpact,
+              contificoMovementId: contificoRes.id ? String(contificoRes.id) : null,
+              contificoMovementCode: contificoRes.codigo ? String(contificoRes.codigo) : null,
+            } as Prisma.InputJsonValue,
+          },
+        });
+
+        contificoSync = {
+          synced: true,
+          status: 'SYNCED',
+          externalId: contificoRes.id ? String(contificoRes.id) : null,
+          externalCode: contificoRes.codigo ? String(contificoRes.codigo) : null,
+        };
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn(
+        { err: error, movementId: created.id, sku: input.variantSku },
+        'Error sincronizando movimiento de inventario en Contífico'
+      );
+      const existingImpact =
+        created.impact && typeof created.impact === 'object' && !Array.isArray(created.impact)
+          ? (created.impact as Record<string, unknown>)
+          : {};
+      await prisma.stockMovement
+        .update({
+          where: { id: created.id },
+          data: {
+            impact: {
+              ...existingImpact,
+              contificoError: message,
+            } as Prisma.InputJsonValue,
+          },
+        })
+        .catch(() => undefined);
+
+      contificoSync = {
+        synced: false,
+        status: 'ERROR',
+        message,
+      };
+    }
+  }
+
   return {
     id: created.id,
     code: created.code ?? code,
@@ -845,5 +1392,116 @@ export async function registerInventoryMovement(
     orderNumber: created.orderNumber,
     createdAt: created.createdAt.toISOString(),
     impact: input.impact,
+    syncStatus: contificoSync?.synced ? 'CONTIFICO' : 'ERP',
+    ...(contificoSync ? { contificoSync } : {}),
+  };
+}
+
+export async function getContificoStatus(): Promise<{
+  configured: boolean;
+  connected: boolean;
+  warehousesCount: number;
+  message: string;
+}> {
+  if (!isContificoConfigured()) {
+    return {
+      configured: false,
+      connected: false,
+      warehousesCount: 0,
+      message: 'CONTIFICO_API_KEY no está configurada en el backend.',
+    };
+  }
+  try {
+    const warehouses = await listContificoWarehouses(false);
+    return {
+      configured: true,
+      connected: true,
+      warehousesCount: warehouses.length,
+      message: 'Conectado con Contífico',
+    };
+  } catch (error) {
+    return {
+      configured: true,
+      connected: false,
+      warehousesCount: 0,
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+export async function getContificoStockBySku(actor: AuthUser, variantSku: string) {
+  const cleanSku = variantSku.trim();
+  if (!cleanSku) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'SKU inválido.', 'INVALID_SKU');
+  }
+  if (!isContificoConfigured()) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'CONTIFICO_API_KEY no está configurada en el backend.',
+      'CONTIFICO_NOT_CONFIGURED'
+    );
+  }
+
+  const localVariant = await prisma.productVariant.findFirst({
+    where: { companyId: actor.companyId, deletedAt: null, sku: cleanSku },
+    select: { id: true, sku: true, customFields: true },
+  });
+
+  let contificoProductId: string | null = null;
+  if (localVariant) {
+    const resolved = await resolveVariantContificoProduct(localVariant);
+    contificoProductId = resolved.contificoProductId;
+  } else {
+    const found = await findContificoProductByCode(cleanSku);
+    contificoProductId = found?.id ? String(found.id).trim() : null;
+  }
+
+  if (!contificoProductId) {
+    return {
+      contificoProductId: null,
+      sku: cleanSku,
+      found: false,
+      items: [] as Array<{
+        contificoWarehouseId: string;
+        warehouseId: string | null;
+        warehouseCode: string | null;
+        warehouseName: string;
+        quantity: number;
+      }>,
+    };
+  }
+
+  const [remoteStocks, localWarehouses] = await Promise.all([
+    getContificoProductStock(contificoProductId),
+    prisma.warehouse.findMany({
+      where: { branch: { companyId: actor.companyId }, deletedAt: null },
+      select: { id: true, code: true, name: true },
+    }),
+  ]);
+
+  const whById = new Map(localWarehouses.map((w) => [w.id, w]));
+  const whByCode = new Map(localWarehouses.map((w) => [w.code.toUpperCase(), w]));
+
+  const items = remoteStocks.map((entry) => {
+    const remoteId = String(entry.bodega_id ?? '').trim();
+    const matched =
+      whById.get(remoteId) ??
+      whByCode.get(String(entry.bodega_nombre ?? '').trim().toUpperCase()) ??
+      null;
+    const qty = Math.trunc(Number(entry.cantidad ?? 0));
+    return {
+      contificoWarehouseId: remoteId,
+      warehouseId: matched?.id ?? null,
+      warehouseCode: matched?.code ?? null,
+      warehouseName: matched?.name ?? String(entry.bodega_nombre ?? remoteId),
+      quantity: Number.isFinite(qty) ? qty : 0,
+    };
+  });
+
+  return {
+    contificoProductId,
+    sku: cleanSku,
+    found: true,
+    items,
   };
 }

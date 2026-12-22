@@ -26,6 +26,7 @@ interface Props {
   products: InventoryProduct[];
   isLoading: boolean;
   reservedBySku: Record<string, number>;
+  unavailableBySku?: Record<string, number>;
   distributions: Record<string, Record<string, number>>;
   warehouses: Warehouse[];
   defaultWarehouseId: string | null;
@@ -35,15 +36,19 @@ interface Props {
   onViewVariant: (product: InventoryProduct, variant: InventoryVariant) => void;
   onEditVariant: (product: InventoryProduct, variant: InventoryVariant) => void;
   onManageLocations: (product: InventoryProduct, variant: InventoryVariant) => void;
+  onAdjustInventory?: (product: InventoryProduct, variant: InventoryVariant) => void;
   onGenerateProductQr: (product: InventoryProduct) => void;
   onGenerateVariantQr: (product: InventoryProduct, variant: InventoryVariant) => void;
   footer?: ReactNode;
 }
 
+const EMPTY_MAP: Record<string, number> = {};
+
 export function InventoryTable({
   products,
   isLoading,
   reservedBySku,
+  unavailableBySku = EMPTY_MAP,
   distributions,
   warehouses,
   defaultWarehouseId,
@@ -53,6 +58,7 @@ export function InventoryTable({
   onViewVariant,
   onEditVariant,
   onManageLocations,
+  onAdjustInventory,
   onGenerateProductQr,
   onGenerateVariantQr,
   footer,
@@ -130,9 +136,12 @@ export function InventoryTable({
         header: () => <span className="block text-right">No disponible</span>,
         size: 110,
         enableSorting: false,
-        cell: () => (
+        cell: ({ row }) => (
           <div className="text-right">
-            <StockValue value={0} mutedZero />
+            <StockValue
+              value={productReserved(row.original, unavailableBySku)}
+              mutedZero
+            />
           </div>
         ),
       },
@@ -143,10 +152,14 @@ export function InventoryTable({
         enableSorting: false,
         cell: ({ row }) => {
           const reserved = productReserved(row.original, reservedBySku);
+          const unavailable = productReserved(row.original, unavailableBySku);
           return (
             <div className="text-right">
               <StockValue
-                value={Math.max(0, row.original.physicalStock - reserved)}
+                value={Math.max(
+                  0,
+                  row.original.physicalStock - reserved - unavailable
+                )}
               />
             </div>
           );
@@ -185,6 +198,16 @@ export function InventoryTable({
                     onManageLocations(product, variant);
                   }
                 }}
+                onAdjustInventory={
+                  onAdjustInventory
+                    ? () => {
+                        const variant = product.variants[0];
+                        if (variant) {
+                          onAdjustInventory(product, variant);
+                        }
+                      }
+                    : undefined
+                }
                 onGenerateQr={() => onGenerateProductQr(product)}
               />
             </div>
@@ -196,10 +219,12 @@ export function InventoryTable({
       codeById,
       defaultWarehouseId,
       distributions,
+      onAdjustInventory,
       onGenerateProductQr,
       onManageLocations,
       onViewProduct,
       reservedBySku,
+      unavailableBySku,
     ]
   );
 
@@ -215,6 +240,7 @@ export function InventoryTable({
         <InventoryVariantsPanel
           product={product}
           reservedBySku={reservedBySku}
+          unavailableBySku={unavailableBySku}
           distributions={distributions}
           defaultWarehouseId={defaultWarehouseId}
           codeById={codeById}

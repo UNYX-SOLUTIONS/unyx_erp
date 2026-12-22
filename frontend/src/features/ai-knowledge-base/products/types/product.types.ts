@@ -97,6 +97,15 @@ export interface VariantMeasurements {
   pesoKg: number | null;
 }
 
+export interface WarehouseStockSummaryDto {
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  quantity: number;
+  reserved: number;
+  unavailable: number;
+}
+
 export interface VariantDto {
   id: string;
   productId: string;
@@ -136,6 +145,14 @@ export interface VariantDto {
   contificoMappingLocked?: boolean;
   garantiaId?: number | null;
   catalogoId: number | null;
+  warehouseStocks?: WarehouseStockSummaryDto[];
+  contificoSync?: {
+    synced: boolean;
+    status: 'SYNCED' | 'SKIPPED' | 'ERROR';
+    externalId?: string | null;
+    externalCode?: string | null;
+    message?: string;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -232,6 +249,7 @@ export interface CreateVariantPayload extends VariantSpecsPayload {
   ivaPercent?: number;
   catalogoId?: number | null;
   stock?: number;
+  warehouseStocks?: Array<{ warehouseId: string; quantity: number }>;
   imageUrl?: string;
   description?: string;
   descripcionContifico?: string;

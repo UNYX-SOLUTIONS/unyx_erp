@@ -13,6 +13,14 @@ export interface WarehouseBranch {
   name: string;
 }
 
+export interface WarehouseContificoSync {
+  synced: boolean;
+  status: 'SYNCED' | 'SKIPPED' | 'ERROR';
+  externalId?: string | null;
+  externalCode?: string | null;
+  message?: string;
+}
+
 export interface Warehouse {
   id: string;
   companyId: string;
@@ -36,6 +44,7 @@ export interface Warehouse {
   updatedAt: string;
   branch: WarehouseBranch;
   responsibleUser: WarehouseResponsible | null;
+  contificoSync?: WarehouseContificoSync;
 }
 
 export interface WarehouseSummary {

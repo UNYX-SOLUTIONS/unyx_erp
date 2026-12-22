@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatLastUpdate } from '@/lib/formatters';
 import { useAddVariant } from '../../hooks/useAddVariant';
 import { useCreateProduct } from '../../hooks/useCreateProduct';
+import { useDeleteProduct } from '../../hooks/useDeleteProduct';
 import { useDeleteVariant } from '../../hooks/useDeleteVariant';
 import { usePermanentDeleteVariant } from '../../hooks/usePermanentDeleteVariant';
 import { useProduct } from '../../hooks/useProduct';
@@ -84,12 +85,19 @@ function variantHasChanges(
         ? ''
         : String(original.medidas[field]))
   );
+  const originalWhMap = new Map(
+    (original.warehouseStocks ?? []).map((ws) => [ws.warehouseId, ws.quantity])
+  );
+  const warehouseStocksChanged = (variant.warehouseStocks ?? []).some(
+    (ws) => (originalWhMap.get(ws.warehouseId) ?? 0) !== Number(ws.quantity ?? 0)
+  );
   return (
     (variant.name ?? '') !== (original.name ?? '') ||
     (variant.sku ?? '') !== (original.sku ?? '') ||
     (variant.colorLabel ?? '') !== (original.color ?? '') ||
     Number(variant.price ?? 0) !== Number(original.price ?? 0) ||
     Number(variant.ivaPercent ?? 15) !== Number(original.ivaPercent ?? 15) ||
+    Number(variant.stock ?? 0) !== Number(original.stock ?? 0) ||
     (variant.description ?? '') !== (original.description ?? '') ||
     (variant.imageUrl ?? '') !== (original.imageUrl ?? '') ||
     Boolean(variant.isActive) !== Boolean(original.isActive) ||
@@ -97,7 +105,8 @@ function variantHasChanges(
     (variant.garantiaId ?? null) !== (original.garantiaId ?? null) ||
     (variant.catalogoId ?? null) !== (original.catalogoId ?? null) ||
     specChanged ||
-    measuresChanged
+    measuresChanged ||
+    warehouseStocksChanged
   );
 }
 
@@ -120,7 +129,9 @@ export function ProductDetailSheet() {
 
   const [activeTab, setActiveTab] = useState<DetailTab>('general');
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [confirmAnnulOpen, setConfirmAnnulOpen] = useState(false);
   const [confirmPermanentOpen, setConfirmPermanentOpen] = useState(false);
+  const deleteProduct = useDeleteProduct();
   const permanentDeleteProduct = usePermanentDeleteProduct();
 
   const { data, isLoading } = useProduct(isOpen && !isCreate ? productId : null);
@@ -275,6 +286,10 @@ export function ProductDetailSheet() {
           colorHex: variant.color || undefined,
           price: variant.price,
           ivaPercent: variant.ivaPercent ?? 15,
+          stock: Math.max(0, Math.trunc(Number(variant.stock ?? 0) || 0)),
+          ...(variant.warehouseStocks && variant.warehouseStocks.length > 0
+            ? { warehouseStocks: variant.warehouseStocks }
+            : {}),
           description: variant.description ?? '',
           imageUrl: variant.imageUrl ?? '',
           isActive: variant.isActive,
@@ -304,14 +319,14 @@ export function ProductDetailSheet() {
 
         if (!variant.id) {
           const response = await addVariantMutation.mutateAsync(payload);
-          return { index, id: response.data.id };
+          return { index, id: response.data.id, contificoSync: response.data.contificoSync };
         }
 
         const response = await updateVariantMutation.mutateAsync({
           variantId: variant.id,
           payload,
         });
-        return { index, id: response.data.id };
+        return { index, id: response.data.id, contificoSync: response.data.contificoSync };
       })
     );
 
@@ -330,7 +345,28 @@ export function ProductDetailSheet() {
     const hasFailures = results.some((result) => result.status === 'rejected');
     if (!hasFailures) {
       variantsForm.reset({ variants: nextVariants });
-      toast.success('Cambios guardados');
+      void queryClient.invalidateQueries({ queryKey: ['inventory', 'products'] });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+
+      const syncResults: NonNullable<VariantDto['contificoSync']>[] = [];
+      for (const result of results) {
+        if (result.status === 'fulfilled' && result.value.contificoSync) {
+          syncResults.push(result.value.contificoSync);
+        }
+      }
+
+      const anySynced = syncResults.some((sync) => sync.synced);
+      const firstIssue = syncResults.find((sync) => !sync.synced);
+
+      if (anySynced && !firstIssue) {
+        toast.success('Cambios guardados y sincronizados con Contífico');
+      } else if (firstIssue) {
+        toast.warning('Cambios guardados en el ERP', {
+          description: firstIssue.message || 'No se pudo completar la sincronización en Contífico.',
+        });
+      } else {
+        toast.success('Cambios guardados en el ERP');
+      }
     } else {
       // Conserva los IDs de las variantes nuevas que sí se crearon para que
       // reintentar el guardado no las duplique.
@@ -393,10 +429,17 @@ export function ProductDetailSheet() {
           ) : product ? (
             <>
               <ProductDetailHeader
-            product={product}
-            onClose={requestClose}
-            onRequestPermanentDelete={() => setConfirmPermanentOpen(true)}
-          />
+                product={product}
+                onClose={requestClose}
+                onRequestAnnul={() => setConfirmAnnulOpen(true)}
+                onRequestReactivate={() => {
+                  if (!productId) {
+                    return;
+                  }
+                  updateProduct.mutate({ isActive: true });
+                }}
+                onRequestPermanentDelete={() => setConfirmPermanentOpen(true)}
+              />
               <ProductDetailTabs
                 activeTab={activeTab}
                 onTabChange={setActiveTab}
@@ -404,7 +447,15 @@ export function ProductDetailSheet() {
               />
               <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-900 px-6 py-6">
                 {activeTab === 'general' && (
-                  <GeneralTab form={generalForm} />
+                  <GeneralTab
+                    form={generalForm}
+                    onToggleActive={(isActive) => {
+                      if (!productId) {
+                        return;
+                      }
+                      updateProduct.mutate({ isActive });
+                    }}
+                  />
                 )}
                 {activeTab === 'variants' && (
                   <VariantsTab
@@ -461,6 +512,45 @@ export function ProductDetailSheet() {
             </Button>
             <Button onClick={handleDiscard} className="bg-red-600 text-white hover:bg-red-700">
               Descartar cambios
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmAnnulOpen} onOpenChange={setConfirmAnnulOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Anular producto</DialogTitle>
+            <DialogDescription>
+              «{product?.name ?? ''}» y todas sus variantes pasarán a la lista
+              de anulados. Podrás reactivarlos después o eliminarlos
+              permanentemente.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmAnnulOpen(false)}
+              className="border-gray-300 text-gray-700 dark:text-slate-300"
+            >
+              Cancelar
+            </Button>
+            <Button
+              disabled={deleteProduct.isPending}
+              onClick={() => {
+                if (!productId) {
+                  return;
+                }
+                deleteProduct.mutate(productId, {
+                  onSuccess: () => {
+                    setConfirmAnnulOpen(false);
+                    close();
+                  },
+                });
+              }}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              Anular
             </Button>
           </DialogFooter>
         </DialogContent>

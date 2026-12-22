@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Building2, Loader2, Plus, Trash2, Warehouse as WarehouseIcon } from 'lucide-react';
+import { Building2, Loader2, Plus, RefreshCw, Trash2, Warehouse as WarehouseIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,11 +17,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
+import { ContificoStatusBadge } from '@/features/warehouse/components/ContificoStatusBadge';
 import { usePermission } from '@/hooks/usePermission';
 import { getApiErrorMessage } from '@/lib/utils';
 import {
   useCreateWarehouse,
   useDeleteWarehouse,
+  useSyncContificoWarehouses,
   useWarehouseOptions,
   useWarehouses,
 } from '../hooks/useWarehouses';
@@ -55,6 +57,7 @@ export function CompanyWarehousesManager() {
   const optionsQuery = useWarehouseOptions(canCreate);
   const createWarehouse = useCreateWarehouse();
   const deleteWarehouse = useDeleteWarehouse();
+  const syncContifico = useSyncContificoWarehouses();
 
   const branches = optionsQuery.data?.data.branches ?? [];
   const users = optionsQuery.data?.data.users ?? [];
@@ -133,12 +136,32 @@ export function CompanyWarehousesManager() {
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <Building2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-          <span className="text-muted-foreground">Empresa:</span>
-          <span className="font-semibold text-foreground">
-            {company?.name ?? 'Sin empresa'}
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <ContificoStatusBadge />
+          {canCreate && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={syncContifico.isPending}
+              onClick={() => syncContifico.mutate()}
+              className="gap-1.5"
+            >
+              <RefreshCw
+                className={syncContifico.isPending ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+              />
+              {syncContifico.isPending
+                ? 'Sincronizando...'
+                : 'Sincronizar desde Contífico'}
+            </Button>
+          )}
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <Building2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            <span className="text-muted-foreground">Empresa:</span>
+            <span className="font-semibold text-foreground">
+              {company?.name ?? 'Sin empresa'}
+            </span>
+          </div>
         </div>
       </div>
 

@@ -112,12 +112,22 @@ export interface TransferIncident {
   resolution: TransferIncidentResolution | null;
 }
 
+export interface TransferContificoSync {
+  synced: boolean;
+  movementId: string | null;
+  movementCode: string | null;
+  syncedAt: string | null;
+  lastError: string | null;
+}
+
 export interface WarehouseTransfer {
   id: string;
   code: string;
   orderNumber: string | null;
   type: TransferType;
   status: TransferStatus;
+  sourceWarehouseId?: string;
+  destWarehouseId?: string;
   source: TransferWarehouse;
   destination: TransferWarehouse;
   requestDate: string;
@@ -132,7 +142,33 @@ export interface WarehouseTransfer {
   incidents: TransferIncident[];
   items: TransferItem[];
   notes: string;
+  contificoSync?: TransferContificoSync;
   createdAt: string;
+}
+
+export interface UpdateTransferPayload {
+  status?: TransferStatus;
+  source?: TransferWarehouse;
+  destination?: TransferWarehouse;
+  requestDate?: string;
+  shipDate?: string | null;
+  estimatedArrivalDate?: string | null;
+  arrivalDate?: string | null;
+  arrivalTime?: string | null;
+  transporter?: TransferTransporter | null;
+  guide?: TransferGuide | null;
+  inboundDocuments?: TransferInboundDocument[];
+  notes?: string;
+  items?: Array<{
+    id?: string;
+    productName: string;
+    sku: string;
+    originLocation: string;
+    requested: number;
+    sent?: number;
+    imageUrl?: string | null;
+  }>;
+  syncContifico?: boolean;
 }
 
 export interface CreateTransferInput {

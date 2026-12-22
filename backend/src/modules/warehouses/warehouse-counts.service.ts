@@ -1,11 +1,13 @@
 import { Prisma, type InventoryCountStatus, type InventoryCountType } from '@prisma/client';
 import { StatusCodes } from 'http-status-codes';
 import { prisma } from '../../config/database';
+import { logger } from '../../config/logger';
 import { ApiError } from '../../utils/api-error';
 import {
   resolveActorFullName,
   resolveOrCreateWarehouseByCode,
 } from './warehouses-service';
+import { registerInventoryMovement } from './warehouse-inventory.service';
 
 export interface InventoryCountDto {
   id: string;
@@ -186,7 +188,7 @@ export async function updateCount(
       deletedAt: null,
       OR: [{ id: codeOrId }, { code: codeOrId }],
     },
-    select: { id: true },
+    select: { id: true, status: true, warehouseId: true },
   });
   if (!current) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Conteo no encontrado.', 'COUNT_NOT_FOUND');
@@ -223,6 +225,42 @@ export async function updateCount(
     },
     include: countInclude,
   });
+
+  // Al aprobar/completar el conteo, aplicar ajustes reales en ERP y Contífico
+  if (
+    current.status !== 'COMPLETED' &&
+    patch.status === 'COMPLETED' &&
+    Array.isArray(patch.adjustments)
+  ) {
+    for (const adj of patch.adjustments) {
+      const sku = typeof adj.sku === 'string' ? adj.sku.trim() : '';
+      const diff = Math.trunc(Number(adj.difference ?? 0));
+      if (!sku || !Number.isFinite(diff) || diff === 0) continue;
+      try {
+        await registerInventoryMovement(actor, {
+          type: 'ADJUSTMENT',
+          variantId: typeof adj.variantId === 'string' && adj.variantId.trim()
+            ? adj.variantId.trim()
+            : sku,
+          variantSku: sku,
+          productName:
+            typeof adj.productName === 'string' && adj.productName.trim()
+              ? adj.productName.trim()
+              : sku,
+          quantity: diff,
+          warehouseId: current.warehouseId,
+          reference: updated.code,
+          notes: `Ajuste por conteo ${updated.code}`,
+          reason: 'Diferencia de conteo',
+        });
+      } catch (error) {
+        logger.warn(
+          { err: error, countCode: updated.code, sku, diff },
+          'Error aplicando ajuste de conteo en inventario/Contífico'
+        );
+      }
+    }
+  }
 
   return toCountDto(updated);
 }

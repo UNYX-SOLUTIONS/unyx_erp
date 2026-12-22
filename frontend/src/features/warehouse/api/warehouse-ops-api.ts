@@ -14,11 +14,33 @@ import type {
   CreateTransferInput,
   TransferIncidentResolutionInput,
   TransferReception,
+  UpdateTransferPayload,
   WarehouseTransfer,
 } from '../transfers/types/transfer.types';
 
+export interface ContificoStatusResponse {
+  configured: boolean;
+  connected: boolean;
+  warehousesCount: number;
+  message: string;
+}
+
+export interface ContificoProductStockResponse {
+  contificoProductId: string | null;
+  sku: string;
+  found: boolean;
+  items: Array<{
+    contificoWarehouseId: string;
+    warehouseId: string | null;
+    warehouseCode: string | null;
+    warehouseName: string;
+    quantity: number;
+  }>;
+}
+
 export interface InventoryStatePayload {
   distributions: Record<string, Record<string, number>>;
+  unavailable?: Record<string, Record<string, number>>;
   movements: InventoryMovement[];
   reservations: InventoryLocalReservation[];
 }
@@ -136,6 +158,20 @@ export const warehouseOpsApi = {
     return response.data.data;
   },
 
+  getContificoStatus: async () => {
+    const response = await apiClient.get<ApiResponse<ContificoStatusResponse>>(
+      '/api/v1/warehouses/contifico/status'
+    );
+    return response.data.data;
+  },
+
+  getContificoProductStock: async (variantSku: string) => {
+    const response = await apiClient.get<ApiResponse<ContificoProductStockResponse>>(
+      `/api/v1/warehouses/contifico/product-stock/${encodeURIComponent(variantSku)}`
+    );
+    return response.data.data;
+  },
+
   // ==================== PICKING / PREPARACION ====================
   listPickingOrders: async () => {
     const response = await apiClient.get<ApiResponse<PreparationOrder[]>>(
@@ -184,10 +220,17 @@ export const warehouseOpsApi = {
     return response.data.data;
   },
 
-  updateTransfer: async (code: string, patch: Partial<WarehouseTransfer>) => {
+  updateTransfer: async (code: string, patch: UpdateTransferPayload) => {
     const response = await apiClient.patch<ApiResponse<WarehouseTransfer>>(
       `/api/v1/warehouses/transfers/${encodeURIComponent(code)}`,
       patch
+    );
+    return response.data.data;
+  },
+
+  syncTransferToContifico: async (code: string) => {
+    const response = await apiClient.post<ApiResponse<WarehouseTransfer>>(
+      `/api/v1/warehouses/transfers/${encodeURIComponent(code)}/sync-contifico`
     );
     return response.data.data;
   },

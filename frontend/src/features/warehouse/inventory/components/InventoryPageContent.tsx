@@ -24,6 +24,9 @@ import { InventoryFilters } from './InventoryFilters';
 import { InventorySummaryCards } from './InventorySummaryCards';
 import { InventoryTable } from './InventoryTable';
 import { ManageLocationsDialog } from './ManageLocationsDialog';
+import { InventoryAdjustmentSheet } from '@/features/warehouse/movements/components/InventoryAdjustmentSheet';
+import { getBlockedQuantity } from '@/features/warehouse/movements/utils/movements-local';
+import { ContificoStatusBadge } from '@/features/warehouse/components/ContificoStatusBadge';
 import {
   WarehouseQrLabelDialog,
   formatProductVariantDescription,
@@ -68,6 +71,7 @@ export function InventoryPageContent() {
   const [expandedProductId, setExpandedProductId] = useState<string | null>(null);
   const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null);
   const [manageTarget, setManageTarget] = useState<ManageTarget | null>(null);
+  const [adjustTarget, setAdjustTarget] = useState<DetailTarget | null>(null);
   const [qrTarget, setQrTarget] = useState<QrTarget | null>(null);
 
   const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
@@ -100,6 +104,26 @@ export function InventoryPageContent() {
     [warehouses]
   );
 
+  const unavailableBySku = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const product of products) {
+      for (const variant of product.variants) {
+        const dbByWarehouse =
+          local.unavailable[variant.id] ?? local.unavailable[variant.sku] ?? {};
+        const dbSum = Object.values(dbByWarehouse).reduce(
+          (sum, qty) => sum + Math.max(0, qty),
+          0
+        );
+        const movSum = getBlockedQuantity(local.movements, variant.sku);
+        const total = Math.max(dbSum, movSum);
+        if (total > 0) {
+          map[variant.sku] = total;
+        }
+      }
+    }
+    return map;
+  }, [local.movements, local.unavailable, products]);
+
   const reservedForProduct = useCallback(
     (product: InventoryProduct) =>
       product.variants.reduce(
@@ -107,6 +131,15 @@ export function InventoryPageContent() {
         0
       ),
     [local.reservedBySku]
+  );
+
+  const unavailableForProduct = useCallback(
+    (product: InventoryProduct) =>
+      product.variants.reduce(
+        (sum, variant) => sum + (unavailableBySku[variant.sku] ?? 0),
+        0
+      ),
+    [unavailableBySku]
   );
 
   const productHasWarehouse = useCallback(
@@ -142,7 +175,11 @@ export function InventoryPageContent() {
         (sum, variant) => sum + (local.reservedBySku[variant.sku] ?? 0),
         0
       );
-      const available = Math.max(0, product.physicalStock - reserved);
+      const unavailable = product.variants.reduce(
+        (sum, variant) => sum + (unavailableBySku[variant.sku] ?? 0),
+        0
+      );
+      const available = Math.max(0, product.physicalStock - reserved - unavailable);
       if (availability === 'available' && available <= 0) {
         return false;
       }
@@ -178,6 +215,7 @@ export function InventoryPageContent() {
     local.reservedBySku,
     productHasWarehouse,
     products,
+    unavailableBySku,
     warehouseFilter,
   ]);
 
@@ -194,7 +232,10 @@ export function InventoryPageContent() {
       (sum, product) => sum + reservedForProduct(product),
       0
     );
-    const unavailableStock = 0;
+    const unavailableStock = products.reduce(
+      (sum, product) => sum + unavailableForProduct(product),
+      0
+    );
     return {
       activeVariants,
       physicalStock,
@@ -202,7 +243,7 @@ export function InventoryPageContent() {
       unavailableStock,
       availableStock: Math.max(0, physicalStock - reservedStock - unavailableStock),
     };
-  }, [products, reservedForProduct]);
+  }, [products, reservedForProduct, unavailableForProduct]);
 
   const pageProducts = filteredProducts.slice(
     pageIndex * pageSize,
@@ -242,6 +283,15 @@ export function InventoryPageContent() {
       return;
     }
     setManageTarget({ product, variant: target });
+  };
+
+  const openAdjust = (product: InventoryProduct, variant?: InventoryVariant) => {
+    const target = variant ?? product.variants[0];
+    if (!target) {
+      return;
+    }
+    setDetailTarget(null);
+    setAdjustTarget({ product, variant: target });
   };
 
   const openProductQr = useCallback((product: InventoryProduct) => {
@@ -295,6 +345,7 @@ export function InventoryPageContent() {
     for (const product of filteredProducts) {
       for (const variant of product.variants) {
         const reserved = local.reservedBySku[variant.sku] ?? 0;
+        const unavailable = unavailableBySku[variant.sku] ?? 0;
         const allocations = getVariantAllocations(
           variant,
           local.distributions[variant.id] ?? local.distributions[variant.sku],
@@ -315,8 +366,8 @@ export function InventoryPageContent() {
             variant.sku,
             variant.physicalStock,
             reserved,
-            0,
-            Math.max(0, variant.physicalStock - reserved),
+            unavailable,
+            Math.max(0, variant.physicalStock - reserved - unavailable),
             codes,
           ]
             .map(csvEscape)
@@ -382,6 +433,7 @@ export function InventoryPageContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <ContificoStatusBadge />
           <div className="relative">
             <Building2 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
             <select
@@ -455,6 +507,7 @@ export function InventoryPageContent() {
         products={pageProducts}
         isLoading={productsQuery.isLoading}
         reservedBySku={local.reservedBySku}
+        unavailableBySku={unavailableBySku}
         distributions={local.distributions}
         warehouses={warehouses}
         defaultWarehouseId={defaultWarehouseId}
@@ -466,6 +519,7 @@ export function InventoryPageContent() {
         onViewVariant={openDetail}
         onEditVariant={openDetail}
         onManageLocations={openManage}
+        onAdjustInventory={openAdjust}
         onGenerateProductQr={openProductQr}
         onGenerateVariantQr={openVariantQr}
         footer={
@@ -509,12 +563,33 @@ export function InventoryPageContent() {
         variant={detailTarget?.variant ?? null}
         warehouses={warehouses}
         distributions={local.distributions}
+        unavailable={local.unavailable}
         defaultWarehouseId={defaultWarehouseId}
         reservedBySku={local.reservedBySku}
         reservations={local.reservations}
         movements={local.movements}
         onSaveDistribution={local.saveDistribution}
+        onAdjustInventory={openAdjust}
         onRefresh={refresh}
+      />
+
+      <InventoryAdjustmentSheet
+        open={Boolean(adjustTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAdjustTarget(null);
+          }
+        }}
+        products={products}
+        warehouses={warehouses}
+        distributions={local.distributions}
+        unavailable={local.unavailable}
+        defaultWarehouseId={defaultWarehouseId}
+        reservedBySku={local.reservedBySku}
+        movements={local.movements}
+        initialProduct={adjustTarget?.product ?? null}
+        initialVariant={adjustTarget?.variant ?? null}
+        onRegister={local.registerMovement}
       />
 
       <ManageLocationsDialog

@@ -92,6 +92,14 @@ export interface InventoryMovement {
   orderNumber?: string | null;
   createdAt: string;
   impact?: InventoryMovementImpact;
+  syncStatus?: 'CONTIFICO' | 'ERP';
+  contificoSync?: {
+    synced: boolean;
+    status: 'SYNCED' | 'SKIPPED' | 'ERROR';
+    externalId?: string | null;
+    externalCode?: string | null;
+    message?: string;
+  };
 }
 
 export interface InventoryLocalReservation {

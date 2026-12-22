@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, X } from 'lucide-react';
+import { ExternalLink, SlidersHorizontal, X } from 'lucide-react';
 import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -35,6 +35,7 @@ interface Props {
   variant: InventoryVariant | null;
   warehouses: Warehouse[];
   distributions: Record<string, Record<string, number>>;
+  unavailable?: Record<string, Record<string, number>>;
   defaultWarehouseId: string | null;
   reservedBySku: Record<string, number>;
   reservations: InventoryLocalReservation[];
@@ -44,8 +45,11 @@ interface Props {
     allocations: WarehouseAllocation[],
     note: string
   ) => void;
+  onAdjustInventory?: (product: InventoryProduct, variant: InventoryVariant) => void;
   onRefresh: () => void;
 }
+
+const EMPTY_UNAVAILABLE: Record<string, Record<string, number>> = {};
 
 export function InventoryDetailSheet({
   open,
@@ -54,11 +58,13 @@ export function InventoryDetailSheet({
   variant,
   warehouses,
   distributions,
+  unavailable = EMPTY_UNAVAILABLE,
   defaultWarehouseId,
   reservedBySku,
   reservations,
   movements,
   onSaveDistribution,
+  onAdjustInventory,
   onRefresh,
 }: Props) {
   const [activeTab, setActiveTab] = useState<InventoryTab>('stock');
@@ -173,6 +179,8 @@ export function InventoryDetailSheet({
                   warehouses={warehouses}
                   allocations={allocations}
                   reservedQuantity={reservedQuantity}
+                  unavailable={unavailable}
+                  movements={movements}
                   onManageDistribution={() => setManageDistributionOpen(true)}
                 />
               </TabsContent>
@@ -182,6 +190,8 @@ export function InventoryDetailSheet({
                   warehouses={warehouses}
                   allocations={allocations}
                   reservedQuantity={reservedQuantity}
+                  unavailable={unavailable}
+                  movements={movements}
                   onManageLocations={(warehouseId) => {
                     setLocationsWarehouseId(warehouseId ?? null);
                     setManageLocationsOpen(true);
@@ -222,6 +232,18 @@ export function InventoryDetailSheet({
               >
                 Cerrar
               </Button>
+              {onAdjustInventory && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onAdjustInventory(product, variant)}
+                  className="gap-1.5"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Ajustar inventario
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"

@@ -178,6 +178,9 @@ export const updateTransferSchema = z.object({
       'CANCELLED',
     ])
     .optional(),
+  source: transferWarehouseSchema.optional(),
+  destination: transferWarehouseSchema.optional(),
+  requestDate: z.string().min(1).optional(),
   shipDate: z.string().nullable().optional(),
   estimatedArrivalDate: z.string().nullable().optional(),
   arrivalDate: z.string().nullable().optional(),
@@ -186,6 +189,21 @@ export const updateTransferSchema = z.object({
   guide: z.record(z.unknown()).nullable().optional(),
   inboundDocuments: z.array(z.record(z.unknown())).optional(),
   notes: z.string().optional(),
+  items: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        productName: z.string().min(1),
+        sku: z.string().min(1),
+        originLocation: z.string().default(''),
+        requested: z.coerce.number().min(1),
+        sent: z.coerce.number().min(0).optional(),
+        imageUrl: z.string().nullable().optional(),
+      })
+    )
+    .min(1)
+    .optional(),
+  syncContifico: z.boolean().optional(),
 });
 
 export const registerReceptionSchema = z.object({

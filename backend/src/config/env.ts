@@ -49,6 +49,12 @@ const envSchema = z.object({
     z.string().url().default('http://localhost:4100')
   ),
   ALTOSA_API_KEY: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
+  CONTIFICO_API_KEY: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  CONTIFICO_API_URL: z.preprocess(
+    emptyToUndefined,
+    z.string().url().default('https://api.contifico.com/sistema/api')
+  ),
+  CONTIFICO_POS_TOKEN: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   // Clave dedicada para cifrar la contraseña del feed Meta en la BD.
   // Si se omite, se deriva de JWT_REFRESH_SECRET (cambiarlo invalida el secreto
   // cifrado y el feed genera una contraseña nueva automáticamente).

@@ -17,6 +17,7 @@
     "prisma:studio": "prisma studio",
     "etl:products:api": "tsx scripts/etl-products-api.ts",
     "migrate:altosa:products": "tsx scripts/migrate-altosa-products.ts",
+    "migrate:contifico:warehouses": "tsx scripts/migrate-contifico-warehouses.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "backfill:memberships": "tsx scripts/backfill-memberships.ts",
     "rls:setup-role": "tsx scripts/setup-rls-role.ts",

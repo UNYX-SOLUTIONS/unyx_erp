@@ -3,9 +3,14 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ChevronRight, MapPin } from 'lucide-react';
 import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
+import {
+  getActiveBlocks,
+  getBlockedQuantity,
+} from '@/features/warehouse/movements/utils/movements-local';
 import type { Warehouse } from '@/features/warehouses/types/warehouse-types';
 import { cn } from '@/lib/utils';
 import type {
+  InventoryMovement,
   InventoryProduct,
   InventoryVariant,
   WarehouseAllocation,
@@ -18,6 +23,8 @@ interface Props {
   warehouses: Warehouse[];
   allocations: WarehouseAllocation[];
   reservedQuantity: number;
+  unavailable?: Record<string, Record<string, number>>;
+  movements?: InventoryMovement[];
   onManageDistribution: () => void;
 }
 
@@ -32,21 +39,30 @@ interface DistributionRow {
   available: number;
 }
 
-interface UnavailableItem {
-  id: string;
-  reason: string;
-  warehouse: string;
-  quantity: number;
-  date: string;
-}
+const EMPTY_UNAVAILABLE: Record<string, Record<string, number>> = {};
+const EMPTY_MOVEMENTS: InventoryMovement[] = [];
 
-const unavailableItems: UnavailableItem[] = [];
+function formatBlockDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat('es-EC', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+    .format(date)
+    .replace('.', '');
+}
 
 export function InventoryStockTab({
   variant,
   warehouses,
   allocations,
   reservedQuantity,
+  unavailable = EMPTY_UNAVAILABLE,
+  movements = EMPTY_MOVEMENTS,
   onManageDistribution,
 }: Props) {
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
@@ -149,17 +165,55 @@ export function InventoryStockTab({
     return { matchedLocations, unlocatedInWarehouse };
   };
   
+  const unavailableItems = useMemo(
+    () =>
+      getActiveBlocks(movements, variant.sku).map((block) => {
+        const wh = block.movement.warehouseId
+          ? warehouseById.get(block.movement.warehouseId)
+          : null;
+        return {
+          id: block.movement.id,
+          reason:
+            block.movement.reason ||
+            block.movement.notes ||
+            'Bloqueo de unidades',
+          warehouse: wh ? `${wh.code} — ${wh.name}` : block.movement.warehouseId ?? '—',
+          quantity: block.remaining,
+          date: formatBlockDate(block.movement.createdAt),
+        };
+      }),
+    [movements, variant.sku, warehouseById]
+  );
+
+  const getWarehouseUnavailable = (warehouseId: string) => {
+    const dbUnavail =
+      unavailable[variant.id]?.[warehouseId] ??
+      unavailable[variant.sku]?.[warehouseId] ??
+      0;
+    const movUnavail = getBlockedQuantity(movements, variant.sku, warehouseId);
+    return Math.max(dbUnavail, movUnavail);
+  };
+
+  const totalDbUnavailable = Object.values(
+    unavailable[variant.id] ?? unavailable[variant.sku] ?? {}
+  ).reduce((sum, qty) => sum + Math.max(0, qty), 0);
+  const totalUnavailableAll = Math.max(
+    totalDbUnavailable,
+    getBlockedQuantity(movements, variant.sku)
+  );
+
   const rows: DistributionRow[] =
     allocations.length > 0
       ? allocations.map((allocation, index) => {
           const reserved = reservedShares[index] ?? 0;
+          const rowUnavailable = getWarehouseUnavailable(allocation.warehouseId);
           return {
             warehouseId: allocation.warehouseId,
             label: warehouseById.get(allocation.warehouseId)?.name ?? allocation.warehouseId,
             physical: allocation.quantity,
             reserved,
-            unavailable: 0, // Aquí deberías sumar las unidades no disponibles por bodega
-            available: Math.max(0, allocation.quantity - reserved),
+            unavailable: rowUnavailable,
+            available: Math.max(0, allocation.quantity - reserved - rowUnavailable),
           };
         })
       : [
@@ -168,8 +222,11 @@ export function InventoryStockTab({
             label: 'Sin asignar',
             physical: variant.physicalStock,
             reserved: reservedQuantity,
-            unavailable: 0,
-            available: Math.max(0, variant.physicalStock - reservedQuantity),
+            unavailable: totalUnavailableAll,
+            available: Math.max(
+              0,
+              variant.physicalStock - reservedQuantity - totalUnavailableAll
+            ),
           },
         ];
 

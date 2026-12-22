@@ -28,6 +28,19 @@ export const variantSchema = z.object({
     .int('El IVA debe ser un número entero')
     .min(0)
     .max(100, 'El IVA debe estar entre 0 y 100'),
+  stock: z.coerce
+    .number()
+    .int('El stock debe ser un número entero')
+    .min(0, 'El stock no puede ser negativo')
+    .default(0),
+  warehouseStocks: z
+    .array(
+      z.object({
+        warehouseId: z.string().min(1),
+        quantity: z.coerce.number().int().min(0),
+      })
+    )
+    .optional(),
   description: z.string().trim().optional().or(z.literal('')),
   descripcionContifico: z.string().trim().max(2000).optional().or(z.literal('')),
   imageUrl: z.string().trim().optional().or(z.literal('')),

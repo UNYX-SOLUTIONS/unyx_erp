@@ -598,13 +598,21 @@ export function InventoryTransferSheet({
                     className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
                     {(allocations.length > 0
-                      ? allocations.map((allocation) => ({
-                          id: allocation.warehouseId,
-                          label:
-                            warehouses.find((item) => item.id === allocation.warehouseId)
-                              ?.code ?? allocation.warehouseId,
+                      ? allocations.map((allocation) => {
+                          const found = warehouses.find(
+                            (item) => item.id === allocation.warehouseId
+                          );
+                          return {
+                            id: allocation.warehouseId,
+                            label: found
+                              ? `${found.code} — ${found.name}`
+                              : allocation.warehouseId,
+                          };
+                        })
+                      : warehouses.map((item) => ({
+                          id: item.id,
+                          label: `${item.code} — ${item.name}`,
                         }))
-                      : warehouses.map((item) => ({ id: item.id, label: item.code }))
                     ).map((option) => (
                       <option key={option.id} value={option.id}>
                         {option.label}

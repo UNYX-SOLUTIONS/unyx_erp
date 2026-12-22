@@ -1,7 +1,18 @@
 import type { Prisma } from '@prisma/client';
 import { StatusCodes } from 'http-status-codes';
 import { prisma } from '../../config/database';
+import {
+  ContificoApiError,
+  createContificoWarehouse,
+  deleteContificoWarehouse,
+  isContificoConfigured,
+  listContificoWarehouses,
+  resolveContificoWarehouseId,
+  updateContificoWarehouse,
+  type ContificoSyncMeta,
+} from '../../integrations/contifico/contifico-client';
 import { ApiError } from '../../utils/api-error';
+import { logger } from '../../config/logger';
 import { getPagination } from '../../utils/pagination';
 import type {
   WarehouseDto,
@@ -294,12 +305,30 @@ export async function resolveOrCreateWarehouseByCode(
   }
 
   const branchId = await resolveBranchId(companyId);
+  const code = normalized.slice(0, 30);
+  const softDeleted = await prisma.warehouse.findUnique({
+    where: { branchId_code: { branchId, code } },
+  });
+  if (softDeleted) {
+    return prisma.warehouse.update({
+      where: { id: softDeleted.id },
+      data: {
+        name: defaults?.name?.trim() || softDeleted.name,
+        city: defaults?.city?.trim() || softDeleted.city,
+        responsibleUserId: defaults?.responsibleUserId ?? softDeleted.responsibleUserId ?? actorUserId,
+        status: 'ACTIVE',
+        isActive: true,
+        deletedAt: null,
+      },
+    });
+  }
+
   return prisma.warehouse.create({
     data: {
       branchId,
       createdById: actorUserId,
       responsibleUserId: defaults?.responsibleUserId ?? actorUserId,
-      code: normalized.slice(0, 30),
+      code,
       name: defaults?.name?.trim() || `Bodega ${defaults?.city || normalized}`,
       city: defaults?.city?.trim() || null,
       status: 'ACTIVE',
@@ -348,6 +377,63 @@ export async function createWarehouse(
     assertResponsibleUser(companyId, input.responsibleUserId),
   ]);
 
+  let contificoId: string | undefined;
+  let contificoSync: ContificoSyncMeta | undefined;
+
+  if (isContificoConfigured()) {
+    try {
+      const existingRemote = await listContificoWarehouses(true);
+      const match = existingRemote.find(
+        (item) => item.codigo.trim().toUpperCase() === normalizedCode
+      );
+      if (match) {
+        contificoId = match.id;
+        contificoSync = {
+          synced: true,
+          status: 'SYNCED',
+          externalId: match.id,
+          externalCode: match.codigo,
+          message: 'Vinculada con bodega existente en Contífico.',
+        };
+      } else {
+        const remote = await createContificoWarehouse({
+          codigo: normalizedCode,
+          nombre: input.name.trim(),
+          venta: true,
+          compra: true,
+          produccion: false,
+        });
+        if (remote.id) {
+          contificoId = String(remote.id).trim();
+        }
+        contificoSync = {
+          synced: true,
+          status: 'SYNCED',
+          externalId: contificoId ?? null,
+          externalCode: remote.codigo ?? normalizedCode,
+          message: 'Bodega creada en Contífico.',
+        };
+      }
+    } catch (error) {
+      if (error instanceof ContificoApiError && (error.status === 403 || error.status === 405)) {
+        contificoSync = {
+          synced: false,
+          status: 'SKIPPED',
+          message:
+            'La API de Contífico solo permite consultar bodegas (GET). Si la bodega es nueva, créala en el portal web de Contífico con el mismo código y pulsa «Sincronizar Contífico».',
+        };
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.warn({ err: error, code: normalizedCode }, 'Error creando bodega en Contífico');
+        contificoSync = {
+          synced: false,
+          status: 'ERROR',
+          message,
+        };
+      }
+    }
+  }
+
   const created = await prisma.$transaction(async (tx) => {
     if (input.isDefault) {
       await tx.warehouse.updateMany({
@@ -356,30 +442,59 @@ export async function createWarehouse(
       });
     }
 
+    const softDeleted =
+      (contificoId
+        ? await tx.warehouse.findUnique({
+            where: { id: contificoId },
+            select: { id: true },
+          })
+        : null) ??
+      (await tx.warehouse.findFirst({
+        where: { branchId, code: normalizedCode, deletedAt: { not: null } },
+        select: { id: true },
+      }));
+
+    const data = {
+      branchId,
+      responsibleUserId: input.responsibleUserId ?? null,
+      createdById: actor.id,
+      code: normalizedCode,
+      name: input.name.trim(),
+      description: input.description ?? null,
+      city: input.city ?? null,
+      address: input.address ?? null,
+      phone: input.phone ?? null,
+      email: input.email ?? null,
+      capacityM2: input.capacityM2,
+      occupiedM2: input.occupiedM2,
+      zonesCount: input.zonesCount,
+      status: input.status,
+      isDefault: input.isDefault,
+      isActive: input.status === 'ACTIVE',
+      deletedAt: null,
+    };
+
+    if (softDeleted) {
+      return tx.warehouse.update({
+        where: { id: softDeleted.id },
+        data,
+        include: warehouseInclude,
+      });
+    }
+
     return tx.warehouse.create({
       data: {
-        branchId,
-        responsibleUserId: input.responsibleUserId ?? null,
-        createdById: actor.id,
-        code: normalizedCode,
-        name: input.name.trim(),
-        description: input.description ?? null,
-        city: input.city ?? null,
-        address: input.address ?? null,
-        phone: input.phone ?? null,
-        email: input.email ?? null,
-        capacityM2: input.capacityM2,
-        occupiedM2: input.occupiedM2,
-        zonesCount: input.zonesCount,
-        status: input.status,
-        isDefault: input.isDefault,
-        isActive: input.status === 'ACTIVE',
+        ...(contificoId ? { id: contificoId } : {}),
+        ...data,
       },
       include: warehouseInclude,
     });
   });
 
-  return toWarehouseDto(created);
+  return {
+    ...toWarehouseDto(created),
+    ...(contificoSync ? { contificoSync } : {}),
+  };
 }
 
 export async function updateWarehouse(
@@ -443,6 +558,27 @@ export async function updateWarehouse(
   }
 
   const updated = await prisma.$transaction(async (tx) => {
+    const targetBranchId = input.branchId ?? current.branchId;
+    const targetCode = normalizedCode ?? current.code;
+
+    if (targetBranchId !== current.branchId || targetCode !== current.code) {
+      const softDeletedConflict = await tx.warehouse.findFirst({
+        where: {
+          branchId: targetBranchId,
+          code: targetCode,
+          deletedAt: { not: null },
+          id: { not: id },
+        },
+        select: { id: true },
+      });
+      if (softDeletedConflict) {
+        await tx.warehouse.update({
+          where: { id: softDeletedConflict.id },
+          data: { code: `${targetCode}__DEL_${softDeletedConflict.id.slice(-6)}` },
+        });
+      }
+    }
+
     if (input.isDefault) {
       await tx.warehouse.updateMany({
         where: { branch: { companyId }, deletedAt: null, isDefault: true, id: { not: id } },
@@ -476,7 +612,55 @@ export async function updateWarehouse(
     });
   });
 
-  return toWarehouseDto(updated);
+  let contificoSync: ContificoSyncMeta | undefined;
+  if (isContificoConfigured() && (input.code !== undefined || input.name !== undefined)) {
+    try {
+      const remoteId = await resolveContificoWarehouseId({
+        id: updated.id,
+        code: current.code,
+      });
+      if (remoteId) {
+        const remote = await updateContificoWarehouse(remoteId, {
+          ...(normalizedCode !== undefined ? { codigo: updated.code } : {}),
+          ...(input.name !== undefined ? { nombre: updated.name } : {}),
+        });
+        contificoSync = {
+          synced: true,
+          status: 'SYNCED',
+          externalId: remote.id ?? remoteId,
+          externalCode: remote.codigo ?? updated.code,
+        };
+      } else {
+        contificoSync = {
+          synced: false,
+          status: 'SKIPPED',
+          message: 'La bodega no existe aún en Contífico.',
+        };
+      }
+    } catch (error) {
+      if (error instanceof ContificoApiError && (error.status === 403 || error.status === 405)) {
+        contificoSync = {
+          synced: false,
+          status: 'SKIPPED',
+          message:
+            'La API de Contífico solo permite consultar bodegas (GET). Si cambiaste nombre o código, refléjalo en el portal web de Contífico y pulsa «Sincronizar Contífico».',
+        };
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.warn({ err: error, warehouseId: id }, 'Error actualizando bodega en Contífico');
+        contificoSync = {
+          synced: false,
+          status: 'ERROR',
+          message,
+        };
+      }
+    }
+  }
+
+  return {
+    ...toWarehouseDto(updated),
+    ...(contificoSync ? { contificoSync } : {}),
+  };
 }
 
 export async function updateWarehouseStatus(
@@ -490,7 +674,7 @@ export async function updateWarehouseStatus(
 export async function deleteWarehouse(actor: AuthUser, id: string): Promise<{ id: string }> {
   const current = await prisma.warehouse.findFirst({
     where: { id, branch: { companyId: actor.companyId }, deletedAt: null },
-    select: { id: true },
+    select: { id: true, code: true },
   });
   if (!current) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Bodega no encontrada.', 'WAREHOUSE_NOT_FOUND');
@@ -506,5 +690,111 @@ export async function deleteWarehouse(actor: AuthUser, id: string): Promise<{ id
     },
   });
 
+  if (isContificoConfigured()) {
+    try {
+      const remoteId = await resolveContificoWarehouseId({
+        id: current.id,
+        code: current.code,
+      });
+      if (remoteId) {
+        await deleteContificoWarehouse(remoteId);
+      }
+    } catch (error) {
+      logger.warn(
+        { err: error, warehouseId: id },
+        'No se pudo eliminar la bodega en Contífico (puede tener movimientos)'
+      );
+    }
+  }
+
   return { id };
+}
+
+function normalizeRemoteWarehouseCode(rawCode: string, fallbackId: string): string {
+  const cleaned = rawCode
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30);
+  return cleaned || fallbackId.slice(0, 30);
+}
+
+export async function syncWarehousesFromContifico(actor: AuthUser): Promise<{
+  fetched: number;
+  created: number;
+  updated: number;
+  items: WarehouseDto[];
+}> {
+  if (!isContificoConfigured()) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'CONTIFICO_API_KEY no está configurada en el backend.',
+      'CONTIFICO_NOT_CONFIGURED'
+    );
+  }
+
+  const remoteWarehouses = await listContificoWarehouses(true);
+  const companyId = actor.companyId;
+  const branchId = await resolveBranchId(companyId);
+
+  let created = 0;
+  let updated = 0;
+  const syncedRows: WarehouseRecord[] = [];
+
+  await prisma.$transaction(async (tx) => {
+    for (const remote of remoteWarehouses) {
+      const contificoId = String(remote.id).trim();
+      if (!contificoId) continue;
+      const code = normalizeRemoteWarehouseCode(remote.codigo, contificoId);
+      const name = remote.nombre.trim() || code;
+
+      const existing =
+        (await tx.warehouse.findUnique({ where: { id: contificoId } })) ??
+        (await tx.warehouse.findUnique({
+          where: { branchId_code: { branchId, code } },
+        }));
+
+      if (existing) {
+        const row = await tx.warehouse.update({
+          where: { id: existing.id },
+          data: {
+            code,
+            name,
+            status: existing.deletedAt ? 'ACTIVE' : existing.status,
+            isActive: existing.deletedAt ? true : existing.isActive,
+            deletedAt: null,
+          },
+          include: warehouseInclude,
+        });
+        syncedRows.push(row);
+        updated += 1;
+      } else {
+        const row = await tx.warehouse.create({
+          data: {
+            id: contificoId,
+            branchId,
+            createdById: actor.id,
+            code,
+            name,
+            status: 'ACTIVE',
+            isDefault: false,
+            isActive: true,
+          },
+          include: warehouseInclude,
+        });
+        syncedRows.push(row);
+        created += 1;
+      }
+    }
+  });
+
+  return {
+    fetched: remoteWarehouses.length,
+    created,
+    updated,
+    items: syncedRows.map(toWarehouseDto),
+  };
 }

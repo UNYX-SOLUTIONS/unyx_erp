@@ -26,6 +26,7 @@ import { InventoryVariantsActions } from './InventoryVariantsActions';
 interface Props {
   product: InventoryProduct;
   reservedBySku: Record<string, number>;
+  unavailableBySku?: Record<string, number>;
   distributions: Record<string, Record<string, number>>;
   defaultWarehouseId: string | null;
   codeById: Map<string, string>;
@@ -35,9 +36,12 @@ interface Props {
   onGenerateQr: (product: InventoryProduct, variant: InventoryVariant) => void;
 }
 
+const EMPTY_MAP: Record<string, number> = {};
+
 export function InventoryVariantsPanel({
   product,
   reservedBySku,
+  unavailableBySku = EMPTY_MAP,
   distributions,
   defaultWarehouseId,
   codeById,
@@ -82,6 +86,7 @@ export function InventoryVariantsPanel({
     <>
       {variants.map((variant, index) => {
         const reserved = reservedForSku(variant.sku, reservedBySku);
+        const unavailable = reservedForSku(variant.sku, unavailableBySku);
         return (
           <TableRow
             key={variant.id}
@@ -152,10 +157,12 @@ export function InventoryVariantsPanel({
               <StockValue value={reserved} mutedZero />
             </TableCell>
             <TableCell className="px-4 py-3 text-right">
-              <StockValue value={0} mutedZero />
+              <StockValue value={unavailable} mutedZero />
             </TableCell>
             <TableCell className="px-4 py-3 text-right">
-              <StockValue value={Math.max(0, variant.physicalStock - reserved)} />
+              <StockValue
+                value={Math.max(0, variant.physicalStock - reserved - unavailable)}
+              />
             </TableCell>
             <TableCell className="px-4 py-3">
               <CodeChips

@@ -16,6 +16,7 @@ import {
   MoreVertical,
   Package,
   PackageCheck,
+  Pencil,
   Printer,
   RefreshCw,
   Search,
@@ -42,6 +43,7 @@ import { RegisterArrivalDialog } from './RegisterArrivalDialog';
 import { RegisterReceptionSheet } from './RegisterReceptionSheet';
 import { TransferIncidentsSection } from './TransferIncidentsSection';
 import { ManageDifferencesSheet } from './ManageDifferencesSheet';
+import { NewTransferSheet } from './NewTransferSheet';
 
 interface Props {
   transferId: string;
@@ -126,12 +128,17 @@ export function TransferDetailPage({ transferId }: Props) {
   );
   const fetchTransfers = useTransferStore((state) => state.fetchTransfers);
   const updateTransfer = useTransferStore((state) => state.updateTransfer);
+  const syncTransferToContifico = useTransferStore(
+    (state) => state.syncTransferToContifico
+  );
   const registerReception = useTransferStore((state) => state.registerReception);
   const resolveIncident = useTransferStore((state) => state.resolveIncident);
 
   useEffect(() => {
     void fetchTransfers();
   }, [fetchTransfers]);
+  const [editOpen, setEditOpen] = useState(false);
+  const [syncingContifico, setSyncingContifico] = useState(false);
   const [exitOpen, setExitOpen] = useState(false);
   const [arrivalOpen, setArrivalOpen] = useState(false);
   const [receptionOpen, setReceptionOpen] = useState(false);
@@ -194,48 +201,100 @@ export function TransferDetailPage({ transferId }: Props) {
   const sent = totalSent(transfer);
   const received = totalReceived(transfer);
 
-  const startPreparation = () => {
-    updateTransfer(transfer.code, { status: 'PREPARING' });
-    toast.success('Transferencia en preparación.');
+  const startPreparation = async () => {
+    try {
+      await updateTransfer(transfer.code, { status: 'PREPARING' });
+      toast.success('Transferencia en preparación.');
+    } catch {
+      // handled by store toast
+    }
   };
 
-  const handleExit = (payload: {
+  const handleSyncContifico = async () => {
+    if (syncingContifico) return;
+    setSyncingContifico(true);
+    try {
+      const updated = await syncTransferToContifico(transfer.code);
+      if (updated.contificoSync?.synced) {
+        toast.success(
+          `Transferencia sincronizada con Contífico${
+            updated.contificoSync.movementCode
+              ? ` (${updated.contificoSync.movementCode})`
+              : ''
+          }.`
+        );
+      } else {
+        toast.warning('No se completó la sincronización con Contífico', {
+          description:
+            updated.contificoSync?.lastError ?? 'Revisa las bodegas y SKUs en Contífico.',
+        });
+      }
+    } catch {
+      toast.error('No se pudo sincronizar la transferencia con Contífico.');
+    } finally {
+      setSyncingContifico(false);
+    }
+  };
+
+  const handleExit = async (payload: {
     transporter: WarehouseTransfer['transporter'];
     guide: WarehouseTransfer['guide'];
     shipDate: string;
     estimatedArrivalDate: string;
     notes: string;
   }) => {
-    updateTransfer(transfer.code, {
-      status: 'IN_TRANSIT',
-      transporter: payload.transporter,
-      guide: payload.guide,
-      shipDate: payload.shipDate,
-      estimatedArrivalDate: payload.estimatedArrivalDate,
-      notes: payload.notes,
-      items: transfer.items.map((item) => ({ ...item, sent: item.requested })),
-    });
-    setExitOpen(false);
-    toast.success(
-      `Salida registrada correctamente. La transferencia ${transfer.code} se encuentra en tránsito hacia ${transfer.destination.city} — ${transfer.destination.code}.`
-    );
+    try {
+      const updated = await updateTransfer(transfer.code, {
+        status: 'IN_TRANSIT',
+        transporter: payload.transporter,
+        guide: payload.guide,
+        shipDate: payload.shipDate,
+        estimatedArrivalDate: payload.estimatedArrivalDate,
+        notes: payload.notes,
+        items: transfer.items.map((item) => ({ ...item, sent: item.requested })),
+      });
+      setExitOpen(false);
+      if (updated.contificoSync?.synced) {
+        toast.success(
+          `Salida registrada en el ERP y Contífico${
+            updated.contificoSync.movementCode
+              ? ` (${updated.contificoSync.movementCode})`
+              : ''
+          }.`
+        );
+      } else if (updated.contificoSync?.lastError) {
+        toast.warning(`Salida registrada en el ERP`, {
+          description: updated.contificoSync.lastError,
+        });
+      } else {
+        toast.success(
+          `Salida registrada correctamente. La transferencia ${transfer.code} se encuentra en tránsito hacia ${transfer.destination.city} — ${transfer.destination.code}.`
+        );
+      }
+    } catch {
+      // handled by store toast
+    }
   };
 
-  const handleArrival = (payload: {
+  const handleArrival = async (payload: {
     arrivalDate: string;
     arrivalTime: string;
     notes: string;
   }) => {
-    updateTransfer(transfer.code, {
-      status: 'PENDING_RECEIPT',
-      arrivalDate: payload.arrivalDate,
-      arrivalTime: payload.arrivalTime,
-      notes: payload.notes,
-    });
-    setArrivalOpen(false);
-    toast.success(
-      `Llegada registrada correctamente. La transferencia ${transfer.code} está pendiente de recepción en ${transfer.destination.city} — ${transfer.destination.code}.`
-    );
+    try {
+      await updateTransfer(transfer.code, {
+        status: 'PENDING_RECEIPT',
+        arrivalDate: payload.arrivalDate,
+        arrivalTime: payload.arrivalTime,
+        notes: payload.notes,
+      });
+      setArrivalOpen(false);
+      toast.success(
+        `Llegada registrada correctamente. La transferencia ${transfer.code} está pendiente de recepción en ${transfer.destination.city} — ${transfer.destination.code}.`
+      );
+    } catch {
+      // handled by store toast
+    }
   };
 
   const handleReception = (
@@ -310,6 +369,20 @@ export function TransferDetailPage({ transferId }: Props) {
               Transferencia #{transfer.code}
             </h1>
             <TransferStatusBadge status={transfer.status} />
+            {transfer.contificoSync?.synced ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
+                Contífico: {transfer.contificoSync.movementCode || transfer.contificoSync.movementId}
+              </span>
+            ) : transfer.contificoSync?.lastError ? (
+              <span
+                title={transfer.contificoSync.lastError}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+              >
+                <AlertTriangle className="h-3 w-3" />
+                Pendiente Contífico
+              </span>
+            ) : null}
           </div>
           <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
             {transfer.orderNumber ? `${transfer.orderNumber} · ` : ''}
@@ -317,6 +390,27 @@ export function TransferDetailPage({ transferId }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setEditOpen(true)}
+            className="gap-1.5"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Editar transferencia
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={syncingContifico}
+            onClick={() => void handleSyncContifico()}
+            className="gap-1.5"
+          >
+            <RefreshCw
+              className={cn('h-3.5 w-3.5', syncingContifico && 'animate-spin')}
+            />
+            {syncingContifico ? 'Sincronizando...' : 'Sincronizar Contífico'}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -855,15 +949,32 @@ export function TransferDetailPage({ transferId }: Props) {
             </tbody>
           </table>
         </div>
-        {transfer.status === 'COMPLETED' && (
-          <div className="flex items-center gap-1.5 border-t border-gray-100 bg-emerald-50/50 px-4 py-2 text-[10px] font-medium text-emerald-700 dark:border-slate-800 dark:bg-emerald-500/10 dark:text-emerald-300">
-            <RefreshCw className="h-3.5 w-3.5" />
-            {transfer.incidents.length > 0
-              ? 'Sincronización correcta con Contifico'
-              : 'Sincronizado con Contifico'}
+        {(transfer.contificoSync?.synced || transfer.contificoSync?.lastError) && (
+          <div
+            className={cn(
+              'flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-4 py-2 text-[10px] font-medium dark:border-slate-800',
+              transfer.contificoSync?.synced
+                ? 'bg-emerald-50/50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
+                : 'bg-amber-50/60 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
+            )}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <RefreshCw className="h-3.5 w-3.5" />
+              {transfer.contificoSync?.synced
+                ? `Sincronizado con Contífico (TRA: ${
+                    transfer.contificoSync.movementCode || transfer.contificoSync.movementId
+                  })`
+                : `Contífico: ${transfer.contificoSync?.lastError}`}
+            </span>
           </div>
         )}
       </section>
+
+      <NewTransferSheet
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        editingTransfer={transfer}
+      />
 
       <ConfirmExitSheet
         transfer={transfer}

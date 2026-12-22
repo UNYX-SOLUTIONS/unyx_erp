@@ -26,6 +26,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
+import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
 import { cn } from '@/lib/utils';
 import type {
   TransferReception,
@@ -86,9 +87,12 @@ export function RegisterReceptionSheet({
   const [locations, setLocations] = useState<Record<string, LocationRow[]>>({});
   const [receptionNotes, setReceptionNotes] = useState('');
   const wasOpenRef = useRef(false);
+  const storeLocations = useLocationStore((state) => state.locations);
+  const fetchLocations = useLocationStore((state) => state.fetchLocations);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
+      void fetchLocations(true).catch(() => undefined);
       const next: Record<string, VerificationRow> = {};
       for (const item of transfer.items) {
         next[item.id] = {
@@ -107,16 +111,23 @@ export function RegisterReceptionSheet({
     wasOpenRef.current = open;
   }, [open, transfer]);
 
-  const locationOptions = useMemo(
-    () =>
-      Array.from(
-        new Set([
-          ...LOCATION_OPTIONS,
-          ...transfer.items.map((item) => item.originLocation),
-        ])
-      ),
-    [transfer.items]
-  );
+  const locationOptions = useMemo(() => {
+    const destCode = transfer.destination.code.toUpperCase();
+    const realCodes = storeLocations
+      .filter(
+        (loc) =>
+          loc.status === 'ACTIVE' &&
+          loc.warehouseCode.toUpperCase() === destCode
+      )
+      .map((loc) => loc.code);
+    return Array.from(
+      new Set([
+        ...realCodes,
+        ...LOCATION_OPTIONS,
+        ...transfer.items.map((item) => item.originLocation).filter(Boolean),
+      ])
+    );
+  }, [storeLocations, transfer.destination.code, transfer.items]);
 
   const rows = transfer.items.map((item) => {
     const row = verification[item.id] ?? {

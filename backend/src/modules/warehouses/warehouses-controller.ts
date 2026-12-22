@@ -76,3 +76,8 @@ export const remove = asyncHandler(async (req: Request, res: Response) => {
   const deleted = await warehousesService.deleteWarehouse(actor(req), String(req.params.id));
   sendSuccess(res, deleted);
 });
+
+export const syncContifico = asyncHandler(async (req: Request, res: Response) => {
+  const result = await warehousesService.syncWarehousesFromContifico(actor(req));
+  sendSuccess(res, result);
+});

@@ -40,6 +40,9 @@ export function useInventoryLocalState() {
   const [distributions, setDistributions] = useState<
     Record<string, Record<string, number>>
   >({});
+  const [unavailable, setUnavailable] = useState<
+    Record<string, Record<string, number>>
+  >({});
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [dbReservations, setDbReservations] = useState<InventoryLocalReservation[]>([]);
 
@@ -47,6 +50,7 @@ export function useInventoryLocalState() {
     try {
       const state = await warehouseOpsApi.getInventoryState();
       setDistributions(state.distributions);
+      setUnavailable(state.unavailable ?? {});
       setMovements(state.movements);
       setDbReservations(state.reservations);
     } catch {
@@ -123,10 +127,12 @@ export function useInventoryLocalState() {
       })
       .then((serverState) => {
         setDistributions(serverState.distributions);
+        setUnavailable(serverState.unavailable ?? {});
         setMovements(serverState.movements);
         setDbReservations(serverState.reservations);
         void queryClient.invalidateQueries({ queryKey: ['inventory', 'products'] });
         void queryClient.invalidateQueries({ queryKey: ['products'] });
+        void queryClient.invalidateQueries({ queryKey: ['product'] });
         void useLocationStore.getState().fetchLocations(true).catch(() => undefined);
       })
       .catch((error) => {
@@ -165,9 +171,21 @@ export function useInventoryLocalState() {
         setMovements((current) =>
           current.map((item) => (item.id === tempId ? created : item))
         );
+        if (created.contificoSync?.synced) {
+          toast.success('Movimiento sincronizado con Contífico', {
+            description: created.contificoSync.externalCode
+              ? `Código Contífico: ${created.contificoSync.externalCode}`
+              : undefined,
+          });
+        } else if (created.contificoSync && !created.contificoSync.synced) {
+          toast.warning('Guardado en ERP (pendiente en Contífico)', {
+            description: created.contificoSync.message,
+          });
+        }
         void syncFromServer();
         void queryClient.invalidateQueries({ queryKey: ['inventory', 'products'] });
         void queryClient.invalidateQueries({ queryKey: ['products'] });
+        void queryClient.invalidateQueries({ queryKey: ['product'] });
         void useLocationStore.getState().fetchLocations(true).catch(() => undefined);
       })
       .catch((error) => {
@@ -191,6 +209,7 @@ export function useInventoryLocalState() {
 
   return {
     distributions,
+    unavailable,
     movements,
     reservations,
     reservedBySku,

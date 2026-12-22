@@ -1,16 +1,19 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Topbar } from '@/components/layout/Topbar';
 import { ModulePermissionGuard } from '@/components/layout/ModulePermissionGuard';
 import { SplashScreen } from '@/components/SplashScreen';
 import { ImpersonationBanner } from '@/features/platform/components/ImpersonationBanner';
+import { cn } from '@/lib/utils';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isSettingsRoute = pathname?.startsWith('/operations/settings') ?? false;
   const accessToken = useAuthStore((state) => state.accessToken);
   const companyId = useAuthStore((state) => state.company?.id ?? null);
   const isHydrated = useAuthStore((state) => state.isHydrated);
@@ -37,7 +40,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <Topbar />
         <main
           key={companyId ?? 'no-company'}
-          className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-y-contain bg-gray-50 p-6 dark:bg-slate-950"
+          className={cn(
+            'min-h-0 flex-1 bg-gray-50 dark:bg-slate-950',
+            isSettingsRoute
+              ? 'flex flex-col overflow-hidden p-0'
+              : 'space-y-6 overflow-y-auto overscroll-y-contain p-6'
+          )}
         >
           <ModulePermissionGuard>{children}</ModulePermissionGuard>
         </main>

@@ -2,17 +2,20 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Controller, type UseFormReturn } from 'react-hook-form';
-import { 
-  ChevronDown, 
-  ChevronUp, 
-  Loader2, 
-  MoreVertical, 
+import {
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  MoreVertical,
+  RefreshCw,
   Trash2,
   Upload,
-  ShieldCheck,
-  Library
+  Warehouse as WarehouseIcon,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { ProductThumbnail } from '@/components/ui/product-thumbnail';
+import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
+import { warehouseOpsApi } from '@/features/warehouse/api/warehouse-ops-api';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -34,16 +37,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/formatters';
 import { useUploadVariantImage } from '../../../hooks/useUploadVariantImage';
-import { useWarranties } from '../../../../warranties/hooks/useWarranties';
-import { warrantyLabel } from '../../../../warranties/lib/warranty-label';
-import { useCatalogs } from '../../../../catalogs/hooks/useCatalogs';
-import { catalogLabel } from '../../../../catalogs/types/catalog.types';
 import { compressImage } from '../../../lib/compress-image';
 import { ColorInput } from '../ColorInput';
 import { CurrencyInput } from '../CurrencyInput';
 import { FormField, detailInputClassName } from '../FormField';
-import { KommoTemplateField } from './KommoTemplateField';
-import { MetaMappingField } from './MetaMappingField';
 import type { VariantsFormValues } from '../../../schemas/product-schema';
 import type { KommoTemplateDto } from '../../../types/product.types';
 
@@ -65,13 +62,9 @@ interface VariantCardProps {
 }
 
 export function VariantCard({
-  productId,
   form,
   index,
   isBusy = false,
-  initialTemplate,
-  initialMetaRetailerId = null,
-  initialMetaMappingLocked = false,
   isFocused = false,
   defaultOpen,
   onDuplicate,
@@ -85,9 +78,9 @@ export function VariantCard({
   const errors = formState.errors.variants?.[index];
   const variantNumber = String(index + 1).padStart(2, '0');
   const [confirmPermanentOpen, setConfirmPermanentOpen] = useState(false);
-  const hasExternalMappings = Boolean(initialMetaRetailerId);
   const subtotal = Number(variant?.price ?? 0) || 0;
   const ivaPercent = Number(variant?.ivaPercent ?? 15) || 0;
+  const stockValue = Number(variant?.stock ?? 0) || 0;
   const ivaAmount = Math.round(subtotal * ivaPercent * 100) / 10000;
   const total = Math.round((subtotal + ivaAmount) * 10000) / 10000;
   const [confirmInactivateOpen, setConfirmInactivateOpen] = useState(false);
@@ -103,8 +96,66 @@ export function VariantCard({
   const cardRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadImage = useUploadVariantImage();
-  const warrantiesQuery = useWarranties('all');
-  const catalogsQuery = useCatalogs('all');
+  const warehousesQuery = useWarehouses({ page: 1, limit: 100, status: 'ACTIVE' });
+  const activeWarehouses = warehousesQuery.data?.data.items ?? [];
+  const [loadingContificoStock, setLoadingContificoStock] = useState(false);
+
+  const warehouseStocks = variant?.warehouseStocks ?? [];
+  const qtyByWarehouseId = new Map(
+    warehouseStocks.map((entry) => [entry.warehouseId, entry.quantity])
+  );
+
+  const handleWarehouseStockChange = (warehouseId: string, rawValue: string) => {
+    const nextQty = Math.max(0, Math.trunc(Number(rawValue) || 0));
+    const currentEntries = form.getValues(`variants.${index}.warehouseStocks`) ?? [];
+    const nextMap = new Map(
+      currentEntries.map((entry) => [entry.warehouseId, entry.quantity])
+    );
+    nextMap.set(warehouseId, nextQty);
+    const nextList = activeWarehouses.map((wh) => ({
+      warehouseId: wh.id,
+      quantity: nextMap.get(wh.id) ?? 0,
+    }));
+    setValue(`variants.${index}.warehouseStocks`, nextList, { shouldDirty: true });
+    const nextTotal = nextList.reduce((sum, entry) => sum + entry.quantity, 0);
+    setValue(`variants.${index}.stock`, nextTotal, { shouldDirty: true });
+  };
+
+  const handleLoadContificoStock = async () => {
+    const sku = (variant?.sku ?? '').trim();
+    if (!sku) {
+      toast.error('Ingresa el SKU de la variante antes de consultar Contífico.');
+      return;
+    }
+    setLoadingContificoStock(true);
+    try {
+      const res = await warehouseOpsApi.getContificoProductStock(sku);
+      if (!res.found) {
+        toast.info(`El SKU "${sku}" no se encontró en Contífico.`);
+        return;
+      }
+      const nextMap = new Map<string, number>();
+      for (const item of res.items) {
+        if (item.warehouseId) {
+          nextMap.set(item.warehouseId, Math.max(0, Math.trunc(item.quantity)));
+        }
+      }
+      const nextList = activeWarehouses.map((wh) => ({
+        warehouseId: wh.id,
+        quantity: nextMap.get(wh.id) ?? 0,
+      }));
+      setValue(`variants.${index}.warehouseStocks`, nextList, { shouldDirty: true });
+      const total = nextList.reduce((sum, entry) => sum + entry.quantity, 0);
+      setValue(`variants.${index}.stock`, total, { shouldDirty: true });
+      toast.success(`Stock cargado desde Contífico (${total} uds).`, {
+        description: 'Guarda los cambios para actualizar el ERP.',
+      });
+    } catch {
+      toast.error('No se pudo consultar el stock en Contífico.');
+    } finally {
+      setLoadingContificoStock(false);
+    }
+  };
 
   // Estado local para manejar el acordeón (abierto/cerrado)
   const [isOpen, setIsOpen] = useState(defaultOpen ?? (index === 0 || isFocused));
@@ -113,9 +164,9 @@ export function VariantCard({
 
   useEffect(() => {
     if (!isFocused) return;
-    
-    setIsOpen(true); // Abrir si está enfocado
-    
+
+    setIsOpen(true);
+
     const timer = window.setTimeout(() => {
       cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 200);
@@ -141,14 +192,14 @@ export function VariantCard({
       ref={cardRef}
       className={cn(
         'rounded-xl border transition-all duration-200',
-        isOpen 
-          ? 'border-blue-300 bg-white shadow-sm dark:border-blue-700 dark:bg-slate-900' 
+        isOpen
+          ? 'border-blue-300 bg-white shadow-sm dark:border-blue-700 dark:bg-slate-900'
           : 'border-gray-200 bg-gray-50/50 hover:bg-gray-50 dark:border-slate-800 dark:bg-slate-900/50 dark:hover:bg-slate-800/50',
         isAnnulledVariant
           ? 'border-rose-200 bg-rose-50/40 dark:border-rose-900/50 dark:bg-rose-950/10'
           : isInactiveVariant &&
               'border-slate-300 bg-slate-50/80 dark:border-slate-700 dark:bg-slate-900/60',
-        isFocused && 'ring-2 ring-blue-500/30 border-blue-400 dark:border-blue-600'
+        isFocused && 'border-blue-400 ring-2 ring-blue-500/30 dark:border-blue-600'
       )}
     >
       {/* HEADER COLAPSABLE */}
@@ -156,32 +207,38 @@ export function VariantCard({
         className="flex cursor-pointer items-center justify-between px-4 py-3"
         onClick={() => setIsOpen((open) => !open)}
       >
-        <div className="flex flex-1 items-center gap-4">
-          {/* Icono chevron */}
+        <div className="flex flex-1 flex-wrap items-center gap-3">
           {isOpen ? (
             <ChevronUp className="h-5 w-5 text-gray-400" />
           ) : (
             <ChevronDown className="h-5 w-5 text-gray-400" />
           )}
 
-          {/* Miniatura */}
           <ProductThumbnail
             src={variant?.imageUrl}
             alt={variant?.name || `Variante ${variantNumber}`}
             size="xs"
           />
 
-          {/* Nombre */}
-          <span className="text-sm font-semibold text-gray-900 dark:text-slate-100 min-w-[180px] truncate">
+          <span className="min-w-[140px] max-w-[200px] truncate text-sm font-semibold text-gray-900 dark:text-slate-100">
             {variant?.name || `Variante ${variantNumber}`}
           </span>
 
-          {/* SKU */}
-          <span className="rounded bg-gray-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-medium text-gray-600 dark:text-slate-400 hidden sm:inline-block">
+          <span className="hidden rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-slate-800 dark:text-slate-400 sm:inline-block">
             {variant?.sku || 'Sin SKU'}
           </span>
 
-          {/* Precio */}
+          <span
+            className={cn(
+              'hidden rounded-full px-2 py-0.5 text-[11px] font-medium md:inline-flex',
+              stockValue > 0
+                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'
+            )}
+          >
+            Stock: {stockValue} u.
+          </span>
+
           <span className="flex flex-col items-end leading-tight">
             <span className="text-sm font-bold text-gray-900 dark:text-slate-100">
               {formatCurrency(subtotal, 'USD', 4)}
@@ -194,24 +251,30 @@ export function VariantCard({
             </span>
           </span>
 
-          {/* Estado */}
-          <div className="ml-auto flex items-center gap-2">
-            <span className={cn(
-              "flex items-center gap-1.5 text-xs font-medium",
-              variant?.estadoId === 3
-                ? 'text-rose-600 dark:text-rose-400'
-                : variant?.isActive
-                  ? 'text-green-600 dark:text-green-400'
-                  : 'text-gray-500 dark:text-slate-400'
-            )}>
-              <span className={cn(
-                "h-2 w-2 rounded-full",
+          <div
+            className="ml-auto flex items-center gap-2"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <span
+              className={cn(
+                'flex items-center gap-1.5 text-xs font-medium',
                 variant?.estadoId === 3
-                  ? 'bg-rose-500'
+                  ? 'text-rose-600 dark:text-rose-400'
                   : variant?.isActive
-                    ? 'bg-green-500'
-                    : 'bg-gray-300 dark:bg-slate-600'
-              )} />
+                    ? 'text-green-600 dark:text-green-400'
+                    : 'text-gray-500 dark:text-slate-400'
+              )}
+            >
+              <span
+                className={cn(
+                  'h-2 w-2 rounded-full',
+                  variant?.estadoId === 3
+                    ? 'bg-rose-500'
+                    : variant?.isActive
+                      ? 'bg-green-500'
+                      : 'bg-gray-300 dark:bg-slate-600'
+                )}
+              />
               {variant?.estadoId === 3
                 ? 'Anulada'
                 : variant?.isActive
@@ -233,9 +296,8 @@ export function VariantCard({
           </div>
         </div>
 
-        {/* Menú de acciones */}
         <div
-          className="ml-4 pl-4 border-l border-gray-200 dark:border-slate-700"
+          className="ml-4 border-l border-gray-200 pl-4 dark:border-slate-700"
           onClick={(event) => event.stopPropagation()}
         >
           <DropdownMenu>
@@ -244,7 +306,6 @@ export function VariantCard({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 text-gray-500"
-                onClick={(e) => e.stopPropagation()} // Evitar que se cierre/abra el acordeón al hacer clic aquí
                 disabled={isBusy}
               >
                 <MoreVertical className="h-4 w-4" />
@@ -270,12 +331,7 @@ export function VariantCard({
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    disabled={hasExternalMappings || isPermanentDeleting}
-                    title={
-                      hasExternalMappings
-                        ? 'Quita el mapeo de Meta antes de eliminar'
-                        : undefined
-                    }
+                    disabled={isPermanentDeleting}
                     onClick={() => setConfirmPermanentOpen(true)}
                     className="text-red-600 focus:text-red-600"
                   >
@@ -289,10 +345,7 @@ export function VariantCard({
         </div>
       </div>
 
-      <Dialog
-        open={confirmInactivateOpen}
-        onOpenChange={setConfirmInactivateOpen}
-      >
+      <Dialog open={confirmInactivateOpen} onOpenChange={setConfirmInactivateOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Inactivar variante</DialogTitle>
@@ -322,10 +375,7 @@ export function VariantCard({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={confirmPermanentOpen}
-        onOpenChange={setConfirmPermanentOpen}
-      >
+      <Dialog open={confirmPermanentOpen} onOpenChange={setConfirmPermanentOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Eliminar variante permanentemente</DialogTitle>
@@ -358,11 +408,14 @@ export function VariantCard({
 
       {/* CONTENIDO EXPANDIDO */}
       {isOpen && (
-        <div className="border-t border-gray-100 dark:border-slate-800 px-6 py-5">
+        <div className="border-t border-gray-100 px-6 py-5 dark:border-slate-800">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            
-            {/* Fila 1: Nombre y SKU (Ocultos en el form si ya están en el header, pero editables aquí) */}
-            <FormField label="NOMBRE COMPLETO DE LA VARIANTE" required htmlFor={`variant-${index}-name`} error={errors?.name?.message}>
+            <FormField
+              label="NOMBRE COMPLETO DE LA VARIANTE"
+              required
+              htmlFor={`variant-${index}-name`}
+              error={errors?.name?.message}
+            >
               <input
                 id={`variant-${index}-name`}
                 className={detailInputClassName}
@@ -371,7 +424,12 @@ export function VariantCard({
               />
             </FormField>
 
-            <FormField label="SKU DE VARIANTE" required htmlFor={`variant-${index}-sku`} error={errors?.sku?.message}>
+            <FormField
+              label="SKU DE VARIANTE"
+              required
+              htmlFor={`variant-${index}-sku`}
+              error={errors?.sku?.message}
+            >
               <input
                 id={`variant-${index}-sku`}
                 className={detailInputClassName}
@@ -380,7 +438,6 @@ export function VariantCard({
               />
             </FormField>
 
-            {/* Fila 2: Color y Precio */}
             <FormField label="COLOR / ACABADO" error={errors?.colorLabel?.message}>
               <Controller
                 control={control}
@@ -399,8 +456,99 @@ export function VariantCard({
             </FormField>
 
             <FormField
+              label="STOCK ACTUAL (BD ERP)"
+              htmlFor={`variant-${index}-stock`}
+              error={errors?.stock?.message}
+            >
+              <input
+                id={`variant-${index}-stock`}
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                className={detailInputClassName}
+                {...register(`variants.${index}.stock`, { valueAsNumber: true })}
+              />
+              <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
+                Total en nuestra base de datos (se recalcula al editar bodegas).
+              </p>
+            </FormField>
+
+            <div className="sm:col-span-2 rounded-lg border border-gray-200 bg-gray-50/50 p-3 dark:border-slate-800 dark:bg-slate-900/60">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <WarehouseIcon className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                  <span className="text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-slate-200">
+                    Stock por bodega (ERP + Contífico)
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isBusy || loadingContificoStock || !variant?.sku}
+                  onClick={() => void handleLoadContificoStock()}
+                  className="h-7 gap-1.5 text-[11px]"
+                >
+                  <RefreshCw
+                    className={cn('h-3.5 w-3.5', loadingContificoStock && 'animate-spin')}
+                  />
+                  {loadingContificoStock ? 'Consultando...' : 'Consultar Contífico'}
+                </Button>
+              </div>
+              {warehousesQuery.isLoading ? (
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  Cargando bodegas...
+                </p>
+              ) : activeWarehouses.length === 0 ? (
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  No hay bodegas activas registradas en esta empresa.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {activeWarehouses.map((wh) => {
+                    const whQty = qtyByWarehouseId.get(wh.id) ?? 0;
+                    return (
+                      <div
+                        key={wh.id}
+                        className="flex items-center justify-between gap-2 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-gray-800 dark:text-slate-100">
+                            {wh.code} — {wh.name}
+                          </p>
+                          <p className="truncate text-[10px] text-gray-400 dark:text-slate-500">
+                            {wh.city || 'Sin ciudad'}
+                          </p>
+                        </div>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          inputMode="numeric"
+                          value={whQty}
+                          disabled={isBusy}
+                          onChange={(event) =>
+                            handleWarehouseStockChange(wh.id, event.target.value)
+                          }
+                          aria-label={`Stock en bodega ${wh.code}`}
+                          className="h-8 w-20 shrink-0 rounded-md border border-gray-200 bg-white px-2 text-right text-xs font-medium text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="mt-2 text-[10px] text-gray-400 dark:text-slate-500">
+                Al guardar, las diferencias por bodega registran movimientos en el ERP y se
+                envían a Contífico (ING / EGR).
+              </p>
+            </div>
+
+            <FormField
               label="PRECIO / SUBTOTAL USD *"
               htmlFor={`variant-${index}-price`}
+              className="sm:col-span-2"
               error={errors?.price?.message}
             >
               <div className="space-y-2">
@@ -463,32 +611,70 @@ export function VariantCard({
               </div>
             </FormField>
 
-            {/* Fila 3: Imagen (Se mantiene tu lógica intacta) */}
-            <FormField label="Imagen de la variante" className="sm:col-span-2" error={errors?.imageUrl?.message}>
-              <div className="flex items-start gap-4">
+            <FormField
+              label="Imagen de la variante"
+              className="sm:col-span-2"
+              error={errors?.imageUrl?.message}
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                 <ProductThumbnail
                   src={variant?.imageUrl}
                   alt={variant?.name || 'Imagen de la variante'}
-                  className="h-20 w-20 rounded-lg"
+                  className="h-20 w-20 shrink-0 rounded-lg"
                 />
-                <div className="flex flex-col items-start gap-2">
-                  <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-                  <Button type="button" variant="outline" size="sm" disabled={isBusy || uploadImage.isPending} onClick={() => fileInputRef.current?.click()} className="gap-1.5 border-gray-300">
-                    {uploadImage.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                    {variant?.imageUrl ? 'Cambiar imagen' : 'Subir imagen'}
-                  </Button>
-                  {variant?.imageUrl && (
-                    <Button type="button" variant="ghost" size="sm" disabled={isBusy || uploadImage.isPending} onClick={() => setValue(`variants.${index}.imageUrl`, '', { shouldDirty: true })} className="text-red-600 hover:text-red-700 h-7 px-2">
-                      Quitar imagen
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <input
+                    type="text"
+                    placeholder="https://... o sube una imagen desde tu equipo"
+                    className={detailInputClassName}
+                    {...register(`variants.${index}.imageUrl`)}
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleFileChange}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isBusy || uploadImage.isPending}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="gap-1.5 border-gray-300"
+                    >
+                      {uploadImage.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      {variant?.imageUrl ? 'Cambiar imagen' : 'Subir imagen'}
                     </Button>
-                  )}
+                    {variant?.imageUrl && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isBusy || uploadImage.isPending}
+                        onClick={() =>
+                          setValue(`variants.${index}.imageUrl`, '', {
+                            shouldDirty: true,
+                          })
+                        }
+                        className="h-7 px-2 text-red-600 hover:text-red-700"
+                      >
+                        Quitar imagen
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             </FormField>
 
-            {/* Fila 4: Descripción (a todo lo ancho) */}
             <FormField
-              label="DESCRIPCIÓN (IA / CATÁLOGO)"
+              label="DESCRIPCIÓN"
               htmlFor={`variant-${index}-description`}
               className="sm:col-span-2"
               error={errors?.description?.message}
@@ -504,124 +690,6 @@ export function VariantCard({
                 Descripción interna del catálogo del ERP.
               </p>
             </FormField>
-
-
-            {/* Sección especial de Garantía */}
-            <FormField
-              label="Garantía"
-              htmlFor={`variant-${index}-warranty`}
-              error={errors?.garantiaId?.message}
-            >
-              <div className="relative">
-                <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-600" />
-                <Controller
-                  control={control}
-                  name={`variants.${index}.garantiaId`}
-                  render={({ field }) => (
-                    <select
-                      id={`variant-${index}-warranty`}
-                      value={field.value ?? ''}
-                      onChange={(event) =>
-                        field.onChange(
-                          event.target.value ? Number(event.target.value) : null
-                        )
-                      }
-                      onBlur={field.onBlur}
-                      disabled={isBusy}
-                      className={`${detailInputClassName} appearance-none pl-9 pr-9`}
-                    >
-                      <option value="">Sin garantía</option>
-                      {(warrantiesQuery.data?.data ?? []).map((warranty) => (
-                        <option
-                          key={warranty.id}
-                          value={warranty.id}
-                          disabled={
-                            !warranty.isActive &&
-                            Number(field.value) !== warranty.id
-                          }
-                        >
-                          {warrantyLabel(warranty)}
-                          {warranty.isActive ? '' : ' (inactiva)'}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                />
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              </div>
-              {warrantiesQuery.isError && (
-                <p className="text-xs text-amber-600">
-                  No se pudieron cargar las garantías.
-                </p>
-              )}
-            </FormField>
-
-            <FormField
-              label="Catálogo"
-              htmlFor={`variant-${index}-catalog`}
-              error={errors?.catalogoId?.message}
-            >
-              <div className="relative">
-                <Library className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-blue-600" />
-                <Controller
-                  control={control}
-                  name={`variants.${index}.catalogoId`}
-                  render={({ field }) => (
-                    <select
-                      id={`variant-${index}-catalog`}
-                      value={field.value ?? ''}
-                      onChange={(event) =>
-                        field.onChange(
-                          event.target.value ? Number(event.target.value) : null
-                        )
-                      }
-                      onBlur={field.onBlur}
-                      disabled={isBusy}
-                      className={`${detailInputClassName} appearance-none pl-9 pr-9`}
-                    >
-                      <option value="">Sin catálogo</option>
-                      {(catalogsQuery.data?.data ?? []).map((catalog) => (
-                        <option
-                          key={catalog.id}
-                          value={catalog.id}
-                          disabled={
-                            !catalog.isActive &&
-                            Number(field.value) !== catalog.id
-                          }
-                        >
-                          {catalogLabel(catalog)}
-                          {catalog.isActive ? '' : ' (inactivo)'}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                />
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              </div>
-              {catalogsQuery.isError && (
-                <p className="text-xs text-amber-600">
-                  No se pudieron cargar los catálogos.
-                </p>
-              )}
-            </FormField>
-
-            {/* Integraciones (Kommo, Meta) */}
-            <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2 pt-4 border-t border-gray-100 dark:border-slate-800">
-              <KommoTemplateField form={form} index={index} initialTemplate={initialTemplate} />
-              
-              {variant?.id && (
-                <MetaMappingField
-                  productId={productId}
-                  variantId={variant.id}
-                  sku={variant.sku}
-                  variantName={variant.name}
-                  initialRetailerId={initialMetaRetailerId}
-                  initialMappingLocked={initialMetaMappingLocked}
-                  isBusy={isBusy}
-                />
-              )}
-            </div>
-
           </div>
         </div>
       )}

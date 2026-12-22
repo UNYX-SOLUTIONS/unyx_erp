@@ -6,12 +6,14 @@ import {
   Pencil,
   Plus,
   QrCode,
+  RefreshCw,
   Search,
   Trash2,
   Wrench,
   CheckCircle2,
 } from 'lucide-react';
 import { WarehouseQrLabelDialog } from '@/features/warehouse/components/WarehouseQrLabelDialog';
+import { ContificoStatusBadge } from '@/features/warehouse/components/ContificoStatusBadge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -24,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { usePermission } from '@/hooks/usePermission';
 import {
   useDeleteWarehouse,
+  useSyncContificoWarehouses,
   useUpdateWarehouseStatus,
   useWarehouses,
 } from '../hooks/useWarehouses';
@@ -84,6 +87,7 @@ export function WarehousesPageClient() {
 
   const statusMutation = useUpdateWarehouseStatus();
   const deleteMutation = useDeleteWarehouse();
+  const syncContifico = useSyncContificoWarehouses();
 
   const items = query.data?.data.items ?? [];
   const summary = query.data?.data.summary ?? {
@@ -132,16 +136,35 @@ export function WarehousesPageClient() {
           </p>
         </div>
 
-        {canCreate && (
-          <Button
-            type="button"
-            onClick={openCreate}
-            className="gap-1.5 bg-blue-700 text-white hover:bg-blue-800"
-          >
-            <Plus className="h-4 w-4" />
-            Nueva bodega
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <ContificoStatusBadge />
+          {canCreate && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={syncContifico.isPending}
+                onClick={() => syncContifico.mutate()}
+                className="gap-1.5"
+              >
+                <RefreshCw
+                  className={syncContifico.isPending ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+                />
+                {syncContifico.isPending
+                  ? 'Sincronizando...'
+                  : 'Sincronizar Contífico'}
+              </Button>
+              <Button
+                type="button"
+                onClick={openCreate}
+                className="gap-1.5 bg-blue-700 text-white hover:bg-blue-800"
+              >
+                <Plus className="h-4 w-4" />
+                Nueva bodega
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* KPIs */}

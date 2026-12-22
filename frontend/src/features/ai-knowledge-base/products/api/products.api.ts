@@ -59,6 +59,21 @@ interface NativeBackendVariantDto {
   especificaciones: Record<string, unknown> | null;
   attributes?: Record<string, unknown> | null;
   customFields?: Record<string, unknown> | null;
+  warehouseStocks?: Array<{
+    warehouseId: string;
+    warehouseCode: string;
+    warehouseName: string;
+    quantity: number;
+    reserved: number;
+    unavailable: number;
+  }>;
+  contificoSync?: {
+    synced: boolean;
+    status: 'SYNCED' | 'SKIPPED' | 'ERROR';
+    externalId?: string | null;
+    externalCode?: string | null;
+    message?: string;
+  };
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
@@ -224,9 +239,25 @@ function mapNativeVariantToDto(
     contificoMappingLocked: readBoolean(altosaMeta.contificoMappingLocked),
     garantiaId: readNumber(altosaMeta.garantiaId),
     catalogoId: readNumber(altosaMeta.catalogoId),
+    warehouseStocks: variant.warehouseStocks ?? [],
+    contificoSync: variant.contificoSync,
     createdAt: variant.createdAt,
     updatedAt: variant.updatedAt,
   };
+}
+
+function buildCategoryId(categoryName: string | null | undefined): number {
+  const clean = (categoryName ?? '').trim().toLowerCase();
+  return clean ? stableNumericId(clean) : 0;
+}
+
+function buildSubcategoryId(
+  categoryName: string | null | undefined,
+  subcategoryName: string | null | undefined
+): number {
+  const cat = (categoryName ?? '').trim().toLowerCase();
+  const sub = (subcategoryName ?? '').trim().toLowerCase();
+  return cat && sub ? stableNumericId(`${cat}:${sub}`) : 0;
 }
 
 function mapNativeProductToDto(product: NativeBackendProductDto): ProductDetailDto {
@@ -246,10 +277,8 @@ function mapNativeProductToDto(product: NativeBackendProductDto): ProductDetailD
     line: product.line ?? categoryName,
     category: categoryName,
     subcategory: subcategoryName,
-    categoryId:
-      readNumber(altosaMeta.categoryId) ?? stableNumericId(categoryName ?? 'general'),
-    subcategoryId:
-      readNumber(altosaMeta.subcategoryId) ?? stableNumericId(subcategoryName ?? 'general'),
+    categoryId: buildCategoryId(categoryName),
+    subcategoryId: buildSubcategoryId(categoryName, subcategoryName),
     description: product.description,
     commercialDescription: product.commercialDescription,
     keywords: product.keywords ?? [],
@@ -417,7 +446,7 @@ export async function listCategories(): Promise<ApiResponse<CategoryDto[]>> {
     let entry = byCategory.get(categoryKey);
     if (!entry) {
       entry = {
-        id: product.categoryId || stableNumericId(categoryName),
+        id: buildCategoryId(categoryName),
         nombre: categoryName,
         subcategorias: new Map<string, number>(),
       };
@@ -428,7 +457,7 @@ export async function listCategories(): Promise<ApiResponse<CategoryDto[]>> {
     if (subcategoryName && !entry.subcategorias.has(subcategoryName)) {
       entry.subcategorias.set(
         subcategoryName,
-        product.subcategoryId || stableNumericId(`${categoryName}:${subcategoryName}`)
+        buildSubcategoryId(categoryName, subcategoryName)
       );
     }
   }
@@ -534,7 +563,8 @@ export async function deleteSubcategory(
 
 export async function getProductById(id: string): Promise<ApiResponse<ProductDetailDto>> {
   const response = await apiClient.get<ApiResponse<NativeBackendProductDto>>(
-    `${PRODUCTS_BASE}/${encodeURIComponent(id)}`
+    `${PRODUCTS_BASE}/${encodeURIComponent(id)}`,
+    { params: { includeDeleted: true } }
   );
   return { success: true, data: mapNativeProductToDto(response.data.data) };
 }
@@ -582,6 +612,9 @@ function variantUpdateBody(payload: UpdateVariantPayload) {
   }
   if (payload.stock !== undefined) {
     body.stock = payload.stock;
+  }
+  if (payload.warehouseStocks !== undefined) {
+    body.warehouseStocks = payload.warehouseStocks;
   }
   if (payload.imageUrl !== undefined) {
     body.imageUrl = normalizeOptionalUrl(payload.imageUrl) ?? '';
@@ -689,7 +722,9 @@ export interface PermanentDeleteResult {
 export async function permanentlyDeleteProduct(
   id: string
 ): Promise<ApiResponse<PermanentDeleteResult>> {
-  await apiClient.delete(`${PRODUCTS_BASE}/${encodeURIComponent(id)}`);
+  await apiClient.delete(`${PRODUCTS_BASE}/${encodeURIComponent(id)}`, {
+    params: { permanent: true },
+  });
   return { success: true, data: { id: 0, deleted: true } };
 }
 
@@ -743,7 +778,8 @@ export async function permanentlyDeleteVariant(
   variantId: string
 ): Promise<ApiResponse<PermanentDeleteResult>> {
   await apiClient.delete(
-    `${PRODUCTS_BASE}/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`
+    `${PRODUCTS_BASE}/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
+    { params: { permanent: true } }
   );
   return { success: true, data: { id: 0, deleted: true } };
 }
@@ -753,11 +789,8 @@ export async function uploadVariantImage(
 ): Promise<ApiResponse<{ url: string; path: string }>> {
   const formData = new FormData();
   formData.append('file', file);
-  // Content-Type null para que axios NO serialice el FormData a JSON
-  // (el default del apiClient es application/json) y el navegador envíe
-  // multipart/form-data con su boundary automáticamente.
   const response = await apiClient.post<ApiResponse<{ url: string; path: string }>>(
-    `${BASE}/uploads/variants`,
+    `${PRODUCTS_BASE}/uploads/image`,
     formData,
     { headers: { 'Content-Type': null } }
   );

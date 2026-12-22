@@ -32,8 +32,21 @@ export function useCreateWarehouse() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateWarehouseInput) => warehousesApi.create(input),
-    onSuccess: () => {
-      toast.success('Bodega registrada correctamente');
+    onSuccess: (response) => {
+      const sync = response.data?.contificoSync;
+      if (sync && sync.status === 'SKIPPED') {
+        toast.success('Bodega guardada en el ERP', {
+          description: sync.message,
+        });
+      } else if (sync && !sync.synced && sync.status === 'ERROR') {
+        toast.warning('Bodega registrada en el ERP (sin sincronizar en Contífico)', {
+          description: sync.message,
+        });
+      } else if (sync?.synced) {
+        toast.success('Bodega registrada en el ERP y en Contífico');
+      } else {
+        toast.success('Bodega registrada correctamente');
+      }
       queryClient.invalidateQueries({ queryKey: [WAREHOUSES_KEY] });
       queryClient.invalidateQueries({ queryKey: ['branches'] });
     },
@@ -51,8 +64,21 @@ export function useUpdateWarehouse() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateWarehouseInput }) =>
       warehousesApi.update(id, input),
-    onSuccess: () => {
-      toast.success('Bodega actualizada');
+    onSuccess: (response) => {
+      const sync = response.data?.contificoSync;
+      if (sync && sync.status === 'SKIPPED') {
+        toast.success('Bodega actualizada en el ERP', {
+          description: sync.message,
+        });
+      } else if (sync && !sync.synced && sync.status === 'ERROR') {
+        toast.warning('Bodega actualizada en el ERP (sin sincronizar en Contífico)', {
+          description: sync.message,
+        });
+      } else if (sync?.synced) {
+        toast.success('Bodega actualizada en el ERP y en Contífico');
+      } else {
+        toast.success('Bodega actualizada');
+      }
       queryClient.invalidateQueries({ queryKey: [WAREHOUSES_KEY] });
     },
     onError: (err: unknown) => {
@@ -90,6 +116,28 @@ export function useDeleteWarehouse() {
     },
     onError: () => {
       toast.error('No se pudo eliminar la bodega');
+    },
+  });
+}
+
+export function useSyncContificoWarehouses() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => warehousesApi.syncFromContifico(),
+    onSuccess: (response) => {
+      const { fetched, created, updated } = response.data;
+      toast.success('Bodegas sincronizadas desde Contífico', {
+        description: `${fetched} encontradas · ${created} creadas · ${updated} actualizadas`,
+      });
+      queryClient.invalidateQueries({ queryKey: [WAREHOUSES_KEY] });
+      queryClient.invalidateQueries({ queryKey: ['inventory', 'products'] });
+      queryClient.invalidateQueries({ queryKey: ['branches'] });
+    },
+    onError: (err: unknown) => {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'No se pudieron sincronizar las bodegas desde Contífico';
+      toast.error(msg);
     },
   });
 }

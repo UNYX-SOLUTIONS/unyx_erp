@@ -42,6 +42,7 @@ import {
   allocateReservedProportionally,
   getVariantAllocations,
 } from '@/features/warehouse/inventory/utils/inventory-local';
+import { getBlockedQuantity } from '../utils/movements-local';
 
 type Step = 1 | 2 | 3;
 
@@ -51,14 +52,21 @@ interface Props {
   products: InventoryProduct[];
   warehouses: Warehouse[];
   distributions: Record<string, Record<string, number>>;
+  unavailable?: Record<string, Record<string, number>>;
   defaultWarehouseId: string | null;
   reservedBySku: Record<string, number>;
+  movements?: InventoryMovement[];
+  initialProduct?: InventoryProduct | null;
+  initialVariant?: InventoryVariant | null;
   onRegister: (
     input: Omit<InventoryMovement, 'id' | 'responsible' | 'createdAt'> & {
       responsible?: string;
     }
   ) => InventoryMovement;
 }
+
+const EMPTY_MOVEMENTS: InventoryMovement[] = [];
+const EMPTY_UNAVAILABLE: Record<string, Record<string, number>> = {};
 
 const numberFormatter = new Intl.NumberFormat('es-EC');
 
@@ -95,8 +103,12 @@ export function InventoryAdjustmentSheet({
   products,
   warehouses,
   distributions,
+  unavailable = EMPTY_UNAVAILABLE,
   defaultWarehouseId,
   reservedBySku,
+  movements = EMPTY_MOVEMENTS,
+  initialProduct = null,
+  initialVariant = null,
   onRegister,
 }: Props) {
   const [step, setStep] = useState<Step>(1);
@@ -116,21 +128,153 @@ export function InventoryAdjustmentSheet({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
 
+  const computeWarehouseMetrics = (
+    variant: InventoryVariant,
+    targetWarehouseId: string,
+    ctx: {
+      distributions: Record<string, Record<string, number>>;
+      unavailable: Record<string, Record<string, number>>;
+      defaultWarehouseId: string | null;
+      reservedBySku: Record<string, number>;
+      movements: InventoryMovement[];
+    }
+  ) => {
+    const variantDist = ctx.distributions[variant.id] ?? ctx.distributions[variant.sku];
+    const variantAllocations = getVariantAllocations(
+      variant,
+      variantDist,
+      ctx.defaultWarehouseId
+    );
+    const totalAllocated = variantAllocations.reduce(
+      (sum, allocation) => sum + allocation.quantity,
+      0
+    );
+    const isUsingGlobalProductStock =
+      totalAllocated === 0 && variant.physicalStock > 0;
+    const selectedAlloc = variantAllocations.find(
+      (allocation) => allocation.warehouseId === targetWarehouseId
+    );
+    const selectedAllocIdx = variantAllocations.findIndex(
+      (allocation) => allocation.warehouseId === targetWarehouseId
+    );
+    const reservedShares = allocateReservedProportionally(
+      ctx.reservedBySku[variant.sku] ?? 0,
+      variantAllocations
+    );
+    const warehousePhysical = selectedAlloc
+      ? selectedAlloc.quantity
+      : isUsingGlobalProductStock
+        ? variant.physicalStock
+        : 0;
+    const warehouseReserved =
+      selectedAllocIdx >= 0
+        ? (reservedShares[selectedAllocIdx] ?? 0)
+        : isUsingGlobalProductStock
+          ? (ctx.reservedBySku[variant.sku] ?? 0)
+          : 0;
+    const dbUnavail =
+      ctx.unavailable[variant.id]?.[targetWarehouseId] ??
+      ctx.unavailable[variant.sku]?.[targetWarehouseId] ??
+      0;
+    const movUnavail = getBlockedQuantity(
+      ctx.movements,
+      variant.sku,
+      targetWarehouseId
+    );
+    let warehouseUnavailable = Math.max(dbUnavail, movUnavail);
+    if (isUsingGlobalProductStock && warehouseUnavailable === 0) {
+      warehouseUnavailable = getBlockedQuantity(ctx.movements, variant.sku);
+    }
+    const warehouseAvailable = Math.max(
+      0,
+      warehousePhysical - warehouseReserved - warehouseUnavailable
+    );
+
+    return {
+      variantAllocations,
+      totalAllocated,
+      isUsingGlobalProductStock,
+      warehousePhysical,
+      warehouseReserved,
+      warehouseUnavailable,
+      warehouseAvailable,
+    };
+  };
+
+  const latestRef = useRef({
+    warehouses,
+    distributions,
+    unavailable,
+    defaultWarehouseId,
+    reservedBySku,
+    movements,
+    initialProduct,
+    initialVariant,
+  });
+  latestRef.current = {
+    warehouses,
+    distributions,
+    unavailable,
+    defaultWarehouseId,
+    reservedBySku,
+    movements,
+    initialProduct,
+    initialVariant,
+  };
+
   useEffect(() => {
     if (open && !wasOpenRef.current) {
-      setStep(1);
+      const latest = latestRef.current;
       setSearch('');
-      setSelectedProduct(null);
-      setSelectedVariant(null);
       setVariantProduct(null);
       setVariantChoice(null);
-      setWarehouseId('');
       setLocationCode('');
-      setActualQuantity('');
       setReason(REASONS[0]);
       setNotes('');
       setEvidenceName(null);
       void fetchLocations(true).catch(() => undefined);
+
+      if (latest.initialProduct && latest.initialVariant) {
+        const initVariant = latest.initialVariant;
+        const initDist =
+          latest.distributions[initVariant.id] ??
+          latest.distributions[initVariant.sku];
+        const initAllocations = getVariantAllocations(
+          initVariant,
+          initDist,
+          latest.defaultWarehouseId
+        );
+        const firstAllocation = initAllocations[0];
+        const targetWarehouse =
+          (firstAllocation
+            ? latest.warehouses.find(
+                (item) => item.id === firstAllocation.warehouseId
+              )
+            : null) ??
+          latest.warehouses.find(
+            (item) => item.id === latest.defaultWarehouseId
+          ) ??
+          latest.warehouses[0] ??
+          null;
+        const targetWarehouseId =
+          targetWarehouse?.id ?? firstAllocation?.warehouseId ?? '';
+        const metrics = computeWarehouseMetrics(
+          initVariant,
+          targetWarehouseId,
+          latest
+        );
+        setSelectedProduct(latest.initialProduct);
+        setSelectedVariant(initVariant);
+        setWarehouseId(targetWarehouseId);
+        setActualQuantity(String(metrics.warehousePhysical));
+        setStep(2);
+      } else {
+        setStep(1);
+        setSelectedProduct(null);
+        setSelectedVariant(null);
+        setWarehouseId('');
+        setActualQuantity('');
+      }
     }
     wasOpenRef.current = open;
   }, [fetchLocations, open]);
@@ -155,46 +299,119 @@ export function InventoryAdjustmentSheet({
       .slice(0, 8);
   }, [products, query]);
 
-  const allocations = selectedVariant
-    ? getVariantAllocations(
-        selectedVariant,
-        distributions[selectedVariant.id] ?? distributions[selectedVariant.sku],
-        defaultWarehouseId
-      )
-    : [];
-  const selectedAllocation = allocations.find(
-    (allocation) => allocation.warehouseId === warehouseId
-  );
-  const registeredQuantity = selectedAllocation?.quantity ?? 0;
-  const reservedShares = allocateReservedProportionally(
-    selectedVariant ? reservedBySku[selectedVariant.sku] ?? 0 : 0,
-    allocations
-  );
-  const selectedAllocationIndex = allocations.findIndex(
-    (allocation) => allocation.warehouseId === warehouseId
-  );
-  const reservedQuantity =
-    selectedAllocationIndex >= 0 ? reservedShares[selectedAllocationIndex] ?? 0 : 0;
-  const unavailableQuantity = 0;
-  const availableQuantity = Math.max(
-    0,
-    registeredQuantity - reservedQuantity - unavailableQuantity
-  );
+  const warehouseMetrics = selectedVariant
+    ? computeWarehouseMetrics(selectedVariant, warehouseId, {
+        distributions,
+        unavailable,
+        defaultWarehouseId,
+        reservedBySku,
+        movements,
+      })
+    : {
+        variantAllocations: [],
+        totalAllocated: 0,
+        isUsingGlobalProductStock: false,
+        warehousePhysical: 0,
+        warehouseReserved: 0,
+        warehouseUnavailable: 0,
+        warehouseAvailable: 0,
+      };
+  const {
+    variantAllocations: allocations,
+    totalAllocated,
+    isUsingGlobalProductStock,
+    warehousePhysical,
+  } = warehouseMetrics;
+
   const warehouse = warehouses.find((item) => item.id === warehouseId) ?? null;
+
+  const warehouseOptions = useMemo(() => {
+    const qtyByWarehouse = new Map(
+      allocations.map((allocation) => [allocation.warehouseId, allocation.quantity])
+    );
+    const seen = new Set<string>();
+    const options: Array<{ id: string; label: string }> = [];
+
+    for (const item of warehouses) {
+      seen.add(item.id);
+      const qty = qtyByWarehouse.get(item.id) ?? 0;
+      options.push({
+        id: item.id,
+        label: `${item.code} — ${item.name}${
+          qty > 0 ? ` (${numberFormatter.format(qty)} uds)` : ''
+        }`,
+      });
+    }
+
+    for (const allocation of allocations) {
+      if (seen.has(allocation.warehouseId)) continue;
+      seen.add(allocation.warehouseId);
+      options.push({
+        id: allocation.warehouseId,
+        label: `${allocation.warehouseId}${
+          allocation.quantity > 0
+            ? ` (${numberFormatter.format(allocation.quantity)} uds)`
+            : ''
+        }`,
+      });
+    }
+
+    return options;
+  }, [allocations, warehouses]);
 
   const warehouseLocations = useMemo(() => {
     if (!warehouse) return [];
     const codeUpper = warehouse.code.toUpperCase();
     const cityLower = (warehouse.city ?? '').trim().toLowerCase();
+    const skuUpper = selectedVariant?.sku.toUpperCase() ?? '';
     return storeLocations
       .filter(
         (loc) =>
           loc.status === 'ACTIVE' &&
           (loc.warehouseCode.toUpperCase() === codeUpper ||
-            (cityLower.length > 0 && loc.warehouseCity.trim().toLowerCase() === cityLower))
+            (cityLower.length > 0 &&
+              loc.warehouseCity.trim().toLowerCase() === cityLower))
       )
+      .map((loc) => {
+        const line = skuUpper
+          ? loc.products.find((p) => p.sku.toUpperCase() === skuUpper)
+          : undefined;
+        const locPhysical = line?.physical ?? 0;
+        const locReserved = line?.reserved ?? 0;
+        const locUnavailable = line?.unavailable ?? 0;
+        const locAvailable =
+          typeof line?.available === 'number'
+            ? line.available
+            : Math.max(0, locPhysical - locReserved - locUnavailable);
+        return {
+          id: loc.id,
+          code: loc.code,
+          name: loc.name,
+          physical: locPhysical,
+          reserved: locReserved,
+          unavailable: locUnavailable,
+          available: locAvailable,
+        };
+      })
       .sort((a, b) => a.code.localeCompare(b.code));
-  }, [storeLocations, warehouse]);
+  }, [selectedVariant?.sku, storeLocations, warehouse]);
+
+  const selectedLocationObj = locationCode
+    ? warehouseLocations.find((loc) => loc.code === locationCode) ?? null
+    : null;
+
+  const registeredQuantity = selectedLocationObj
+    ? selectedLocationObj.physical
+    : warehouseMetrics.warehousePhysical;
+  const reservedQuantity = selectedLocationObj
+    ? selectedLocationObj.reserved
+    : warehouseMetrics.warehouseReserved;
+  const unavailableQuantity = selectedLocationObj
+    ? selectedLocationObj.unavailable
+    : warehouseMetrics.warehouseUnavailable;
+  const availableQuantity = selectedLocationObj
+    ? selectedLocationObj.available
+    : warehouseMetrics.warehouseAvailable;
 
   const actualNumber = Number(actualQuantity);
   const difference =
@@ -221,12 +438,20 @@ export function InventoryAdjustmentSheet({
       (firstAllocation
         ? warehouses.find((item) => item.id === firstAllocation.warehouseId)
         : null) ??
+      warehouses.find((item) => item.id === defaultWarehouseId) ??
       warehouses[0] ??
       null;
     if (targetWarehouse) {
+      const metrics = computeWarehouseMetrics(variant, targetWarehouse.id, {
+        distributions,
+        unavailable,
+        defaultWarehouseId,
+        reservedBySku,
+        movements,
+      });
       setWarehouseId(targetWarehouse.id);
       setLocationCode('');
-      setActualQuantity(String(firstAllocation?.quantity ?? 0));
+      setActualQuantity(String(metrics.warehousePhysical));
     } else {
       setWarehouseId('');
       setLocationCode('');
@@ -239,11 +464,31 @@ export function InventoryAdjustmentSheet({
 
   const changeWarehouse = (nextWarehouseId: string) => {
     setWarehouseId(nextWarehouseId);
-    const allocation = allocations.find(
-      (item) => item.warehouseId === nextWarehouseId
-    );
     setLocationCode('');
-    setActualQuantity(String(allocation?.quantity ?? 0));
+    if (selectedVariant) {
+      const metrics = computeWarehouseMetrics(selectedVariant, nextWarehouseId, {
+        distributions,
+        unavailable,
+        defaultWarehouseId,
+        reservedBySku,
+        movements,
+      });
+      setActualQuantity(String(metrics.warehousePhysical));
+    } else {
+      setActualQuantity('0');
+    }
+  };
+
+  const changeLocation = (nextLocationCode: string) => {
+    setLocationCode(nextLocationCode);
+    if (!nextLocationCode) {
+      setActualQuantity(String(warehousePhysical));
+      return;
+    }
+    const targetLocation = warehouseLocations.find(
+      (loc) => loc.code === nextLocationCode
+    );
+    setActualQuantity(String(targetLocation?.physical ?? 0));
   };
 
   const handleRegister = () => {
@@ -495,20 +740,31 @@ export function InventoryAdjustmentSheet({
                     onChange={(event) => changeWarehouse(event.target.value)}
                     className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
-                    {(allocations.length > 0
-                      ? allocations.map((allocation) => ({
-                          id: allocation.warehouseId,
-                          label:
-                            warehouses.find((item) => item.id === allocation.warehouseId)
-                              ?.code ?? allocation.warehouseId,
-                        }))
-                      : warehouses.map((item) => ({ id: item.id, label: item.code }))
-                    ).map((option) => (
+                    {warehouseOptions.map((option) => (
                       <option key={option.id} value={option.id}>
                         {option.label}
                       </option>
                     ))}
                   </select>
+                  {isUsingGlobalProductStock && (
+                    <p className="rounded-md border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                      Esta variante tiene{' '}
+                      <strong>
+                        {numberFormatter.format(selectedVariant.physicalStock)} uds
+                      </strong>{' '}
+                      en el catálogo sin bodega asignada. Al confirmar el ajuste se
+                      registrará el stock resultante en {warehouse.code} —{' '}
+                      {warehouse.name}.
+                    </p>
+                  )}
+                  {!isUsingGlobalProductStock &&
+                    totalAllocated > 0 &&
+                    warehousePhysical === 0 && (
+                      <p className="rounded-md border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-[10px] text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+                        Esta bodega tiene 0 unidades registradas (stock en otras
+                        bodegas: {numberFormatter.format(totalAllocated)} uds).
+                      </p>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-4 gap-2">
@@ -538,13 +794,16 @@ export function InventoryAdjustmentSheet({
                   </p>
                   <select
                     value={locationCode}
-                    onChange={(event) => setLocationCode(event.target.value)}
+                    onChange={(event) => changeLocation(event.target.value)}
                     className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
                     <option value="">Sin ubicación específica</option>
                     {warehouseLocations.map((loc) => (
                       <option key={loc.id} value={loc.code}>
                         {loc.code} · {loc.name}
+                        {loc.physical > 0
+                          ? ` (${numberFormatter.format(loc.physical)} uds)`
+                          : ''}
                       </option>
                     ))}
                   </select>
@@ -669,7 +928,8 @@ export function InventoryAdjustmentSheet({
                           {selectedVariant.name}
                         </p>
                         <p className="text-[10px] text-gray-500 dark:text-slate-400">
-                          SKU: {selectedVariant.sku} · {warehouse.code} · {locationCode}
+                          SKU: {selectedVariant.sku} · {warehouse.code} — {warehouse.name}{' '}
+                          · {locationCode || 'Sin ubicación específica'}
                         </p>
                       </div>
                     </div>
@@ -800,8 +1060,8 @@ export function InventoryAdjustmentSheet({
                 </section>
 
                 <p className="rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-[10px] text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
-                  El ajuste se registrará en la base de datos del ERP y actualizará
-                  el stock físico.
+                  El ajuste se registrará en la base de datos del ERP y se
+                  sincronizará con Contífico (ING / EGR).
                 </p>
               </>
             )}
@@ -890,7 +1150,7 @@ export function InventoryAdjustmentSheet({
             {variantProduct?.variants.map((variant) => {
               const variantAllocations = getVariantAllocations(
                 variant,
-                distributions[variant.id],
+                distributions[variant.id] ?? distributions[variant.sku],
                 defaultWarehouseId
               );
               const stockLabel = variantAllocations
@@ -901,6 +1161,12 @@ export function InventoryAdjustmentSheet({
                   return `${code}: ${allocation.quantity}`;
                 })
                 .join(' · ');
+              const fallbackStockLabel =
+                variant.physicalStock > 0
+                  ? `Stock en catálogo: ${numberFormatter.format(
+                      variant.physicalStock
+                    )} uds (sin bodega asignada)`
+                  : 'Sin stock asignado';
               return (
                 <button
                   key={variant.id}
@@ -934,7 +1200,7 @@ export function InventoryAdjustmentSheet({
                       SKU: {variant.sku}
                     </p>
                     <p className="text-[9px] text-gray-400 dark:text-slate-500">
-                      {stockLabel || 'Sin stock asignado'}
+                      {stockLabel || fallbackStockLabel}
                     </p>
                   </div>
                 </button>

@@ -1,7 +1,17 @@
 import { StatusCodes } from 'http-status-codes';
 import { Prisma, type Product, type ProductVariant } from '@prisma/client';
 import { prisma } from '../../config/database';
+import {
+  ensureVariantContificoProduct,
+  isContificoConfigured,
+  resolveContificoCategoryId,
+  resolveVariantContificoProduct,
+  updateContificoProduct,
+  type ContificoSyncMeta,
+} from '../../integrations/contifico/contifico-client';
+import { registerInventoryMovement } from '../warehouses/warehouse-inventory.service';
 import { ApiError } from '../../utils/api-error';
+import { logger } from '../../config/logger';
 import { writeAudit } from '../../utils/audit';
 import { buildPaginationMeta, getPagination } from '../../utils/pagination';
 import type {
@@ -14,7 +24,71 @@ import type {
   UpdateProductInput,
   UpdateVariantInput,
   VariantDto,
+  WarehouseStockSummaryDto,
 } from './types/products.types';
+
+async function loadWarehouseStocksForVariants(
+  companyId: string,
+  variants: Array<{ id: string; sku: string }>
+): Promise<Map<string, WarehouseStockSummaryDto[]>> {
+  const result = new Map<string, WarehouseStockSummaryDto[]>();
+  if (variants.length === 0) {
+    return result;
+  }
+  const variantIds = variants.map((v) => v.id);
+  const variantSkus = variants.map((v) => v.sku).filter(Boolean);
+  const skuToVariantId = new Map(variants.map((v) => [v.sku, v.id]));
+
+  const rows = await prisma.stock.findMany({
+    where: {
+      companyId,
+      OR: [
+        { variantId: { in: variantIds } },
+        ...(variantSkus.length > 0 ? [{ variantSku: { in: variantSkus } }] : []),
+      ],
+    },
+    include: {
+      warehouse: { select: { id: true, code: true, name: true } },
+    },
+  });
+
+  const grouped = new Map<string, Map<string, WarehouseStockSummaryDto>>();
+  for (const row of rows) {
+    const vId = row.variantId ?? (row.variantSku ? skuToVariantId.get(row.variantSku) : null);
+    if (!vId) continue;
+    let perWh = grouped.get(vId);
+    if (!perWh) {
+      perWh = new Map();
+      grouped.set(vId, perWh);
+    }
+    const existing = perWh.get(row.warehouseId);
+    const qty = Math.trunc(Number(row.quantity));
+    const reserved = Math.trunc(Number(row.reserved));
+    const unavailable = Math.trunc(Number(row.unavailable));
+    if (existing) {
+      existing.quantity += qty;
+      existing.reserved += reserved;
+      existing.unavailable += unavailable;
+    } else {
+      perWh.set(row.warehouseId, {
+        warehouseId: row.warehouse.id,
+        warehouseCode: row.warehouse.code,
+        warehouseName: row.warehouse.name,
+        quantity: qty,
+        reserved,
+        unavailable,
+      });
+    }
+  }
+
+  for (const [vId, perWh] of Array.from(grouped.entries())) {
+    result.set(
+      vId,
+      Array.from(perWh.values()).sort((a, b) => a.warehouseCode.localeCompare(b.warehouseCode))
+    );
+  }
+  return result;
+}
 
 function toVariantDto(variant: ProductVariant): VariantDto {
   return {
@@ -201,19 +275,38 @@ export async function listProducts(
   };
 }
 
-export async function getProductById(actor: AuthUser, id: string): Promise<ProductDetailDto> {
+export async function getProductById(
+  actor: AuthUser,
+  id: string,
+  options: { includeDeleted?: boolean } = {}
+): Promise<ProductDetailDto> {
+  const includeDeleted = Boolean(options.includeDeleted);
   const product = await prisma.product.findFirst({
-    where: { id, companyId: actor.companyId, deletedAt: null },
+    where: {
+      id,
+      companyId: actor.companyId,
+      ...(includeDeleted ? {} : { deletedAt: null }),
+    },
     include: {
-      variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } },
+      variants: {
+        ...(includeDeleted ? {} : { where: { deletedAt: null } }),
+        orderBy: { sortOrder: 'asc' },
+      },
     },
   });
   if (!product) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
   }
+  const stockByVariant = await loadWarehouseStocksForVariants(
+    actor.companyId,
+    product.variants.map((v) => ({ id: v.id, sku: v.sku }))
+  );
   return {
     ...toProductDto(product, product.variants),
-    variants: product.variants.map(toVariantDto),
+    variants: product.variants.map((v) => ({
+      ...toVariantDto(v),
+      warehouseStocks: stockByVariant.get(v.id) ?? [],
+    })),
   };
 }
 
@@ -311,6 +404,37 @@ export async function createProduct(
     newValues: toProductDto(product, product.variants),
   });
 
+  if (isContificoConfigured()) {
+    let anySynced = false;
+    for (const v of product.variants) {
+      try {
+        const res = await ensureVariantContificoProduct({
+          id: v.id,
+          sku: v.sku,
+          name: v.name || product.name,
+          price: v.price === null ? 0 : Number(v.price),
+          taxRate: Number(v.taxRate ?? 15),
+          description: v.description ?? product.description,
+          categoryName: product.categoryName ?? product.line,
+          isActive: v.isActive,
+          customFields: v.customFields,
+        });
+        if (res.contificoProductId) anySynced = true;
+      } catch (error) {
+        logger.warn(
+          { err: error, productId: product.id, sku: v.sku },
+          'Error creando producto/variante en Contífico'
+        );
+      }
+    }
+    if (anySynced) {
+      await prisma.product.update({
+        where: { id: product.id },
+        data: { syncStatus: 'SINCRONIZADO', lastSyncedAt: new Date() },
+      });
+    }
+  }
+
   return getProductById(actor, product.id);
 }
 
@@ -323,8 +447,8 @@ export async function updateProduct(
   const companyId = actor.companyId;
 
   const existing = await prisma.product.findFirst({
-    where: { id, companyId, deletedAt: null },
-    include: { variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } } },
+    where: { id, companyId },
+    include: { variants: { orderBy: { sortOrder: 'asc' } } },
   });
   if (!existing) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
@@ -343,26 +467,46 @@ export async function updateProduct(
     }
   }
 
-  const product = await prisma.product.update({
-    where: { id },
-    data: {
-      ...(input.sku !== undefined ? { sku: input.sku } : {}),
-      ...(input.name !== undefined ? { name: input.name } : {}),
-      ...(input.line !== undefined ? { line: input.line || null } : {}),
-      ...(input.category !== undefined ? { categoryName: input.category || null } : {}),
-      ...(input.subcategory !== undefined ? { subcategory: input.subcategory || null } : {}),
-      ...(input.description !== undefined ? { description: input.description || null } : {}),
-      ...(input.commercialDescription !== undefined
-        ? { commercialDescription: input.commercialDescription || null }
-        : {}),
-      ...(input.keywords !== undefined ? { keywords: input.keywords } : {}),
-      ...(input.thumbnailUrl !== undefined ? { thumbnailUrl: input.thumbnailUrl || null } : {}),
-      ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl || null } : {}),
-      ...(input.validation !== undefined ? { validation: input.validation } : {}),
-      ...(input.syncStatus !== undefined ? { syncStatus: input.syncStatus } : {}),
-      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
-    },
-    include: { variants: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } } },
+  const isReactivating = input.isActive === true && existing.deletedAt !== null;
+  const isInactivating = input.isActive === false;
+
+  const product = await prisma.$transaction(async (tx) => {
+    const updated = await tx.product.update({
+      where: { id },
+      data: {
+        ...(input.sku !== undefined ? { sku: input.sku } : {}),
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.line !== undefined ? { line: input.line || null } : {}),
+        ...(input.category !== undefined ? { categoryName: input.category || null } : {}),
+        ...(input.subcategory !== undefined ? { subcategory: input.subcategory || null } : {}),
+        ...(input.description !== undefined ? { description: input.description || null } : {}),
+        ...(input.commercialDescription !== undefined
+          ? { commercialDescription: input.commercialDescription || null }
+          : {}),
+        ...(input.keywords !== undefined ? { keywords: input.keywords } : {}),
+        ...(input.thumbnailUrl !== undefined ? { thumbnailUrl: input.thumbnailUrl || null } : {}),
+        ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl || null } : {}),
+        ...(input.validation !== undefined ? { validation: input.validation } : {}),
+        ...(input.syncStatus !== undefined ? { syncStatus: input.syncStatus } : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        ...(isReactivating ? { deletedAt: null } : {}),
+      },
+      include: { variants: { orderBy: { sortOrder: 'asc' } } },
+    });
+
+    if (isReactivating) {
+      await tx.productVariant.updateMany({
+        where: { productId: id, companyId },
+        data: { isActive: true, deletedAt: null },
+      });
+    } else if (isInactivating) {
+      await tx.productVariant.updateMany({
+        where: { productId: id, companyId, deletedAt: null },
+        data: { isActive: false },
+      });
+    }
+
+    return updated;
   });
 
   await writeAudit({
@@ -375,18 +519,111 @@ export async function updateProduct(
     newValues: toProductDto(product, product.variants),
   });
 
-  return getProductById(actor, id);
+  const productMetaChanged =
+    input.name !== undefined ||
+    input.category !== undefined ||
+    input.line !== undefined ||
+    input.description !== undefined ||
+    input.isActive !== undefined;
+
+  if (productMetaChanged && isContificoConfigured()) {
+    let anySynced = false;
+    const categoryChanged = input.category !== undefined || input.line !== undefined;
+    const categoriaId = categoryChanged
+      ? await resolveContificoCategoryId(product.categoryName ?? product.line)
+      : undefined;
+    const targetVariants =
+      isReactivating || isInactivating
+        ? product.variants
+        : product.variants.filter((v) => v.deletedAt === null);
+
+    for (const v of targetVariants) {
+      try {
+        const ensured = await ensureVariantContificoProduct({
+          id: v.id,
+          sku: v.sku,
+          name: v.name || product.name,
+          price: v.price === null ? 0 : Number(v.price),
+          taxRate: Number(v.taxRate ?? 15),
+          description: v.description ?? product.description,
+          categoryName: product.categoryName ?? product.line,
+          isActive: v.isActive,
+          customFields: v.customFields,
+        });
+        if (!ensured.contificoProductId) continue;
+
+        const patch: Record<string, unknown> = {};
+        if (input.isActive !== undefined) patch.estado = input.isActive ? 'A' : 'I';
+        if (categoriaId) patch.categoria_id = categoriaId;
+        if (input.description !== undefined) patch.descripcion = input.description || '';
+        if (product.variants.length === 1 && input.name !== undefined) {
+          patch.nombre = input.name;
+        }
+        if (Object.keys(patch).length > 0) {
+          await updateContificoProduct(ensured.contificoProductId, patch);
+        }
+        anySynced = true;
+      } catch (error) {
+        logger.warn(
+          { err: error, productId: product.id, sku: v.sku },
+          'Error actualizando producto/variante en Contífico'
+        );
+      }
+    }
+    if (anySynced) {
+      await prisma.product.update({
+        where: { id: product.id },
+        data: { syncStatus: 'SINCRONIZADO', lastSyncedAt: new Date() },
+      });
+    }
+  }
+
+  return getProductById(actor, id, { includeDeleted: true });
 }
 
-export async function deleteProduct(actor: AuthUser, id: string): Promise<ProductDto> {
+export async function deleteProduct(
+  actor: AuthUser,
+  id: string,
+  options: { permanent?: boolean } = {}
+): Promise<ProductDto> {
   const companyId = actor.companyId;
+  const permanent = Boolean(options.permanent);
 
   const existing = await prisma.product.findFirst({
-    where: { id, companyId, deletedAt: null },
-    include: { variants: { where: { deletedAt: null } } },
+    where: { id, companyId, ...(permanent ? {} : { deletedAt: null }) },
+    include: { variants: true },
   });
   if (!existing) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Producto no encontrado', 'PRODUCT_NOT_FOUND');
+  }
+
+  if (permanent) {
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.productVariant.deleteMany({ where: { productId: id, companyId } });
+        await tx.product.delete({ where: { id } });
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ApiError(
+          StatusCodes.CONFLICT,
+          'No se puede eliminar permanentemente porque tiene movimientos, pedidos o stock asociado.',
+          'PRODUCT_HAS_REFERENCES'
+        );
+      }
+      throw error;
+    }
+
+    await writeAudit({
+      companyId,
+      userId: actor.id,
+      action: 'kb-product.permanent_delete',
+      entity: 'Product',
+      entityId: existing.id,
+      oldValues: toProductDto(existing, existing.variants),
+    });
+
+    return toProductDto(existing, existing.variants);
   }
 
   const now = new Date();
@@ -395,7 +632,11 @@ export async function deleteProduct(actor: AuthUser, id: string): Promise<Produc
       where: { productId: id, companyId, deletedAt: null },
       data: { isActive: false, deletedAt: now },
     });
-    return tx.product.update({ where: { id }, data: { isActive: false, deletedAt: now } });
+    return tx.product.update({
+      where: { id },
+      data: { isActive: false, deletedAt: now },
+      include: { variants: { orderBy: { sortOrder: 'asc' } } },
+    });
   });
 
   await writeAudit({
@@ -407,7 +648,27 @@ export async function deleteProduct(actor: AuthUser, id: string): Promise<Produc
     oldValues: toProductDto(existing, existing.variants),
   });
 
-  return toProductDto(product, []);
+  if (isContificoConfigured()) {
+    for (const v of existing.variants) {
+      try {
+        const resolved = await resolveVariantContificoProduct({
+          id: v.id,
+          sku: v.sku,
+          customFields: v.customFields,
+        });
+        if (resolved.contificoProductId) {
+          await updateContificoProduct(resolved.contificoProductId, { estado: 'I' });
+        }
+      } catch (error) {
+        logger.warn(
+          { err: error, productId: id, sku: v.sku },
+          'Error inactivando variante en Contífico tras anular producto'
+        );
+      }
+    }
+  }
+
+  return toProductDto(product, product.variants);
 }
 
 export async function listVariants(actor: AuthUser, productId: string): Promise<VariantDto[]> {
@@ -478,7 +739,49 @@ export async function addVariant(
     newValues: toVariantDto(variant),
   });
 
-  return toVariantDto(variant);
+  let contificoSync: ContificoSyncMeta | undefined;
+  if (isContificoConfigured()) {
+    try {
+      const ensured = await ensureVariantContificoProduct({
+        id: variant.id,
+        sku: variant.sku,
+        name: variant.name || product.name,
+        price: variant.price === null ? 0 : Number(variant.price),
+        taxRate: Number(variant.taxRate ?? 15),
+        description: variant.description ?? product.description,
+        categoryName: product.categoryName ?? product.line,
+        isActive: variant.isActive,
+        customFields: variant.customFields,
+      });
+      if (ensured.contificoProductId) {
+        contificoSync = {
+          synced: true,
+          status: 'SYNCED',
+          externalId: ensured.contificoProductId,
+          externalCode: variant.sku,
+          message: ensured.created
+            ? 'Variante creada en Contífico.'
+            : 'Variante vinculada con Contífico.',
+        };
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn(
+        { err: error, productId, sku: variant.sku },
+        'Error creando variante en Contífico'
+      );
+      contificoSync = {
+        synced: false,
+        status: 'ERROR',
+        message,
+      };
+    }
+  }
+
+  return {
+    ...toVariantDto(variant),
+    ...(contificoSync ? { contificoSync } : {}),
+  };
 }
 
 export async function updateVariant(
@@ -493,10 +796,13 @@ export async function updateVariant(
       id: variantId,
       productId,
       companyId,
-      deletedAt: null,
-      product: { companyId, deletedAt: null },
+      product: { companyId },
     },
-    include: { product: { select: { companyId: true } } },
+    include: {
+      product: {
+        select: { companyId: true, name: true, categoryName: true, line: true },
+      },
+    },
   });
   if (!existing) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Variante no encontrada', 'VARIANT_NOT_FOUND');
@@ -504,7 +810,7 @@ export async function updateVariant(
 
   if (input.sku && input.sku !== existing.sku) {
     const duplicate = await prisma.productVariant.findFirst({
-      where: { companyId, sku: input.sku },
+      where: { companyId, sku: input.sku, id: { not: variantId } },
       select: { id: true },
     });
     if (duplicate) {
@@ -516,6 +822,29 @@ export async function updateVariant(
     }
   }
 
+  let nextSpecs: Prisma.InputJsonValue | typeof Prisma.DbNull | undefined = undefined;
+  if (input.especificaciones === null) {
+    nextSpecs = Prisma.DbNull;
+  } else if (input.especificaciones !== undefined || input.stock !== undefined) {
+    const currentSpecs =
+      existing.especificaciones &&
+      typeof existing.especificaciones === 'object' &&
+      !Array.isArray(existing.especificaciones)
+        ? (existing.especificaciones as Record<string, unknown>)
+        : {};
+    const merged: Record<string, unknown> = {
+      ...currentSpecs,
+      ...(input.especificaciones ?? {}),
+      ...(input.stock !== undefined ? { stock: input.stock } : {}),
+    };
+    nextSpecs = merged as Prisma.InputJsonValue;
+  }
+
+  const isReactivating = input.isActive === true && existing.deletedAt !== null;
+
+  const shouldAdjustStockDirectly =
+    input.stock !== undefined && !input.warehouseStocks && input.stock !== existing.stock;
+
   const variant = await prisma.productVariant.update({
     where: { id: variantId },
     data: {
@@ -525,58 +854,253 @@ export async function updateVariant(
       ...(input.colorHex !== undefined ? { colorHex: input.colorHex || null } : {}),
       ...(input.price !== undefined ? { price: input.price, salePrice: input.price ?? 0 } : {}),
       ...(input.taxRate !== undefined ? { taxRate: input.taxRate } : {}),
-      ...(input.stock !== undefined ? { stock: input.stock } : {}),
+      ...(input.stock !== undefined && !input.warehouseStocks && !shouldAdjustStockDirectly
+        ? { stock: input.stock }
+        : {}),
       ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl || null } : {}),
       ...(input.description !== undefined ? { description: input.description || null } : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      ...(isReactivating ? { deletedAt: null } : {}),
       ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
-      ...(input.especificaciones !== undefined
-        ? {
-            especificaciones:
-              input.especificaciones === null
-                ? Prisma.DbNull
-                : (input.especificaciones as Prisma.InputJsonValue),
-          }
-        : {}),
+      ...(nextSpecs !== undefined ? { especificaciones: nextSpecs } : {}),
     },
   });
+
+  let lastContificoSync: ContificoSyncMeta | undefined;
+
+  if (input.warehouseStocks && input.warehouseStocks.length > 0) {
+    const currentStocks = await prisma.stock.findMany({
+      where: {
+        companyId,
+        OR: [{ variantId: variant.id }, { variantSku: variant.sku }],
+      },
+      select: { warehouseId: true, quantity: true },
+    });
+    const currentQtyByWarehouse = new Map<string, number>();
+    for (const row of currentStocks) {
+      currentQtyByWarehouse.set(
+        row.warehouseId,
+        (currentQtyByWarehouse.get(row.warehouseId) ?? 0) + Math.trunc(Number(row.quantity))
+      );
+    }
+
+    for (const entry of input.warehouseStocks) {
+      const targetQty = Math.max(0, Math.trunc(Number(entry.quantity) || 0));
+      const existingQty = currentQtyByWarehouse.get(entry.warehouseId) ?? 0;
+      const delta = targetQty - existingQty;
+      if (delta === 0) continue;
+
+      const movRes = await registerInventoryMovement(actor, {
+        type: 'ADJUSTMENT',
+        variantId: variant.id,
+        variantSku: variant.sku,
+        productName: variant.name,
+        variantName: variant.name,
+        quantity: delta,
+        warehouseId: entry.warehouseId,
+        reference: `PROD-${variant.sku}`,
+        notes: 'Ajuste de stock desde edición de producto',
+        reason: 'Edición de producto',
+      });
+      if (movRes.contificoSync) {
+        lastContificoSync = movRes.contificoSync;
+      }
+    }
+  } else if (shouldAdjustStockDirectly && input.stock !== undefined) {
+    const existingRow = await prisma.stock.findFirst({
+      where: {
+        companyId,
+        OR: [{ variantId: variant.id }, { variantSku: variant.sku }],
+      },
+      select: { warehouseId: true },
+    });
+    const fallbackWh = existingRow
+      ? null
+      : (await prisma.warehouse.findFirst({
+          where: { branch: { companyId }, deletedAt: null, isActive: true, isDefault: true },
+          select: { id: true },
+        })) ??
+        (await prisma.warehouse.findFirst({
+          where: { branch: { companyId }, deletedAt: null, isActive: true },
+          orderBy: { code: 'asc' },
+          select: { id: true },
+        }));
+    const targetWhId = existingRow?.warehouseId ?? fallbackWh?.id ?? null;
+    if (targetWhId) {
+      const movRes = await registerInventoryMovement(actor, {
+        type: 'ADJUSTMENT',
+        variantId: variant.id,
+        variantSku: variant.sku,
+        productName: variant.name,
+        variantName: variant.name,
+        quantity: input.stock - existing.stock,
+        warehouseId: targetWhId,
+        reference: `PROD-${variant.sku}`,
+        notes: 'Ajuste directo de stock desde edición de producto',
+        reason: 'Edición de producto',
+      });
+      if (movRes.contificoSync) {
+        lastContificoSync = movRes.contificoSync;
+      }
+    } else {
+      await prisma.productVariant.update({
+        where: { id: variantId },
+        data: { stock: input.stock },
+      });
+    }
+  }
+
+  // Reconciliar stock total en variante si se editaron bodegas o stock
+  const refreshedVariant =
+    input.warehouseStocks || shouldAdjustStockDirectly
+      ? await prisma.productVariant.findUniqueOrThrow({ where: { id: variantId } })
+      : variant;
+
+  const metadataChanged =
+    input.sku !== undefined ||
+    input.name !== undefined ||
+    input.price !== undefined ||
+    input.taxRate !== undefined ||
+    input.description !== undefined ||
+    input.isActive !== undefined;
+
+  if (metadataChanged && isContificoConfigured()) {
+    try {
+      const ensured = await ensureVariantContificoProduct({
+        id: refreshedVariant.id,
+        sku: refreshedVariant.sku,
+        name: refreshedVariant.name,
+        price: refreshedVariant.price === null ? 0 : Number(refreshedVariant.price),
+        taxRate: Number(refreshedVariant.taxRate ?? 15),
+        description: refreshedVariant.description ?? '',
+        categoryName: existing.product.categoryName ?? existing.product.line,
+        isActive: refreshedVariant.isActive,
+        customFields: refreshedVariant.customFields,
+      });
+      if (ensured.contificoProductId) {
+        const remotePatch: Record<string, unknown> = {};
+        if (input.sku !== undefined) remotePatch.codigo = refreshedVariant.sku;
+        if (input.name !== undefined) remotePatch.nombre = refreshedVariant.name;
+        if (input.price !== undefined && refreshedVariant.price !== null) {
+          remotePatch.pvp1 = Number(refreshedVariant.price);
+        }
+        if (input.taxRate !== undefined) {
+          remotePatch.porcentaje_iva = Math.trunc(Number(refreshedVariant.taxRate));
+        }
+        if (input.description !== undefined) {
+          remotePatch.descripcion = refreshedVariant.description ?? '';
+        }
+        if (input.isActive !== undefined) {
+          remotePatch.estado = refreshedVariant.isActive ? 'A' : 'I';
+        }
+        if (!ensured.created && Object.keys(remotePatch).length > 0) {
+          await updateContificoProduct(ensured.contificoProductId, remotePatch);
+        }
+        await prisma.product.update({
+          where: { id: productId },
+          data: { syncStatus: 'SINCRONIZADO', lastSyncedAt: new Date() },
+        });
+        if (!lastContificoSync) {
+          lastContificoSync = {
+            synced: true,
+            status: 'SYNCED',
+            externalId: ensured.contificoProductId,
+            externalCode: refreshedVariant.sku,
+          };
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn(
+        { err: error, variantId: refreshedVariant.id, sku: refreshedVariant.sku },
+        'Error sincronizando metadatos de variante en Contífico'
+      );
+      if (!lastContificoSync) {
+        lastContificoSync = {
+          synced: false,
+          status: 'ERROR',
+          message,
+        };
+      }
+    }
+  }
+
+  const stockMap = await loadWarehouseStocksForVariants(companyId, [
+    { id: refreshedVariant.id, sku: refreshedVariant.sku },
+  ]);
 
   await writeAudit({
     companyId,
     userId: actor.id,
     action: 'kb-variant.update',
     entity: 'ProductVariant',
-    entityId: variant.id,
+    entityId: refreshedVariant.id,
     oldValues: toVariantDto(existing),
-    newValues: toVariantDto(variant),
+    newValues: toVariantDto(refreshedVariant),
   });
 
-  return toVariantDto(variant);
+  return {
+    ...toVariantDto(refreshedVariant),
+    warehouseStocks: stockMap.get(refreshedVariant.id) ?? [],
+    ...(lastContificoSync ? { contificoSync: lastContificoSync } : {}),
+  };
 }
 
 export async function deleteVariant(
   actor: AuthUser,
   productId: string,
-  variantId: string
+  variantId: string,
+  options: { permanent?: boolean } = {}
 ): Promise<VariantDto> {
   const companyId = actor.companyId;
+  const permanent = Boolean(options.permanent);
   const existing = await prisma.productVariant.findFirst({
     where: {
       id: variantId,
       productId,
       companyId,
-      deletedAt: null,
-      product: { companyId, deletedAt: null },
+      ...(permanent ? {} : { deletedAt: null }),
+      product: { companyId },
     },
-    include: { product: { select: { companyId: true } } },
+    include: {
+      product: {
+        select: { companyId: true, name: true, categoryName: true, line: true },
+      },
+    },
   });
   if (!existing) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Variante no encontrada', 'VARIANT_NOT_FOUND');
   }
 
+  if (permanent) {
+    try {
+      await prisma.productVariant.delete({ where: { id: variantId } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ApiError(
+          StatusCodes.CONFLICT,
+          'No se puede eliminar permanentemente la variante porque tiene movimientos, pedidos o stock asociado.',
+          'VARIANT_HAS_REFERENCES'
+        );
+      }
+      throw error;
+    }
+
+    await writeAudit({
+      companyId,
+      userId: actor.id,
+      action: 'kb-variant.permanent_delete',
+      entity: 'ProductVariant',
+      entityId: existing.id,
+      oldValues: toVariantDto(existing),
+    });
+
+    return toVariantDto(existing);
+  }
+
   const variant = await prisma.productVariant.update({
     where: { id: variantId },
-    data: { deletedAt: new Date() },
+    data: { isActive: false, deletedAt: new Date() },
   });
 
   await writeAudit({
@@ -587,6 +1111,24 @@ export async function deleteVariant(
     entityId: variant.id,
     oldValues: toVariantDto(existing),
   });
+
+  if (isContificoConfigured()) {
+    try {
+      const resolved = await resolveVariantContificoProduct({
+        id: existing.id,
+        sku: existing.sku,
+        customFields: existing.customFields,
+      });
+      if (resolved.contificoProductId) {
+        await updateContificoProduct(resolved.contificoProductId, { estado: 'I' });
+      }
+    } catch (error) {
+      logger.warn(
+        { err: error, variantId: existing.id, sku: existing.sku },
+        'Error inactivando variante en Contífico'
+      );
+    }
+  }
 
   return toVariantDto(variant);
 }

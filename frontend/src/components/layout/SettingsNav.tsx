@@ -69,7 +69,7 @@ export function SettingsNav() {
   });
 
   return (
-    <aside className="lg:sticky lg:top-0 lg:max-h-[calc(100dvh-7rem)] lg:w-56 lg:shrink-0 lg:self-start lg:overflow-y-auto">
+    <aside className="max-h-48 shrink-0 overflow-y-auto overscroll-y-contain border-b border-gray-200 bg-gray-50 p-4 dark:border-slate-800 dark:bg-slate-950 md:h-full md:max-h-none md:w-60 md:border-b-0 md:border-r md:p-6">
       <h2 className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         Ajustes
       </h2>
@@ -92,7 +92,7 @@ export function SettingsNav() {
                       'block rounded-lg px-3 py-2 text-sm transition-colors',
                       isActive
                         ? 'bg-blue-50 font-medium text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
-                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-100'
+                        : 'text-gray-600 hover:bg-gray-200/60 hover:text-gray-900 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-100'
                     )}
                   >
                     {item.title}

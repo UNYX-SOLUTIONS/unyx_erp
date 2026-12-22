@@ -390,8 +390,8 @@ export function ManageWarehouseDistributionDialog({
 
           <p className="flex items-start gap-2 text-[10px] text-gray-400 dark:text-slate-500">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            La distribución de ubicaciones es administrada por el ERP y no modifica las
-            existencias de Contifico.
+            Los cambios de distribución se guardan en el ERP y se sincronizan
+            automáticamente con Contífico (TRA / ING / EGR).
           </p>
         </div>
 

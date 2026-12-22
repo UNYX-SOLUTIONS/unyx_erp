@@ -8,6 +8,7 @@ import type {
   TransferIncident,
   TransferIncidentResolutionInput,
   TransferReception,
+  UpdateTransferPayload,
   WarehouseTransfer,
 } from '../types/transfer.types';
 
@@ -17,7 +18,8 @@ interface TransferStoreState {
   loaded: boolean;
   fetchTransfers: (force?: boolean) => Promise<void>;
   createTransfer: (input: CreateTransferInput) => Promise<WarehouseTransfer>;
-  updateTransfer: (code: string, patch: Partial<WarehouseTransfer>) => void;
+  updateTransfer: (code: string, patch: UpdateTransferPayload) => Promise<WarehouseTransfer>;
+  syncTransferToContifico: (code: string) => Promise<WarehouseTransfer>;
   registerReception: (code: string, reception: TransferReception) => void;
   resolveIncident: (
     code: string,
@@ -54,27 +56,30 @@ export const useTransferStore = create<TransferStoreState>()((set, get) => ({
     set((state) => ({ transfers: [created, ...state.transfers], loaded: true }));
     return created;
   },
-  updateTransfer: (code, patch) => {
+  updateTransfer: async (code, patch) => {
+    try {
+      const updated = await warehouseOpsApi.updateTransfer(code, patch);
+      set((state) => ({
+        transfers: state.transfers.map((transfer) =>
+          transfer.code === code ? updated : transfer
+        ),
+      }));
+      return updated;
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, 'No se pudo actualizar la transferencia.')
+      );
+      throw error;
+    }
+  },
+  syncTransferToContifico: async (code) => {
+    const updated = await warehouseOpsApi.syncTransferToContifico(code);
     set((state) => ({
       transfers: state.transfers.map((transfer) =>
-        transfer.code === code ? { ...transfer, ...patch } : transfer
+        transfer.code === code ? updated : transfer
       ),
     }));
-
-    void warehouseOpsApi
-      .updateTransfer(code, patch)
-      .then((updated) => {
-        set((state) => ({
-          transfers: state.transfers.map((transfer) =>
-            transfer.code === code ? updated : transfer
-          ),
-        }));
-      })
-      .catch((error) => {
-        toast.error(
-          getApiErrorMessage(error, 'No se pudo actualizar la transferencia.')
-        );
-      });
+    return updated;
   },
   registerReception: (code, reception) => {
     set((state) => ({

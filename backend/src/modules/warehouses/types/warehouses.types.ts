@@ -13,6 +13,14 @@ export interface WarehouseBranchDto {
   name: string;
 }
 
+export interface WarehouseContificoSyncDto {
+  synced: boolean;
+  status: 'SYNCED' | 'SKIPPED' | 'ERROR';
+  externalId?: string | null;
+  externalCode?: string | null;
+  message?: string;
+}
+
 export interface WarehouseDto {
   id: string;
   companyId: string;
@@ -36,6 +44,7 @@ export interface WarehouseDto {
   updatedAt: string;
   branch: WarehouseBranchDto;
   responsibleUser: WarehouseResponsibleDto | null;
+  contificoSync?: WarehouseContificoSyncDto;
 }
 
 export interface WarehouseSummaryDto {

@@ -12,6 +12,7 @@ import {
   MoreVertical,
   Package,
   PackageCheck,
+  Pencil,
   Plus,
   Truck,
   X,
@@ -28,6 +29,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { ContificoStatusBadge } from '@/features/warehouse/components/ContificoStatusBadge';
+import { useInventoryWarehouses } from '@/features/warehouse/inventory/hooks/useInventoryData';
 import { useTransferStore } from '../stores/transfer-store';
 import type {
   TransferStatus,
@@ -64,6 +67,7 @@ export function TransfersPageContent() {
   const router = useRouter();
   const transfers = useTransferStore((state) => state.transfers);
   const fetchTransfers = useTransferStore((state) => state.fetchTransfers);
+  const { warehouses } = useInventoryWarehouses();
 
   useEffect(() => {
     void fetchTransfers().catch(() => {
@@ -79,18 +83,26 @@ export function TransfersPageContent() {
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingTransfer, setEditingTransfer] = useState<WarehouseTransfer | null>(null);
 
   const warehouseOptions = useMemo(() => {
     const map = new Map<string, string>();
+    for (const wh of warehouses) {
+      map.set(wh.code, `${wh.code} — ${wh.name}`);
+    }
     for (const transfer of transfers) {
-      map.set(transfer.source.code, `${transfer.source.city} — ${transfer.source.code}`);
-      map.set(
-        transfer.destination.code,
-        `${transfer.destination.city} — ${transfer.destination.code}`
-      );
+      if (!map.has(transfer.source.code)) {
+        map.set(transfer.source.code, `${transfer.source.code} — ${transfer.source.name}`);
+      }
+      if (!map.has(transfer.destination.code)) {
+        map.set(
+          transfer.destination.code,
+          `${transfer.destination.code} — ${transfer.destination.name}`
+        );
+      }
     }
     return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
-  }, [transfers]);
+  }, [transfers, warehouses]);
 
   const summary = useMemo(() => {
     const counts: Record<TransferStatus, number> = {
@@ -246,6 +258,7 @@ export function TransfersPageContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ContificoStatusBadge />
           <Button variant="outline" size="sm" onClick={exportCsv} className="gap-1.5">
             <Download className="h-3.5 w-3.5" />
             Exportar
@@ -443,9 +456,16 @@ export function TransfersPageContent() {
                       className="cursor-pointer border-b border-gray-100 transition-colors last:border-0 hover:bg-gray-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
                     >
                       <td className="px-4 py-3">
-                        <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-                          {transfer.code}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+                            {transfer.code}
+                          </p>
+                          {transfer.contificoSync?.synced && (
+                            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+                              Contífico
+                            </span>
+                          )}
+                        </div>
                         {transfer.orderNumber && (
                           <p className="mt-0.5 text-[10px] text-gray-400 dark:text-slate-500">
                             {transfer.orderNumber}
@@ -505,6 +525,15 @@ export function TransfersPageContent() {
                             >
                               <Truck className="mr-2 h-4 w-4" />
                               Ver transferencia
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setEditingTransfer(transfer);
+                                setCreateOpen(true);
+                              }}
+                            >
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Editar transferencia
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() =>
@@ -600,7 +629,14 @@ export function TransfersPageContent() {
         />
       </div>
 
-      <NewTransferSheet open={createOpen} onOpenChange={setCreateOpen} />
+      <NewTransferSheet
+        open={createOpen}
+        editingTransfer={editingTransfer}
+        onOpenChange={(next) => {
+          setCreateOpen(next);
+          if (!next) setEditingTransfer(null);
+        }}
+      />
     </div>
   );
 }

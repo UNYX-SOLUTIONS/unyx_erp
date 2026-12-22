@@ -3,6 +3,24 @@ import { z } from 'zod';
 const validationEnum = z.enum(['APROBADO', 'PENDIENTE', 'REQUIERE_CORRECCION', 'SIN_PRECIO']);
 const syncStatusEnum = z.enum(['SINCRONIZADO', 'SIN_SINCRONIZAR']);
 
+const imageUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) => {
+      if (value === '') return true;
+      if (value.startsWith('/api/v1/products/uploads/')) return true;
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'La URL de la imagen debe ser http(s) o una ruta de carga válida.' }
+  )
+  .optional();
+
 export const listProductsQuerySchema = z.object({
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
@@ -11,6 +29,14 @@ export const listProductsQuerySchema = z.object({
   syncStatus: syncStatusEnum.optional(),
   line: z.string().trim().min(1).optional(),
   includeDeleted: z.coerce.boolean().optional(),
+});
+
+export const productDetailQuerySchema = z.object({
+  includeDeleted: z.coerce.boolean().optional(),
+});
+
+export const deleteProductQuerySchema = z.object({
+  permanent: z.coerce.boolean().optional(),
 });
 
 export const productIdParamSchema = z.object({
@@ -35,7 +61,15 @@ export const variantBodySchema = z.object({
   price: z.coerce.number().min(0, 'El precio debe ser mayor o igual a 0').nullable().optional(),
   taxRate: z.coerce.number().min(0).max(100).optional(),
   stock: z.coerce.number().int().min(0).optional(),
-  imageUrl: z.string().trim().url().optional().or(z.literal('')),
+  warehouseStocks: z
+    .array(
+      z.object({
+        warehouseId: z.string().min(1),
+        quantity: z.coerce.number().int().min(0),
+      })
+    )
+    .optional(),
+  imageUrl: imageUrlSchema,
   description: z.string().trim().max(1000).optional().or(z.literal('')),
   isActive: z.boolean().optional(),
   sortOrder: z.coerce.number().int().min(0).optional(),
@@ -54,7 +88,7 @@ export const createProductSchema = z.object({
   validation: validationEnum.optional(),
   syncStatus: syncStatusEnum.optional(),
   isActive: z.boolean().optional(),
-  thumbnailUrl: z.string().trim().url().optional().or(z.literal('')),
+  thumbnailUrl: imageUrlSchema,
   sourceUrl: z.string().trim().url().optional().or(z.literal('')),
   variants: z.array(variantBodySchema).max(200).optional(),
 });

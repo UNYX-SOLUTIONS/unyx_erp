@@ -19,7 +19,16 @@ import {
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ProductThumbnail } from '@/components/ui/product-thumbnail';
-import { useInventoryProducts } from '@/features/warehouse/inventory/hooks/useInventoryData';
+import {
+  useInventoryLocalState,
+  useInventoryProducts,
+  useInventoryWarehouses,
+} from '@/features/warehouse/inventory/hooks/useInventoryData';
+import type {
+  InventoryProduct,
+  InventoryVariant,
+} from '@/features/warehouse/inventory/types/inventory.types';
+import { getVariantAllocations } from '@/features/warehouse/inventory/utils/inventory-local';
 import {
   Dialog,
   DialogContent,
@@ -39,14 +48,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { useTransferStore } from '../stores/transfer-store';
-import type { TransferWarehouse } from '../types/transfer.types';
-import {
-  TRANSFER_CATALOG,
-  TRANSFER_WAREHOUSES,
-  findCatalogVariant,
-  type TransferCatalogProduct,
-  type TransferCatalogVariant,
-} from '../utils/transfer-catalog';
+import type { TransferWarehouse, WarehouseTransfer } from '../types/transfer.types';
 
 type Step = 1 | 2 | 3;
 
@@ -56,11 +58,14 @@ interface CartLine {
   sku: string;
   originLocation: string;
   quantity: number;
+  imageUrl?: string | null;
 }
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  editingTransfer?: WarehouseTransfer | null;
+  onSaved?: (transfer: WarehouseTransfer) => void;
 }
 
 const STEP_LABELS = ['Bodegas', 'Productos', 'Confirmación'];
@@ -106,14 +111,7 @@ function ProductThumb({
   name: string;
   imageUrl?: string | null;
 }) {
-  return (
-    <ProductThumbnail
-      src={imageUrl}
-      alt={name}
-      size="sm"
-      className={className}
-    />
-  );
+  return <ProductThumbnail src={imageUrl} alt={name} size="sm" className={className} />;
 }
 
 function QuantityStepper({
@@ -156,7 +154,7 @@ function QuantityStepper({
         max={Math.max(1, max)}
         onChange={(event) => onChange(clamp(Number(event.target.value)))}
         disabled={disabled}
-        className="h-8 w-10 border-x border-gray-200 bg-transparent text-center text-xs text-gray-800 focus:outline-none dark:border-slate-700 dark:text-slate-200 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="h-8 w-12 border-x border-gray-200 bg-transparent text-center text-xs text-gray-800 focus:outline-none dark:border-slate-700 dark:text-slate-200 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       <button
         type="button"
@@ -171,13 +169,7 @@ function QuantityStepper({
   );
 }
 
-function FieldLabel({
-  children,
-  required,
-}: {
-  children: ReactNode;
-  required?: boolean;
-}) {
+function FieldLabel({ children, required }: { children: ReactNode; required?: boolean }) {
   return (
     <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
       {children}
@@ -212,120 +204,203 @@ function WarehouseRoute({
 }) {
   return (
     <div className="rounded-md border border-gray-100 bg-gray-50/60 px-4 py-2.5 text-center dark:border-slate-800 dark:bg-slate-800/40">
-      <div className="flex items-center justify-center gap-2 text-[11px] font-semibold text-gray-800 dark:text-slate-200">
+      <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold text-gray-800 dark:text-slate-200">
         <Store className="h-3.5 w-3.5 text-gray-500 dark:text-slate-400" />
         <span>
-          {source.city} — {source.code}
+          {source.code} — {source.name}
         </span>
         <ArrowRight className="h-3.5 w-3.5 text-gray-400 dark:text-slate-500" />
         <span>
-          {destination.city} — {destination.code}
+          {destination.code} — {destination.name}
         </span>
         <Store className="h-3.5 w-3.5 text-gray-500 dark:text-slate-400" />
       </div>
       <p className="mt-1 text-[10px] text-gray-500 dark:text-slate-400">
-        Tipo de transferencia: Interna
+        Tipo de transferencia: Interna · Sincronizada con ERP y Contífico
       </p>
     </div>
   );
 }
 
-export function NewTransferSheet({ open, onOpenChange }: Props) {
+export function NewTransferSheet({ open, onOpenChange, editingTransfer = null, onSaved }: Props) {
   const createTransfer = useTransferStore((state) => state.createTransfer);
+  const updateTransfer = useTransferStore((state) => state.updateTransfer);
+  const { warehouses, defaultWarehouse } = useInventoryWarehouses();
   const inventoryProductsQuery = useInventoryProducts();
-  const imageBySku = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const product of inventoryProductsQuery.data ?? []) {
+  const local = useInventoryLocalState();
+
+  const isEditMode = Boolean(editingTransfer);
+  const products = useMemo(
+    () => inventoryProductsQuery.data ?? [],
+    [inventoryProductsQuery.data]
+  );
+
+  const transferWarehouses = useMemo<TransferWarehouse[]>(
+    () =>
+      warehouses.map((wh) => ({
+        code: wh.code,
+        city: wh.city || wh.name,
+        name: wh.name,
+        responsible: wh.responsibleUser
+          ? `${wh.responsibleUser.firstName} ${wh.responsibleUser.lastName}`.trim()
+          : 'Sin asignar',
+      })),
+    [warehouses]
+  );
+
+  const warehouseByCode = useMemo(
+    () => new Map(warehouses.map((wh) => [wh.code, wh])),
+    [warehouses]
+  );
+
+  const variantBySku = useMemo(() => {
+    const map = new Map<string, { product: InventoryProduct; variant: InventoryVariant }>();
+    for (const product of products) {
       for (const variant of product.variants) {
-        const src = variant.imageUrl ?? product.imageUrl;
-        if (src) {
-          map.set(variant.sku.toUpperCase(), src);
-        }
+        map.set(variant.sku.toUpperCase(), { product, variant });
       }
     }
     return map;
-  }, [inventoryProductsQuery.data]);
+  }, [products]);
+
   const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState<Step>(1);
-  const [sourceCode, setSourceCode] = useState('UIO');
-  const [destinationCode, setDestinationCode] = useState('GYE');
+  const [sourceCode, setSourceCode] = useState('');
+  const [destinationCode, setDestinationCode] = useState('');
   const [reason, setReason] = useState(TRANSFER_REASONS[0]);
   const [estimatedDate, setEstimatedDate] = useState(todayIso());
   const [notes, setNotes] = useState('');
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [variantProduct, setVariantProduct] =
-    useState<TransferCatalogProduct | null>(null);
+  const [variantProduct, setVariantProduct] = useState<InventoryProduct | null>(null);
   const [variantId, setVariantId] = useState<string | null>(null);
   const [variantQuantity, setVariantQuantity] = useState(1);
   const wasOpenRef = useRef(false);
 
+  const latestRef = useRef({ transferWarehouses, editingTransfer });
+  latestRef.current = { transferWarehouses, editingTransfer };
+
   useEffect(() => {
     if (open && !wasOpenRef.current) {
+      const { transferWarehouses: whs, editingTransfer: edit } = latestRef.current;
       setStep(1);
-      setSourceCode('UIO');
-      setDestinationCode('GYE');
-      setReason(TRANSFER_REASONS[0]);
-      setEstimatedDate(todayIso());
-      setNotes('');
       setSearch('');
-      setCart([]);
       setVariantProduct(null);
       setVariantId(null);
       setVariantQuantity(1);
+
+      if (edit) {
+        setSourceCode(edit.source.code);
+        setDestinationCode(edit.destination.code);
+        const parts = (edit.notes || '').split(' · ');
+        const matchedReason = TRANSFER_REASONS.find((r) => r === parts[0]);
+        if (matchedReason) {
+          setReason(matchedReason);
+          setNotes(parts.slice(1).join(' · '));
+        } else {
+          setReason(TRANSFER_REASONS[0]);
+          setNotes(edit.notes || '');
+        }
+        setEstimatedDate(edit.estimatedArrivalDate || todayIso());
+        setCart(
+          edit.items.map((item) => ({
+            variantId: item.id || item.sku,
+            productName: item.productName,
+            sku: item.sku,
+            originLocation: item.originLocation || '',
+            quantity: Math.max(1, Math.trunc(item.requested)),
+            imageUrl: item.imageUrl,
+          }))
+        );
+      } else {
+        setSourceCode(whs[0]?.code ?? '');
+        setDestinationCode(whs[1]?.code ?? '');
+        setReason(TRANSFER_REASONS[0]);
+        setEstimatedDate(todayIso());
+        setNotes('');
+        setCart([]);
+      }
     }
     wasOpenRef.current = open;
   }, [open]);
 
-  const source =
-    TRANSFER_WAREHOUSES.find((warehouse) => warehouse.code === sourceCode) ??
-    TRANSFER_WAREHOUSES[0];
-  const destination =
-    TRANSFER_WAREHOUSES.find(
-      (warehouse) => warehouse.code === destinationCode
-    ) ?? TRANSFER_WAREHOUSES[1];
+  // Asegura selección inicial cuando las bodegas terminan de cargar
+  useEffect(() => {
+    if (!open || isEditMode) return;
+    if (!sourceCode && transferWarehouses[0]) {
+      setSourceCode(transferWarehouses[0].code);
+    }
+    if (!destinationCode && transferWarehouses.length > 1) {
+      const alt = transferWarehouses.find((wh) => wh.code !== (sourceCode || transferWarehouses[0]?.code));
+      if (alt) setDestinationCode(alt.code);
+    }
+  }, [destinationCode, isEditMode, open, sourceCode, transferWarehouses]);
+
+  const source: TransferWarehouse | null =
+    transferWarehouses.find((wh) => wh.code === sourceCode) ??
+    editingTransfer?.source ??
+    transferWarehouses[0] ??
+    null;
+  const destination: TransferWarehouse | null =
+    transferWarehouses.find((wh) => wh.code === destinationCode) ??
+    editingTransfer?.destination ??
+    transferWarehouses.find((wh) => wh.code !== source?.code) ??
+    null;
+
+  const getStockForWarehouseCode = (variant: InventoryVariant, code: string): number => {
+    const wh = warehouseByCode.get(code);
+    if (!wh) return 0;
+    const allocations = getVariantAllocations(
+      variant,
+      local.distributions[variant.id] ?? local.distributions[variant.sku],
+      defaultWarehouse?.id ?? null
+    );
+    const alloc = allocations.find((item) => item.warehouseId === wh.id);
+    if (alloc) {
+      return alloc.quantity;
+    }
+    const totalAllocated = allocations.reduce((sum, item) => sum + item.quantity, 0);
+    // Si la variante tiene stock en catálogo sin bodega asignada, permitimos seleccionarlo
+    if (totalAllocated === 0 && variant.physicalStock > 0) {
+      return variant.physicalStock;
+    }
+    return 0;
+  };
 
   const query = search.trim().toLowerCase();
   const searchResults = useMemo(() => {
     if (query.length < 2) {
       return [];
     }
-    return TRANSFER_CATALOG.filter((product) =>
-      [
-        product.name,
-        ...product.variants.flatMap((variant) => [
-          variant.name,
-          variant.sku,
-        ]),
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(query)
-    ).slice(0, 6);
-  }, [query]);
+    return products
+      .filter((product) =>
+        [
+          product.name,
+          product.sku,
+          ...product.variants.flatMap((variant) => [variant.name, variant.sku]),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(query)
+      )
+      .slice(0, 8);
+  }, [products, query]);
 
   const totalUnits = cart.reduce((sum, line) => sum + line.quantity, 0);
-  const canStepOne = Boolean(
-    source && destination && source.code !== destination.code
-  );
+  const canStepOne = Boolean(source && destination && source.code !== destination.code);
   const canStepTwo = cart.length > 0;
 
-  const originStock = (variant: TransferCatalogVariant): number =>
-    variant.stockByWarehouse[sourceCode] ?? 0;
-  const destinationStock = (variant: TransferCatalogVariant): number =>
-    variant.stockByWarehouse[destinationCode] ?? 0;
-
   const selectedVariant =
-    variantProduct?.variants.find((variant) => variant.id === variantId) ??
-    null;
-  const selectedMax = selectedVariant ? originStock(selectedVariant) : 0;
+    variantProduct?.variants.find((variant) => variant.id === variantId) ?? null;
+  const selectedMax = selectedVariant && source
+    ? Math.max(1, getStockForWarehouseCode(selectedVariant, source.code))
+    : 9999;
 
   const changeSource = (code: string) => {
     setSourceCode(code);
     if (code === destinationCode) {
-      const next = TRANSFER_WAREHOUSES.find(
-        (warehouse) => warehouse.code !== code
-      );
+      const next = transferWarehouses.find((warehouse) => warehouse.code !== code);
       setDestinationCode(next?.code ?? '');
     }
   };
@@ -335,66 +410,37 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
     setDestinationCode(sourceCode);
   };
 
-  const continueFromWarehouses = () => {
-    const adjusted = cart
-      .map((line) => {
-        const variant = findCatalogVariant(line.variantId)?.variant;
-        const max = variant?.stockByWarehouse[sourceCode] ?? 0;
-        return { ...line, quantity: Math.min(line.quantity, max) };
-      })
-      .filter((line) => line.quantity > 0);
-    if (adjusted.length !== cart.length) {
-      toast.info(
-        'Se quitaron productos sin disponibilidad en la bodega de origen.'
-      );
-    } else if (
-      adjusted.some((line, index) => line.quantity !== cart[index]?.quantity)
-    ) {
-      toast.info(
-        'Se ajustaron las cantidades según la disponibilidad de la bodega de origen.'
-      );
-    }
-    setCart(adjusted);
-    setStep(2);
-  };
-
-  const openVariantPicker = (product: TransferCatalogProduct) => {
-    const firstAvailable =
-      product.variants.find(
-        (variant) => (variant.stockByWarehouse[sourceCode] ?? 0) > 0
-      ) ?? product.variants[0];
+  const openVariantPicker = (product: InventoryProduct) => {
+    const firstWithStock = source
+      ? product.variants.find((variant) => getStockForWarehouseCode(variant, source.code) > 0)
+      : null;
+    const first = firstWithStock ?? product.variants[0] ?? null;
     setVariantProduct(product);
-    setVariantId(firstAvailable?.id ?? null);
-    const existing = firstAvailable
-      ? cart.find((line) => line.variantId === firstAvailable.id)
+    setVariantId(first?.id ?? null);
+    const existing = first
+      ? cart.find((line) => line.sku.toUpperCase() === first.sku.toUpperCase())
       : null;
     setVariantQuantity(existing?.quantity ?? 1);
   };
 
-  const chooseVariant = (variant: TransferCatalogVariant) => {
-    if (originStock(variant) <= 0) {
-      return;
-    }
+  const chooseVariant = (variant: InventoryVariant) => {
     setVariantId(variant.id);
-    const existing = cart.find((line) => line.variantId === variant.id);
+    const existing = cart.find((line) => line.sku.toUpperCase() === variant.sku.toUpperCase());
     setVariantQuantity(existing?.quantity ?? 1);
   };
 
   const addVariant = () => {
-    if (!selectedVariant || selectedMax <= 0) {
+    if (!selectedVariant) {
       return;
     }
-    const quantity = Math.min(
-      Math.max(1, variantQuantity),
-      selectedMax
-    );
+    const quantity = Math.max(1, Math.trunc(variantQuantity));
     setCart((current) => {
       const existing = current.find(
-        (line) => line.variantId === selectedVariant.id
+        (line) => line.sku.toUpperCase() === selectedVariant.sku.toUpperCase()
       );
       if (existing) {
         return current.map((line) =>
-          line.variantId === selectedVariant.id
+          line.sku.toUpperCase() === selectedVariant.sku.toUpperCase()
             ? { ...line, quantity }
             : line
         );
@@ -405,8 +451,9 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
           variantId: selectedVariant.id,
           productName: selectedVariant.name,
           sku: selectedVariant.sku,
-          originLocation: selectedVariant.originLocation,
+          originLocation: '',
           quantity,
+          imageUrl: selectedVariant.imageUrl ?? variantProduct?.imageUrl ?? null,
         },
       ];
     });
@@ -415,65 +462,83 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
     setSearch('');
   };
 
-  const updateCartQuantity = (variantIdToUpdate: string, quantity: number) => {
-    const variant = findCatalogVariant(variantIdToUpdate)?.variant;
-    const max = variant?.stockByWarehouse[sourceCode] ?? 1;
-    const clamped = Math.min(Math.max(1, quantity), Math.max(1, max));
+  const updateCartQuantity = (skuToUpdate: string, quantity: number) => {
+    const clamped = Math.max(1, Math.trunc(quantity));
     setCart((current) =>
       current.map((line) =>
-        line.variantId === variantIdToUpdate
+        line.sku.toUpperCase() === skuToUpdate.toUpperCase()
           ? { ...line, quantity: clamped }
           : line
       )
     );
   };
 
-  const removeLine = (variantIdToRemove: string) => {
+  const removeLine = (skuToRemove: string) => {
     setCart((current) =>
-      current.filter((line) => line.variantId !== variantIdToRemove)
+      current.filter((line) => line.sku.toUpperCase() !== skuToRemove.toUpperCase())
     );
   };
 
-  const handleCreate = async () => {
-    if (submitting) return;
+  const handleSave = async () => {
+    if (submitting || !source || !destination) return;
     if (cart.length === 0) {
-      toast.error('Agrega al menos un producto para crear la transferencia.');
+      toast.error('Agrega al menos un producto a la transferencia.');
       return;
     }
-    const invalid = cart.some((line) => {
-      const variant = findCatalogVariant(line.variantId)?.variant;
-      const max = variant?.stockByWarehouse[sourceCode] ?? 0;
-      return line.quantity <= 0 || line.quantity > max;
-    });
-    if (invalid) {
-      toast.error(
-        'Revisa las cantidades: superan la disponibilidad de la bodega de origen.'
-      );
-      return;
-    }
+
+    const formattedNotes = [reason, notes.trim()].filter(Boolean).join(' · ');
+    const itemsPayload = cart.map((line) => ({
+      productName: line.productName,
+      sku: line.sku,
+      originLocation: line.originLocation,
+      requested: line.quantity,
+      imageUrl: line.imageUrl ?? null,
+    }));
 
     setSubmitting(true);
     try {
-      const created = await createTransfer({
-        source,
-        destination,
-        requestDate: todayIso(),
-        estimatedArrivalDate: estimatedDate || null,
-        notes: [reason, notes.trim()].filter(Boolean).join(' · '),
-        items: cart.map((line) => ({
-          productName: line.productName,
-          sku: line.sku,
-          originLocation: line.originLocation,
-          requested: line.quantity,
-        })),
-      });
-
-      toast.success('Transferencia creada correctamente', {
-        description: `La transferencia #${created.code} ha sido registrada y está pendiente de preparación.`,
-      });
+      if (editingTransfer) {
+        const updated = await updateTransfer(editingTransfer.code, {
+          source,
+          destination,
+          estimatedArrivalDate: estimatedDate || null,
+          notes: formattedNotes,
+          items: itemsPayload,
+        });
+        if (updated.contificoSync?.synced) {
+          toast.success(`Transferencia ${updated.code} actualizada en el ERP y Contífico`);
+        } else if (updated.contificoSync?.lastError) {
+          toast.warning(`Transferencia ${updated.code} actualizada en el ERP`, {
+            description: updated.contificoSync.lastError,
+          });
+        } else {
+          toast.success(`Transferencia ${updated.code} actualizada correctamente`);
+        }
+        onSaved?.(updated);
+      } else {
+        const created = await createTransfer({
+          source,
+          destination,
+          requestDate: todayIso(),
+          estimatedArrivalDate: estimatedDate || null,
+          notes: formattedNotes,
+          items: itemsPayload,
+        });
+        toast.success('Transferencia creada correctamente', {
+          description: `La transferencia #${created.code} ha sido registrada y está pendiente de preparación.`,
+        });
+        onSaved?.(created);
+      }
       onOpenChange(false);
     } catch (error) {
-      toast.error(getApiErrorMessage(error, 'No se pudo crear la transferencia.'));
+      toast.error(
+        getApiErrorMessage(
+          error,
+          editingTransfer
+            ? 'No se pudo actualizar la transferencia.'
+            : 'No se pudo crear la transferencia.'
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -484,9 +549,15 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent side="right" className="sm:max-w-xl">
           <SheetHeader className="border-b border-gray-100 dark:border-slate-800">
-            <SheetTitle>Nueva transferencia</SheetTitle>
+            <SheetTitle>
+              {editingTransfer
+                ? `Editar transferencia #${editingTransfer.code}`
+                : 'Nueva transferencia'}
+            </SheetTitle>
             <SheetDescription>
-              Solicita un traslado de inventario entre bodegas.
+              {editingTransfer
+                ? 'Modifica bodegas, cantidades o detalles. Los cambios se reflejan en el ERP y Contífico.'
+                : 'Solicita un traslado de inventario entre bodegas reales del ERP y Contífico.'}
             </SheetDescription>
           </SheetHeader>
 
@@ -544,13 +615,13 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                 <div>
                   <FieldLabel required>Bodega de origen</FieldLabel>
                   <select
-                    value={sourceCode}
+                    value={source?.code ?? ''}
                     onChange={(event) => changeSource(event.target.value)}
                     className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
-                    {TRANSFER_WAREHOUSES.map((warehouse) => (
+                    {transferWarehouses.map((warehouse) => (
                       <option key={warehouse.code} value={warehouse.code}>
-                        {warehouse.city} — {warehouse.code}
+                        {warehouse.code} — {warehouse.name}
                       </option>
                     ))}
                   </select>
@@ -570,19 +641,17 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                 <div>
                   <FieldLabel required>Bodega de destino</FieldLabel>
                   <select
-                    value={destinationCode}
-                    onChange={(event) =>
-                      setDestinationCode(event.target.value)
-                    }
+                    value={destination?.code ?? ''}
+                    onChange={(event) => setDestinationCode(event.target.value)}
                     className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
-                    {TRANSFER_WAREHOUSES.map((warehouse) => (
+                    {transferWarehouses.map((warehouse) => (
                       <option
                         key={warehouse.code}
                         value={warehouse.code}
-                        disabled={warehouse.code === sourceCode}
+                        disabled={warehouse.code === source?.code}
                       >
-                        {warehouse.city} — {warehouse.code}
+                        {warehouse.code} — {warehouse.name}
                       </option>
                     ))}
                   </select>
@@ -608,9 +677,7 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                   <Input
                     type="date"
                     value={estimatedDate}
-                    onChange={(event) =>
-                      setEstimatedDate(event.target.value)
-                    }
+                    onChange={(event) => setEstimatedDate(event.target.value)}
                     className="h-9 text-xs"
                   />
                 </div>
@@ -627,17 +694,19 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                   />
                 </div>
 
-                <WarehouseRoute source={source} destination={destination} />
+                {source && destination && (
+                  <WarehouseRoute source={source} destination={destination} />
+                )}
 
                 <InfoNote>
-                  La transferencia se creará como una solicitud pendiente. La
-                  salida de inventario se registrará posteriormente, durante la
-                  confirmación del traslado.
+                  {editingTransfer
+                    ? 'Si la transferencia ya movió inventario, el ERP revertirá el movimiento anterior y aplicará el nuevo tanto en PostgreSQL como en Contífico (TRA).'
+                    : 'La transferencia se creará como solicitud pendiente. Al confirmar la salida o recepción se actualizará el stock en PostgreSQL y se creará el movimiento TRA en Contífico.'}
                 </InfoNote>
               </>
             )}
 
-            {step === 2 && (
+            {step === 2 && source && destination && (
               <>
                 <WarehouseRoute source={source} destination={destination} />
 
@@ -670,7 +739,7 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                   )}
                   {query.length >= 2 && searchResults.length === 0 && (
                     <p className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-5 text-center text-xs text-gray-500 dark:border-slate-800 dark:bg-slate-800/30 dark:text-slate-400">
-                      No se encontraron productos.
+                      No se encontraron productos en el catálogo.
                     </p>
                   )}
                   {searchResults.map((product) => (
@@ -678,23 +747,14 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                       key={product.id}
                       className="flex items-center gap-3 rounded-md border border-gray-200 px-3 py-2.5 dark:border-slate-700"
                     >
-                      <ProductThumb
-                        name={product.name}
-                        imageUrl={
-                          product.variants
-                            .map((v) => imageBySku.get(v.sku.toUpperCase()))
-                            .find(Boolean) ?? null
-                        }
-                      />
+                      <ProductThumb name={product.name} imageUrl={product.imageUrl} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-semibold text-gray-900 dark:text-slate-100">
                           {product.name}
                         </p>
                         <p className="text-[10px] text-gray-500 dark:text-slate-400">
-                          {product.variants.length}{' '}
-                          {product.variants.length === 1
-                            ? 'variante'
-                            : 'variantes'}
+                          SKU: {product.sku} · {product.variants.length}{' '}
+                          {product.variants.length === 1 ? 'variante' : 'variantes'}
                         </p>
                       </div>
                       <Button
@@ -710,9 +770,7 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                 </div>
 
                 <div className="space-y-2">
-                  <SectionLabel>
-                    Productos agregados ({cart.length})
-                  </SectionLabel>
+                  <SectionLabel>Productos agregados ({cart.length})</SectionLabel>
                   {cart.length === 0 ? (
                     <div className="rounded-md border border-dashed border-gray-200 px-4 py-8 text-center dark:border-slate-700">
                       <Package className="mx-auto mb-2 h-5 w-5 text-gray-300 dark:text-slate-600" />
@@ -722,22 +780,27 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                     </div>
                   ) : (
                     cart.map((line) => {
-                      const variant = findCatalogVariant(line.variantId);
-                      const availableOrigin = variant
-                        ? originStock(variant.variant)
+                      const lookup = variantBySku.get(line.sku.toUpperCase());
+                      const availableOrigin = lookup
+                        ? getStockForWarehouseCode(lookup.variant, source.code)
                         : 0;
-                      const availableDestination = variant
-                        ? destinationStock(variant.variant)
+                      const availableDestination = lookup
+                        ? getStockForWarehouseCode(lookup.variant, destination.code)
                         : 0;
                       return (
                         <div
-                          key={line.variantId}
+                          key={line.sku}
                           className="rounded-md border border-gray-200 p-3 dark:border-slate-700"
                         >
                           <div className="flex items-start gap-2.5">
                             <ProductThumb
                               name={line.productName}
-                              imageUrl={imageBySku.get(line.sku.toUpperCase()) ?? null}
+                              imageUrl={
+                                line.imageUrl ??
+                                lookup?.variant.imageUrl ??
+                                lookup?.product.imageUrl ??
+                                null
+                              }
                             />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-semibold text-gray-900 dark:text-slate-100">
@@ -747,19 +810,16 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                                 SKU: {line.sku}
                               </p>
                               <p className="mt-1 text-[10px] text-gray-500 dark:text-slate-400">
-                                Disponible en origen:{' '}
-                                {numberFormatter.format(availableOrigin)}{' '}
-                                unidades
+                                Stock en {source.code}: {numberFormatter.format(availableOrigin)} uds
                               </p>
                               <p className="text-[10px] text-gray-500 dark:text-slate-400">
-                                Disponible en destino:{' '}
-                                {numberFormatter.format(availableDestination)}{' '}
-                                unidades
+                                Stock en {destination.code}:{' '}
+                                {numberFormatter.format(availableDestination)} uds
                               </p>
                             </div>
                             <button
                               type="button"
-                              onClick={() => removeLine(line.variantId)}
+                              onClick={() => removeLine(line.sku)}
                               aria-label={`Quitar ${line.productName}`}
                               className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
                             >
@@ -773,13 +833,8 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                             <div className="flex items-center gap-2">
                               <QuantityStepper
                                 value={line.quantity}
-                                onChange={(value) =>
-                                  updateCartQuantity(
-                                    line.variantId,
-                                    value
-                                  )
-                                }
-                                max={Math.max(1, availableOrigin)}
+                                onChange={(value) => updateCartQuantity(line.sku, value)}
+                                max={Math.max(availableOrigin, line.quantity, 9999)}
                               />
                               <span className="text-[10px] text-gray-500 dark:text-slate-400">
                                 unidades
@@ -812,27 +867,21 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                     </div>
                   </div>
                 )}
-
-                <InfoNote>
-                  Solo se pueden transferir unidades disponibles en la bodega
-                  de origen. Las unidades reservadas para pedidos o bloqueadas
-                  no están disponibles para esta operación.
-                </InfoNote>
               </>
             )}
 
-            {step === 3 && (
+            {step === 3 && source && destination && (
               <>
                 <SectionLabel>Información de la transferencia</SectionLabel>
                 <div className="rounded-md border border-gray-200 p-3 dark:border-slate-700">
-                  <div className="flex items-center justify-center gap-2 text-[11px] font-semibold text-gray-800 dark:text-slate-200">
+                  <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold text-gray-800 dark:text-slate-200">
                     <Store className="h-3.5 w-3.5 text-gray-500 dark:text-slate-400" />
                     <span>
-                      {source.city} — {source.code}
+                      {source.code} — {source.name}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5 text-gray-400 dark:text-slate-500" />
                     <span>
-                      {destination.city} — {destination.code}
+                      {destination.code} — {destination.name}
                     </span>
                     <Store className="h-3.5 w-3.5 text-gray-500 dark:text-slate-400" />
                   </div>
@@ -853,9 +902,7 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                         key={row.label}
                         className="flex items-start justify-between gap-4"
                       >
-                        <span className="text-gray-500 dark:text-slate-400">
-                          {row.label}
-                        </span>
+                        <span className="text-gray-500 dark:text-slate-400">{row.label}</span>
                         <span className="text-right text-gray-700 dark:text-slate-300">
                           {row.value}
                         </span>
@@ -870,33 +917,34 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                     <table className="w-full text-[10px]">
                       <thead className="bg-gray-50 uppercase tracking-wider text-gray-500 dark:bg-slate-800/60 dark:text-slate-400">
                         <tr>
-                          <th className="px-3 py-2 text-left font-medium">
-                            Producto
-                          </th>
+                          <th className="px-3 py-2 text-left font-medium">Producto</th>
                           <th className="px-3 py-2 text-right font-medium">
-                            Disponible en origen
+                            Stock en {source.code}
                           </th>
-                          <th className="px-3 py-2 text-right font-medium">
-                            Cantidad solicitada
-                          </th>
+                          <th className="px-3 py-2 text-right font-medium">Cantidad</th>
                         </tr>
                       </thead>
                       <tbody>
                         {cart.map((line) => {
-                          const variant = findCatalogVariant(line.variantId);
-                          const available = variant
-                            ? originStock(variant.variant)
+                          const lookup = variantBySku.get(line.sku.toUpperCase());
+                          const available = lookup
+                            ? getStockForWarehouseCode(lookup.variant, source.code)
                             : 0;
                           return (
                             <tr
-                              key={line.variantId}
+                              key={line.sku}
                               className="border-t border-gray-100 dark:border-slate-800"
                             >
                               <td className="px-3 py-2">
                                 <div className="flex items-center gap-2">
                                   <ProductThumb
                                     name={line.productName}
-                                    imageUrl={imageBySku.get(line.sku.toUpperCase()) ?? null}
+                                    imageUrl={
+                                      line.imageUrl ??
+                                      lookup?.variant.imageUrl ??
+                                      lookup?.product.imageUrl ??
+                                      null
+                                    }
                                     className="h-7 w-7"
                                   />
                                   <div>
@@ -910,10 +958,10 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                                 </div>
                               </td>
                               <td className="px-3 py-2 text-right text-gray-600 dark:text-slate-300">
-                                {available} disponibles
+                                {numberFormatter.format(available)} uds
                               </td>
                               <td className="px-3 py-2 text-right font-semibold text-gray-800 dark:text-slate-200">
-                                {line.quantity} solicitadas
+                                {numberFormatter.format(line.quantity)} uds
                               </td>
                             </tr>
                           );
@@ -923,61 +971,14 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                     <div className="flex items-center justify-between border-t border-gray-200 bg-gray-50/60 px-3 py-2 text-[10px] text-gray-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
                       <span>Variantes seleccionadas: {cart.length}</span>
                       <span>
-                        Total de unidades solicitadas:{' '}
+                        Total:{' '}
                         <strong className="font-semibold">
-                          {numberFormatter.format(totalUnits)}
+                          {numberFormatter.format(totalUnits)} uds
                         </strong>
                       </span>
                     </div>
                   </div>
                 </div>
-
-                <div className="space-y-2">
-                  <SectionLabel>Resumen de la operación</SectionLabel>
-                  <div className="space-y-1 rounded-md border border-gray-200 px-3 py-2.5 text-[10px] dark:border-slate-700">
-                    {[
-                      {
-                        label: 'Estado inicial:',
-                        value: (
-                          <span className="font-medium text-amber-600 dark:text-amber-300">
-                            Pendiente
-                          </span>
-                        ),
-                      },
-                      {
-                        label: 'Movimiento de salida:',
-                        value: 'Pendiente de preparación y despacho',
-                      },
-                      {
-                        label: 'Guía de remisión:',
-                        value: 'Pendiente de generación',
-                      },
-                      {
-                        label: 'Documento de ingreso:',
-                        value: 'Pendiente de recepción',
-                      },
-                    ].map((row) => (
-                      <div
-                        key={row.label}
-                        className="flex items-start justify-between gap-4"
-                      >
-                        <span className="text-gray-500 dark:text-slate-400">
-                          {row.label}
-                        </span>
-                        <span className="text-right text-gray-700 dark:text-slate-300">
-                          {row.value}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <InfoNote>
-                  Al crear la transferencia se registrará una solicitud
-                  pendiente. La salida de inventario y la generación de los
-                  documentos correspondientes se realizarán durante las
-                  siguientes etapas del proceso.
-                </InfoNote>
               </>
             )}
           </div>
@@ -1002,7 +1003,7 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
               <Button
                 type="button"
                 size="sm"
-                onClick={continueFromWarehouses}
+                onClick={() => setStep(2)}
                 disabled={!canStepOne}
                 className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
               >
@@ -1024,11 +1025,17 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
               <Button
                 type="button"
                 size="sm"
-                onClick={() => void handleCreate()}
+                onClick={() => void handleSave()}
                 disabled={submitting}
                 className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
               >
-                {submitting ? 'Creando...' : 'Crear transferencia'}
+                {submitting
+                  ? editingTransfer
+                    ? 'Guardando...'
+                    : 'Creando...'
+                  : editingTransfer
+                    ? 'Guardar cambios'
+                    : 'Crear transferencia'}
               </Button>
             )}
           </div>
@@ -1060,31 +1067,27 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                   <th className="px-2 py-2 text-left font-medium">Variante</th>
                   <th className="px-2 py-2 text-left font-medium">SKU</th>
                   <th className="px-2 py-2 text-right font-medium">
-                    Disponible en {source.code}
+                    Stock en {source?.code ?? 'Origen'}
                   </th>
                   <th className="px-2 py-2 text-right font-medium">
-                    Disponible en {destination.code}
+                    Stock en {destination?.code ?? 'Destino'}
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {variantProduct?.variants.map((variant) => {
-                  const origin = originStock(variant);
-                  const destinationAvailable = destinationStock(variant);
-                  const disabled = origin <= 0;
+                  const origin = source ? getStockForWarehouseCode(variant, source.code) : 0;
+                  const destinationAvailable = destination
+                    ? getStockForWarehouseCode(variant, destination.code)
+                    : 0;
                   const selected = variant.id === variantId;
                   return (
                     <tr
                       key={variant.id}
                       onClick={() => chooseVariant(variant)}
-                      aria-disabled={disabled}
                       className={cn(
-                        'border-t border-gray-100 dark:border-slate-800',
-                        disabled
-                          ? 'cursor-not-allowed opacity-40'
-                          : 'cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-800/60',
-                        selected &&
-                          'bg-blue-50/40 dark:bg-blue-500/10'
+                        'cursor-pointer border-t border-gray-100 hover:bg-gray-50 dark:border-slate-800 dark:hover:bg-slate-800/60',
+                        selected && 'bg-blue-50/40 dark:bg-blue-500/10'
                       )}
                     >
                       <td className="px-2 py-2">
@@ -1105,7 +1108,7 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                         <div className="flex items-center gap-2">
                           <ProductThumb
                             name={variant.name}
-                            imageUrl={imageBySku.get(variant.sku.toUpperCase()) ?? null}
+                            imageUrl={variant.imageUrl ?? variantProduct.imageUrl}
                             className="h-7 w-7"
                           />
                           <span
@@ -1124,10 +1127,10 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
                         {variant.sku}
                       </td>
                       <td className="px-2 py-2 text-right text-gray-700 dark:text-slate-300">
-                        {origin}
+                        {numberFormatter.format(origin)}
                       </td>
                       <td className="px-2 py-2 text-right text-gray-700 dark:text-slate-300">
-                        {destinationAvailable}
+                        {numberFormatter.format(destinationAvailable)}
                       </td>
                     </tr>
                   );
@@ -1144,13 +1147,18 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
               <QuantityStepper
                 value={variantQuantity}
                 onChange={setVariantQuantity}
-                max={Math.max(1, selectedMax)}
-                disabled={!selectedVariant || selectedMax <= 0}
+                max={Math.max(selectedMax, 9999)}
+                disabled={!selectedVariant}
               />
             </div>
             <p className="text-[10px] text-gray-500 dark:text-slate-400">
-              Máximo disponible para transferir:{' '}
-              {numberFormatter.format(selectedMax)} unidades
+              Stock registrado en origen:{' '}
+              {numberFormatter.format(
+                selectedVariant && source
+                  ? getStockForWarehouseCode(selectedVariant, source.code)
+                  : 0
+              )}{' '}
+              unidades
             </p>
           </div>
 
@@ -1166,7 +1174,7 @@ export function NewTransferSheet({ open, onOpenChange }: Props) {
             </Button>
             <Button
               onClick={addVariant}
-              disabled={!selectedVariant || selectedMax <= 0}
+              disabled={!selectedVariant}
               className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
             >
               Agregar producto

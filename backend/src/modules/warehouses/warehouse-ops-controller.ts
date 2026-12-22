@@ -85,6 +85,19 @@ export const createMovement = asyncHandler(async (req: Request, res: Response) =
   sendSuccess(res, data, undefined, StatusCodes.CREATED);
 });
 
+export const getContificoProductStock = asyncHandler(async (req: Request, res: Response) => {
+  const data = await inventoryService.getContificoStockBySku(
+    actor(req),
+    decodeURIComponent(String(req.params.variantSku ?? ''))
+  );
+  sendSuccess(res, data);
+});
+
+export const getContificoStatus = asyncHandler(async (_req: Request, res: Response) => {
+  const data = await inventoryService.getContificoStatus();
+  sendSuccess(res, data);
+});
+
 // ==================== PICKING ====================
 export const listPicking = asyncHandler(async (req: Request, res: Response) => {
   const data = await pickingService.listPickingOrders(actor(req));
@@ -132,6 +145,14 @@ export const resolveIncident = asyncHandler(async (req: Request, res: Response) 
     String(req.params.code),
     String(req.params.incidentId),
     req.body
+  );
+  sendSuccess(res, data);
+});
+
+export const syncTransferToContifico = asyncHandler(async (req: Request, res: Response) => {
+  const data = await transfersService.manualSyncTransferToContifico(
+    actor(req),
+    String(req.params.code)
   );
   sendSuccess(res, data);
 });

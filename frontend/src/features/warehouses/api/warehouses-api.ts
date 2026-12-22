@@ -53,4 +53,11 @@ export const warehousesApi = {
     );
     return response.data;
   },
+
+  syncFromContifico: async () => {
+    const response = await apiClient.post<
+      ApiResponse<{ fetched: number; created: number; updated: number; items: Warehouse[] }>
+    >('/api/v1/warehouses/sync-contifico');
+    return response.data;
+  },
 };

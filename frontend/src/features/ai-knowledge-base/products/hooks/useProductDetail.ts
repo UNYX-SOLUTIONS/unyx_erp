@@ -58,6 +58,11 @@ function buildVariantDefaults(variant: VariantDto) {
     colorLabel: variant.color ?? '',
     price: variant.price ?? 0,
     ivaPercent: variant.ivaPercent ?? 15,
+    stock: variant.stock ?? 0,
+    warehouseStocks: (variant.warehouseStocks ?? []).map((ws) => ({
+      warehouseId: ws.warehouseId,
+      quantity: ws.quantity,
+    })),
     description: variant.description ?? '',
     descripcionContifico: variant.descripcionContifico ?? '',
     imageUrl: variant.imageUrl ?? '',

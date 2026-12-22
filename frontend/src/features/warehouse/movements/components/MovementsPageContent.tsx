@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { ContificoStatusBadge } from '@/features/warehouse/components/ContificoStatusBadge';
 import { useMovementRows } from '../hooks/useMovementRows';
 import type { MovementKind, MovementRow } from '../types/movement.types';
 import { InventoryAdjustmentSheet } from './InventoryAdjustmentSheet';
@@ -148,6 +149,7 @@ export function MovementsPageContent() {
     warehouses,
     products,
     distributions,
+    unavailable,
     defaultWarehouseId,
     reservedBySku,
     registerMovement,
@@ -294,6 +296,7 @@ export function MovementsPageContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ContificoStatusBadge />
           <Button variant="outline" size="sm" onClick={exportCsv} className="gap-1.5">
             <Download className="h-3.5 w-3.5" />
             Exportar
@@ -624,8 +627,10 @@ export function MovementsPageContent() {
         products={products}
         warehouses={warehouses}
         distributions={distributions}
+        unavailable={unavailable}
         defaultWarehouseId={defaultWarehouseId}
         reservedBySku={reservedBySku}
+        movements={movements}
         onRegister={registerMovement}
       />
 

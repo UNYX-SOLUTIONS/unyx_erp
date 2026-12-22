@@ -10,7 +10,7 @@ export type MovementKind =
   | 'RELEASE'
   | 'ADJUSTMENT';
 
-export type MovementSyncStatus = 'ERP';
+export type MovementSyncStatus = 'CONTIFICO' | 'ERP';
 
 export interface MovementImpact {
   physicalBefore: number;

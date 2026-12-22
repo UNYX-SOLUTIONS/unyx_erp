@@ -41,6 +41,25 @@ warehousesRoutes.get(
   warehousesController.options
 );
 
+warehousesRoutes.post(
+  '/sync-contifico',
+  requirePermission('warehouses.create'),
+  warehousesController.syncContifico
+);
+
+warehousesRoutes.get(
+  '/contifico/status',
+  requirePermission('warehouses.read'),
+  opsController.getContificoStatus
+);
+
+warehousesRoutes.get(
+  '/contifico/product-stock/:variantSku',
+  requirePermission('warehouses.read'),
+  validate(variantSkuParamSchema, 'params'),
+  opsController.getContificoProductStock
+);
+
 // ==================== UBICACIONES DE BODEGA ====================
 warehousesRoutes.get(
   '/locations',
@@ -160,6 +179,12 @@ warehousesRoutes.post(
   validate(incidentParamsSchema, 'params'),
   validate(resolveIncidentSchema),
   opsController.resolveIncident
+);
+warehousesRoutes.post(
+  '/transfers/:code/sync-contifico',
+  requirePermission('warehouses.update'),
+  validate(codeOrIdParamSchema, 'params'),
+  opsController.syncTransferToContifico
 );
 
 // ==================== CONTEOS ====================

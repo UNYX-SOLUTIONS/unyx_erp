@@ -60,6 +60,7 @@ export function VariantsTab({
       colorLabel: '',
       price: 0,
       ivaPercent: 15,
+      stock: 0,
       description: '',
       descripcionContifico: '',
       imageUrl: '',

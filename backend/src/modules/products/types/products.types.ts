@@ -25,6 +25,17 @@ export interface ProductListFilters {
   includeDeleted?: boolean;
 }
 
+import type { ContificoSyncMeta } from '../../../integrations/contifico/contifico-client';
+
+export interface WarehouseStockSummaryDto {
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  quantity: number;
+  reserved: number;
+  unavailable: number;
+}
+
 export interface VariantDto {
   id: string;
   productId: string;
@@ -42,6 +53,8 @@ export interface VariantDto {
   especificaciones: Prisma.JsonValue | null;
   attributes: Prisma.JsonValue | null;
   customFields: Prisma.JsonValue | null;
+  warehouseStocks?: WarehouseStockSummaryDto[];
+  contificoSync?: ContificoSyncMeta;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;

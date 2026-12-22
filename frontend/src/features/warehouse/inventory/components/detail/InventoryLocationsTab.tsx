@@ -24,9 +24,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
+import { getBlockedQuantity } from '@/features/warehouse/movements/utils/movements-local';
 import type { Warehouse } from '@/features/warehouses/types/warehouse-types';
 import { cn } from '@/lib/utils';
 import type {
+  InventoryMovement,
   InventoryVariant,
   WarehouseAllocation,
 } from '../../types/inventory.types';
@@ -37,17 +39,23 @@ interface Props {
   warehouses: Warehouse[];
   allocations: WarehouseAllocation[];
   reservedQuantity: number;
+  unavailable?: Record<string, Record<string, number>>;
+  movements?: InventoryMovement[];
   onManageLocations: (warehouseId?: string) => void;
   onViewHistory: () => void;
 }
 
 const numberFormatter = new Intl.NumberFormat('es-EC');
+const EMPTY_UNAVAILABLE: Record<string, Record<string, number>> = {};
+const EMPTY_MOVEMENTS: InventoryMovement[] = [];
 
 export function InventoryLocationsTab({
   variant,
   warehouses,
   allocations,
   reservedQuantity,
+  unavailable = EMPTY_UNAVAILABLE,
+  movements = EMPTY_MOVEMENTS,
   onManageLocations,
   onViewHistory,
 }: Props) {
@@ -271,6 +279,16 @@ export function InventoryLocationsTab({
                 (item) => item.warehouseId === allocation.warehouseId
               );
               const reserved = reservedShares[index] ?? 0;
+              const dbUnavail =
+                unavailable[variant.id]?.[allocation.warehouseId] ??
+                unavailable[variant.sku]?.[allocation.warehouseId] ??
+                0;
+              const movUnavail = getBlockedQuantity(
+                movements,
+                variant.sku,
+                allocation.warehouseId
+              );
+              const rowUnavailable = Math.max(dbUnavail, movUnavail);
               const isExpanded = expandedIds.includes(allocation.warehouseId);
               const { matchedLocations, unlocatedInWarehouse } =
                 getWarehouseLocations(allocation.warehouseId, allocation.quantity);
@@ -313,10 +331,12 @@ export function InventoryLocationsTab({
                       {numberFormatter.format(reserved)}
                     </td>
                     <td className="px-3 py-2.5 text-right text-gray-400 dark:text-slate-500">
-                      0
+                      {numberFormatter.format(rowUnavailable)}
                     </td>
                     <td className="px-3 py-2.5 text-right font-semibold text-gray-900 dark:text-slate-100">
-                      {numberFormatter.format(Math.max(0, allocation.quantity - reserved))}
+                      {numberFormatter.format(
+                        Math.max(0, allocation.quantity - reserved - rowUnavailable)
+                      )}
                     </td>
                     <td
                       className="px-2 py-2.5 text-right"

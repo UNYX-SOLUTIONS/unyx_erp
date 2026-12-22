@@ -95,9 +95,18 @@ export function MovementDetailSheet({ movement, open, onOpenChange }: Props) {
             <p className="mt-1 flex items-center gap-2 text-sm text-slate-500">
               Fecha: {formatDateTime(movement.occurredAt)}
               <span className="h-1 w-1 rounded-full bg-slate-300" />
-              <span className="inline-flex items-center gap-1 text-emerald-600">
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1',
+                  movement.syncStatus === 'CONTIFICO'
+                    ? 'text-emerald-600 font-medium'
+                    : 'text-slate-600'
+                )}
+              >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Registrado en ERP
+                {movement.syncStatus === 'CONTIFICO'
+                  ? 'Sincronizado con Contífico'
+                  : 'Registrado en ERP'}
               </span>
             </p>
           </div>

@@ -2,6 +2,7 @@
 
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ContificoStatusBadge } from '@/features/warehouse/components/ContificoStatusBadge';
 import { useProductDetailStore } from '../stores/product-detail-store';
 import { ProductDetailSheet } from './detail/ProductDetailSheet';
 import { MetaFeedDownloadButton } from './MetaFeedDownloadButton';
@@ -22,7 +23,8 @@ export function ProductsPageContent() {
             Administra el catálogo de productos, variantes y su asignación en bodega.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <ContificoStatusBadge />
           <ProductsSummaryIndicators />
           <MetaFeedDownloadButton />
           <Button

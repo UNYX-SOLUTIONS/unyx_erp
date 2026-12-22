@@ -209,7 +209,7 @@ export function buildMovementRows({
       quantity: movement.quantity,
       reference: movement.reference,
       responsible: movement.responsible,
-      syncStatus: 'ERP',
+      syncStatus: movement.syncStatus === 'CONTIFICO' ? 'CONTIFICO' : 'ERP',
       origin: 'Módulo de Bodega',
       notes: movement.notes || movement.reference,
       orderNumber: movement.orderNumber ?? null,

@@ -109,12 +109,16 @@ export function WarehouseFormDialog({
       isDefault,
     };
 
-    if (warehouse) {
-      await updateMutation.mutateAsync({ id: warehouse.id, input: payload });
-    } else {
-      await createMutation.mutateAsync(payload);
+    try {
+      if (warehouse) {
+        await updateMutation.mutateAsync({ id: warehouse.id, input: payload });
+      } else {
+        await createMutation.mutateAsync(payload);
+      }
+      onOpenChange(false);
+    } catch {
+      // El toast de error ya se muestra en el onError de la mutación.
     }
-    onOpenChange(false);
   }
 
   return (

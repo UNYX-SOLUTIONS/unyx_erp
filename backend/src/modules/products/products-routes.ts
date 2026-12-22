@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import multer from 'multer';
+import { StatusCodes } from 'http-status-codes';
+import { ApiError } from '../../utils/api-error';
 import { authenticate } from '../../middlewares/auth-middleware';
 import { requireAnyPermission, requirePermission } from '../../middlewares/rbac-middleware';
 import { validate } from '../../middlewares/validate-middleware';
@@ -6,16 +9,48 @@ import * as productsController from './products-controller';
 import {
   createProductSchema,
   createVariantSchema,
+  deleteProductQuerySchema,
   listProductsQuerySchema,
+  productDetailQuerySchema,
   productIdParamSchema,
   updateProductSchema,
   updateVariantSchema,
   variantParamsSchema,
 } from './dto/products.dto';
 
+const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, callback) => {
+    if (!ALLOWED_IMAGE_MIME.has(file.mimetype)) {
+      callback(
+        new ApiError(
+          StatusCodes.BAD_REQUEST,
+          'Formato no permitido. Usa JPG, PNG, WEBP o GIF.',
+          'UPLOAD_INVALID_TYPE'
+        )
+      );
+      return;
+    }
+    callback(null, true);
+  },
+});
+
 export const productsRoutes = Router();
 
+// Público para poder renderizar <img src="/api/v1/products/uploads/..." /> desde el navegador.
+productsRoutes.get('/uploads/:filename', productsController.serveImage);
+
 productsRoutes.use(authenticate);
+
+productsRoutes.post(
+  '/uploads/image',
+  requirePermission('warehouses.update'),
+  imageUpload.single('file'),
+  productsController.uploadImage
+);
 
 productsRoutes.get(
   '/',
@@ -27,6 +62,7 @@ productsRoutes.get(
   '/:id',
   requireAnyPermission('warehouses.read', 'orders.read'),
   validate(productIdParamSchema, 'params'),
+  validate(productDetailQuerySchema, 'query'),
   productsController.getById
 );
 productsRoutes.post(
@@ -46,6 +82,7 @@ productsRoutes.delete(
   '/:id',
   requirePermission('warehouses.delete'),
   validate(productIdParamSchema, 'params'),
+  validate(deleteProductQuerySchema, 'query'),
   productsController.remove
 );
 
@@ -73,5 +110,6 @@ productsRoutes.delete(
   '/:id/variants/:variantId',
   requirePermission('warehouses.delete'),
   validate(variantParamsSchema, 'params'),
+  validate(deleteProductQuerySchema, 'query'),
   productsController.removeVariant
 );
