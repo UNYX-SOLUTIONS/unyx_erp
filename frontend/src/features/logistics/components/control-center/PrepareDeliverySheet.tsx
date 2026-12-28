@@ -348,7 +348,7 @@ export function PrepareDeliverySheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl"
       >
         <SheetHeader className="border-b border-gray-100 px-5 py-4 dark:border-slate-800">
           <SheetTitle className="text-base">Programar entrega</SheetTitle>
