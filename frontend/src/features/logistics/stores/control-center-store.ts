@@ -10,8 +10,10 @@ import type {
   DeliveryConfirmationPayload,
   Dispatch,
   DispatchActivity,
+  IncidentReportPayload,
   LogisticsRoute,
   PrepareDeliveryPayload,
+  RescheduleDeliveryPayload,
 } from '../types/logistics.types';
 import {
   addMinutesToTime,
@@ -35,19 +37,35 @@ export interface DeliveryConfirmationResult {
   totalUnits: number;
 }
 
+export interface IncidentReportResult {
+  dispatch: Dispatch;
+  affectedUnits: number;
+}
+
+export interface RescheduleDeliveryResult {
+  dispatch: Dispatch;
+  route: LogisticsRoute | null;
+}
+
 interface ControlCenterState {
   dispatches: Dispatch[];
   routes: LogisticsRoute[];
   scheduleDelivery: (
     payload: PrepareDeliveryPayload
   ) => ScheduleDeliveryResult | null;
+  rescheduleDelivery: (
+    payload: RescheduleDeliveryPayload
+  ) => RescheduleDeliveryResult | null;
   markReadyForPickup: (dispatchId: string) => void;
   confirmPickup: (dispatchId: string) => void;
   confirmDelivery: (
     dispatchId: string,
     payload?: DeliveryConfirmationPayload
   ) => DeliveryConfirmationResult | null;
-  reportDeliveryIncident: (dispatchId: string) => void;
+  reportDeliveryIncident: (
+    dispatchId: string,
+    payload?: IncidentReportPayload
+  ) => IncidentReportResult | null;
 }
 
 function removeDispatchFromRoute(
@@ -274,6 +292,170 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
     return { dispatch: updatedDispatch, route: targetRoute };
   },
 
+  rescheduleDelivery: (payload) => {
+    const state = get();
+    const dispatch = state.dispatches.find(
+      (candidate) => candidate.id === payload.dispatchId
+    );
+    if (
+      !dispatch ||
+      (dispatch.status !== 'SCHEDULED' && dispatch.status !== 'IN_ROUTE')
+    ) {
+      return null;
+    }
+
+    const team =
+      LOGISTICS_TEAMS.find((candidate) => candidate.id === payload.teamId) ??
+      null;
+    const teamName = team?.driverName ?? null;
+    const vehicleName = team?.vehicleName ?? null;
+
+    let routes = [...state.routes];
+    let dispatches = [...state.dispatches];
+    let targetRoute: LogisticsRoute | null = null;
+    let routeStop: number | undefined;
+    const oldRouteId = dispatch.routeId;
+
+    if (payload.routeMode === 'existing') {
+      const existing = routes.find(
+        (route) =>
+          route.id === payload.routeId && route.status !== 'COMPLETED'
+      );
+      if (!existing) {
+        return null;
+      }
+      if (oldRouteId === existing.id) {
+        targetRoute = existing;
+        routeStop = dispatch.routeStop ?? existing.totalStops;
+      } else {
+        if (oldRouteId) {
+          const removed = removeDispatchFromRoute(
+            routes,
+            dispatches,
+            dispatch
+          );
+          routes = removed.routes;
+          dispatches = removed.dispatches;
+        }
+        const target = routes.find(
+          (route) =>
+            route.id === payload.routeId && route.status !== 'COMPLETED'
+        );
+        if (!target) {
+          return null;
+        }
+        routeStop = target.totalStops + 1;
+        const nextTargetRoute: LogisticsRoute = {
+          ...target,
+          totalStops: routeStop,
+          mapPath: `${target.mapPath} L ${dispatch.mapPosition.x} ${dispatch.mapPosition.y}`,
+          pathCoordinates: [...target.pathCoordinates, dispatch.coordinates],
+        };
+        targetRoute = nextTargetRoute;
+        routes = routes.map((route) =>
+          route.id === target.id ? nextTargetRoute : route
+        );
+      }
+    } else {
+      if (oldRouteId) {
+        const removed = removeDispatchFromRoute(
+          routes,
+          dispatches,
+          dispatch
+        );
+        routes = removed.routes;
+        dispatches = removed.dispatches;
+      }
+      if (payload.routeMode === 'individual') {
+        const sequence = routes.length + 1;
+        const dayNumber = Number(payload.newDate.slice(8, 10));
+        const code = `RT-${String(dayNumber || sequence).padStart(
+          4,
+          '0'
+        )}-${String(sequence).padStart(2, '0')}`;
+        const midpointMap = {
+          x: (50 + dispatch.mapPosition.x) / 2,
+          y: (84 + dispatch.mapPosition.y) / 2,
+        };
+        const midpointCoordinates: [number, number] = [
+          (BODEGA_COORDINATES[0] + dispatch.coordinates[0]) / 2,
+          (BODEGA_COORDINATES[1] + dispatch.coordinates[1]) / 2,
+        ];
+        targetRoute = {
+          id: code,
+          code,
+          name: `Ruta individual ${dispatch.clientName}`,
+          status: 'PENDING',
+          driverName: teamName ?? 'Sin asignar',
+          vehicleName: vehicleName ?? 'Vehículo por asignar',
+          teamId: payload.teamId ?? '',
+          startTime: payload.timeFrom,
+          completedStops: 0,
+          totalStops: 1,
+          nextClient: dispatch.clientName,
+          nextZone: dispatch.zone,
+          estimatedArrival: null,
+          estimatedDelayMinutes: null,
+          locationUpdatedAgo: null,
+          locationOutdatedAgo: null,
+          date: payload.newDate,
+          warehouseCode: dispatch.warehouseCode,
+          mapPath: `M 50 84 L ${dispatch.mapPosition.x} ${dispatch.mapPosition.y}`,
+          labelPosition: midpointMap,
+          pathCoordinates: [BODEGA_COORDINATES, dispatch.coordinates],
+          labelCoordinates: midpointCoordinates,
+        };
+        routes = [...routes, targetRoute];
+        routeStop = 1;
+      }
+    }
+
+    const timeWindow = `${payload.timeFrom}-${payload.timeTo}`;
+    const custodyLabel =
+      payload.custodyOption === 'keep'
+        ? 'Mantener custodia con el equipo actual'
+        : payload.custodyOption === 'return'
+          ? 'Devolver mercadería a bodega'
+          : payload.custodyOption === 'transfer'
+            ? 'Transferir custodia a otro equipo'
+            : null;
+    const rescheduleEntry: DispatchActivity = {
+      id: `${dispatch.id}-rescheduled-${Date.now()}`,
+      title: 'Reprogramación confirmada',
+      description: `Motivo: ${payload.reason}. ${payload.reasonDescription}. Nueva fecha: ${formatNumericDate(
+        payload.newDate
+      )} · ${payload.timeFrom}–${payload.timeTo}.${
+        custodyLabel ? ` Custodia: ${custodyLabel}.` : ''
+      }`,
+      at: `${formatShortDate(payload.newDate)} · ${payload.timeFrom}`,
+      tone: 'info',
+    };
+    const updatedDispatch: Dispatch = {
+      ...dispatch,
+      date: payload.newDate,
+      status: dispatch.status === 'IN_ROUTE' ? 'SCHEDULED' : dispatch.status,
+      timeWindow,
+      teamId: payload.teamId,
+      teamName,
+      vehicleName,
+      routeId: targetRoute ? targetRoute.id : null,
+      routeStop,
+      mapLabel: routeStop ? String(routeStop) : undefined,
+      estimatedArrival: null,
+      delayMinutes: null,
+      activity: [rescheduleEntry, ...dispatch.activity],
+    };
+
+    set({
+      dispatches: dispatches.map((candidate) =>
+        candidate.id === updatedDispatch.id ? updatedDispatch : candidate
+      ),
+      routes,
+    });
+
+    return { dispatch: updatedDispatch, route: targetRoute };
+  },
+
   markReadyForPickup: (dispatchId) =>
     set((state) => {
       const dispatch = state.dispatches.find(
@@ -453,6 +635,7 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
           reportedBy: dispatch.teamName ?? 'Sin asignar',
           observation,
           deliveredUnits: totalDelivered,
+          affectedUnits: missingUnits,
           custodyUnits: missingUnits,
           resolutionStatus: 'PENDING',
           evidence: (
@@ -542,61 +725,94 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
     };
   },
 
-  reportDeliveryIncident: (dispatchId) =>
-    set((state) => {
-      const dispatch = state.dispatches.find(
-        (candidate) => candidate.id === dispatchId
-      );
-      if (!dispatch || dispatch.status !== 'IN_ROUTE') {
-        return { dispatches: state.dispatches };
-      }
-      const time = addMinutesToTime(startTimeOf(dispatch.timeWindow), 15);
-      const observation =
-        'No fue posible contactar al cliente al llegar al destino.';
-      const incidentEntry: DispatchActivity = {
-        id: `${dispatch.id}-incident-${Date.now()}`,
-        title: 'Incidencia reportada',
-        description: observation,
-        at: `${formatShortDate(dispatch.date)} · ${time}`,
-        tone: 'warning',
-      };
-      const hasInRouteEvent = dispatch.activity.some(
-        (entry) => entry.title === 'Entrega en ruta'
-      );
-      const activity = hasInRouteEvent
-        ? dispatch.activity.map((entry) =>
-            entry.title === 'Entrega en ruta' ? incidentEntry : entry
-          )
-        : [incidentEntry, ...dispatch.activity];
-
-      return {
-        dispatches: state.dispatches.map((candidate) =>
-          candidate.id === dispatchId
-            ? {
-                ...candidate,
-                status: 'INCIDENT',
-                delayMinutes: null,
-                incidentInfo: {
-                  type: 'Cliente no disponible',
-                  date: formatNumericDate(candidate.date),
-                  time,
-                  reportedBy: candidate.teamName ?? 'Sin asignar',
-                  observation,
-                  deliveredUnits: 0,
-                  custodyUnits: candidate.units,
-                  resolutionStatus: 'PENDING',
-                  evidence: [
-                    {
-                      id: `${candidate.id}-incident-evidence`,
-                      label: 'Puerta cerrada',
-                      time,
-                    },
-                  ],
-                },
-                activity,
-              }
-            : candidate
-        ),
-      };
-    }),
+  reportDeliveryIncident: (dispatchId, payload) => {
+    const state = get();
+    const dispatch = state.dispatches.find(
+      (candidate) => candidate.id === dispatchId
+    );
+    if (!dispatch || dispatch.status !== 'IN_ROUTE') {
+      return null;
+    }
+    const totalUnits = dispatch.products.reduce(
+      (sum, product) => sum + product.quantity,
+      0
+    );
+    const time = addMinutesToTime(startTimeOf(dispatch.timeWindow), 15);
+    const motive = payload?.motive ?? 'Cliente no disponible';
+    const observation =
+      payload?.description ??
+      'No fue posible contactar al cliente al llegar al destino.';
+    const affectsWhole = payload ? payload.affectsWholeDispatch : true;
+    let affectedUnits = totalUnits;
+    if (payload && !affectsWhole) {
+      affectedUnits = payload.affectedProducts.reduce((sum, item) => {
+        const product = dispatch.products.find(
+          (candidate) => candidate.id === item.productId
+        );
+        if (!product) return sum;
+        return (
+          sum +
+          Math.max(0, Math.min(product.quantity, Math.trunc(item.quantity)))
+        );
+      }, 0);
+    }
+    if (affectedUnits <= 0) {
+      affectedUnits = totalUnits;
+    }
+    const photos = payload?.photos ?? [];
+    const incidentInfo = {
+      type: motive,
+      date: formatNumericDate(dispatch.date),
+      time,
+      reportedBy: dispatch.teamName ?? 'Sin asignar',
+      observation,
+      deliveredUnits: 0,
+      affectedUnits,
+      custodyUnits: totalUnits,
+      resolutionStatus: 'PENDING' as const,
+      evidence: (
+        photos.length > 0
+          ? photos.map((photo) => ({
+              id: photo.id,
+              label: photo.label,
+              time: photo.time,
+            }))
+          : [
+              {
+                id: `${dispatch.id}-incident-evidence`,
+                label: 'Puerta cerrada',
+                time,
+              },
+            ]
+      ),
+    };
+    const incidentEntry: DispatchActivity = {
+      id: `${dispatch.id}-incident-${Date.now()}`,
+      title: 'Incidencia reportada',
+      description: `${motive}: ${observation}`,
+      at: `${formatShortDate(dispatch.date)} · ${time}`,
+      tone: 'warning',
+    };
+    const hasInRouteEvent = dispatch.activity.some(
+      (entry) => entry.title === 'Entrega en ruta'
+    );
+    const activity = hasInRouteEvent
+      ? dispatch.activity.map((entry) =>
+          entry.title === 'Entrega en ruta' ? incidentEntry : entry
+        )
+      : [incidentEntry, ...dispatch.activity];
+    const updatedDispatch: Dispatch = {
+      ...dispatch,
+      status: 'INCIDENT',
+      delayMinutes: null,
+      incidentInfo,
+      activity,
+    };
+    set({
+      dispatches: state.dispatches.map((candidate) =>
+        candidate.id === dispatchId ? updatedDispatch : candidate
+      ),
+    });
+    return { dispatch: updatedDispatch, affectedUnits };
+  },
 }));

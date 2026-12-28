@@ -311,10 +311,15 @@ export function ControlCenterSidePanel({
                           const selected = selectedDispatchId === stop.id;
                           const delivered = stop.status === 'DELIVERED';
                           const incident = stop.status === 'INCIDENT';
+                          const incidentInfo = stop.incidentInfo ?? null;
                           const partialIncident =
                             incident &&
-                            Boolean(stop.incidentInfo) &&
-                            (stop.incidentInfo?.deliveredUnits ?? 0) > 0;
+                            Boolean(incidentInfo) &&
+                            (incidentInfo?.deliveredUnits ?? 0) > 0;
+                          const fullIncident =
+                            incident &&
+                            Boolean(incidentInfo) &&
+                            (incidentInfo?.deliveredUnits ?? 0) === 0;
                           return (
                             <button
                               key={stop.id}
@@ -342,17 +347,17 @@ export function ControlCenterSidePanel({
                                 {stop.clientName}
                               </p>
                               <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
-                                {partialIncident && stop.incidentInfo
+                                {partialIncident && incidentInfo
                                   ? `${stop.zone} · ${
-                                      stop.incidentInfo.deliveredUnits
+                                      incidentInfo.deliveredUnits
                                     } de ${stop.units} unidades entregadas · ${
-                                      stop.incidentInfo.custodyUnits
+                                      incidentInfo.custodyUnits
                                     } unidad${
-                                      stop.incidentInfo.custodyUnits === 1
+                                      incidentInfo.custodyUnits === 1
                                         ? ''
                                         : 'es'
                                     } pendiente${
-                                      stop.incidentInfo.custodyUnits === 1
+                                      incidentInfo.custodyUnits === 1
                                         ? ''
                                         : 's'
                                     }`
@@ -364,10 +369,27 @@ export function ControlCenterSidePanel({
                                   {stop.deliveryConfirmation.deliveredAt}
                                 </p>
                               )}
-                              {partialIncident && stop.incidentInfo && (
+                              {partialIncident && incidentInfo && (
                                 <p className="mt-1 text-[10px] font-medium text-red-600 dark:text-red-400">
-                                  Motivo: {stop.incidentInfo.type} · Hora de
-                                  registro: {stop.incidentInfo.time}
+                                  Motivo: {incidentInfo.type} · Hora de
+                                  registro: {incidentInfo.time}
+                                </p>
+                              )}
+                              {fullIncident && incidentInfo && (
+                                <p className="mt-1 text-[10px] font-medium leading-snug text-red-600 dark:text-red-400">
+                                  Motivo: {incidentInfo.type} ·{' '}
+                                  {incidentInfo.affectedUnits} unidad
+                                  {incidentInfo.affectedUnits === 1
+                                    ? ''
+                                    : 'es'}{' '}
+                                  afectada
+                                  {incidentInfo.affectedUnits === 1
+                                    ? ''
+                                    : 's'}{' '}
+                                  · {incidentInfo.deliveredUnits} unidades
+                                  entregadas · {incidentInfo.custodyUnits}{' '}
+                                  unidades bajo custodia · Hora de registro:{' '}
+                                  {incidentInfo.time}
                                 </p>
                               )}
                               <p className="mt-1 text-[10px] text-gray-400 dark:text-slate-500">

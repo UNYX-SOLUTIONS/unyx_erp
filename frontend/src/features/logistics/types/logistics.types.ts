@@ -12,7 +12,22 @@ export type ControlCenterView = 'map' | 'list';
 
 export type PanelTab = 'deliveries' | 'to-schedule';
 
-export type RouteAssignmentMode = 'existing' | 'individual';
+export type RouteAssignmentMode = 'existing' | 'individual' | 'unassigned';
+
+export type CustodyOption = 'keep' | 'return' | 'transfer';
+
+export interface RescheduleDeliveryPayload {
+  dispatchId: string;
+  reason: string;
+  reasonDescription: string;
+  newDate: string;
+  timeFrom: string;
+  timeTo: string;
+  teamId: string | null;
+  routeMode: RouteAssignmentMode;
+  routeId: string | null;
+  custodyOption: CustodyOption | null;
+}
 
 export interface PrepareDeliveryPayload {
   dispatchId: string;
@@ -94,9 +109,18 @@ export interface DispatchIncidentInfo {
   reportedBy: string;
   observation: string;
   deliveredUnits: number;
+  affectedUnits: number;
   custodyUnits: number;
   resolutionStatus: 'PENDING' | 'IN_REVIEW' | 'RESOLVED';
   evidence: DispatchIncidentEvidence[];
+}
+
+export interface IncidentReportPayload {
+  motive: string;
+  description: string;
+  affectsWholeDispatch: boolean;
+  affectedProducts: Array<{ productId: string; quantity: number }>;
+  photos: DispatchDeliveryEvidencePhoto[];
 }
 
 export interface MapPoint {

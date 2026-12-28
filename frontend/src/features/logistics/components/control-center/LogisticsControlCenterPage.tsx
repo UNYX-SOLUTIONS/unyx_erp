@@ -18,9 +18,11 @@ import type {
   ControlCenterView,
   DeliveryConfirmationPayload,
   Dispatch,
+  IncidentReportPayload,
   ListStatusFilter,
   PanelTab,
   PrepareDeliveryPayload,
+  RescheduleDeliveryPayload,
 } from '../../types/logistics.types';
 import { ConfirmDeliverySheet } from './ConfirmDeliverySheet';
 import { ControlCenterFilters } from './ControlCenterFilters';
@@ -30,6 +32,8 @@ import { ControlCenterMap } from './ControlCenterMap';
 import { ControlCenterSidePanel } from './ControlCenterSidePanel';
 import { DispatchDetailSheet } from './DispatchDetailSheet';
 import { PrepareDeliverySheet } from './PrepareDeliverySheet';
+import { ReportIncidentSheet } from './ReportIncidentSheet';
+import { RescheduleDeliverySheet } from './RescheduleDeliverySheet';
 
 export function LogisticsControlCenterPage() {
   const dispatches = useControlCenterStore((state) => state.dispatches);
@@ -37,8 +41,14 @@ export function LogisticsControlCenterPage() {
   const scheduleDelivery = useControlCenterStore(
     (state) => state.scheduleDelivery
   );
+  const rescheduleDelivery = useControlCenterStore(
+    (state) => state.rescheduleDelivery
+  );
   const confirmDelivery = useControlCenterStore(
     (state) => state.confirmDelivery
+  );
+  const reportDeliveryIncident = useControlCenterStore(
+    (state) => state.reportDeliveryIncident
   );
 
   const [viewMode, setViewMode] = useState<ControlCenterView>('map');
@@ -63,6 +73,10 @@ export function LogisticsControlCenterPage() {
   const [confirmDeliveryId, setConfirmDeliveryId] = useState<string | null>(
     null
   );
+  const [reportIncidentId, setReportIncidentId] = useState<string | null>(
+    null
+  );
+  const [rescheduleId, setRescheduleId] = useState<string | null>(null);
 
   const detailDispatch = useMemo(
     () =>
@@ -74,6 +88,17 @@ export function LogisticsControlCenterPage() {
     () =>
       dispatches.find((dispatch) => dispatch.id === confirmDeliveryId) ?? null,
     [confirmDeliveryId, dispatches]
+  );
+
+  const reportIncidentTarget = useMemo(
+    () =>
+      dispatches.find((dispatch) => dispatch.id === reportIncidentId) ?? null,
+    [dispatches, reportIncidentId]
+  );
+
+  const rescheduleTarget = useMemo(
+    () => dispatches.find((dispatch) => dispatch.id === rescheduleId) ?? null,
+    [dispatches, rescheduleId]
   );
 
   const teamOptions = useMemo(
@@ -206,8 +231,19 @@ export function LogisticsControlCenterPage() {
   const openPrepareDelivery = (dispatch?: Dispatch | null) => {
     setDetailDispatchId(null);
     setFocusRoute(null);
+    setRescheduleId(null);
     setPrepareInitialDispatch(dispatch ?? null);
     setPrepareOpen(true);
+  };
+
+  const handleReprogram = (dispatch: Dispatch) => {
+    if (dispatch.status === 'SCHEDULED' || dispatch.status === 'IN_ROUTE') {
+      setDetailDispatchId(null);
+      setFocusRoute(null);
+      setRescheduleId(dispatch.id);
+      return;
+    }
+    openPrepareDelivery(dispatch);
   };
 
   const handleSelectDispatch = (dispatch: Dispatch) => {
@@ -262,6 +298,41 @@ export function LogisticsControlCenterPage() {
     setFocusRoute({ routeId: dispatch.routeId, nonce: Date.now() });
   };
 
+  const handleRescheduleSubmit = (
+    dispatch: Dispatch,
+    payload: RescheduleDeliveryPayload
+  ) => {
+    const result = rescheduleDelivery(payload);
+    if (!result) {
+      toast.error('No se pudo reprogramar la entrega.', {
+        description:
+          'El despacho o la ruta seleccionada ya no se encuentra disponible.',
+      });
+      return;
+    }
+    setRescheduleId(null);
+    setDetailDispatchId(null);
+    setPanelTab('deliveries');
+    if (result.route && payload.newDate === date) {
+      setViewMode('map');
+      setRecentlyScheduledId(result.dispatch.id);
+      setFocusRoute({ routeId: result.route.id, nonce: Date.now() });
+    } else {
+      setRecentlyScheduledId(null);
+      setFocusRoute(null);
+    }
+    toast.success('Entrega reprogramada correctamente.', {
+      description: `${dispatch.code} · ${dispatch.clientName}.`,
+      action: {
+        label: 'Ver despacho',
+        onClick: () => {
+          setRecentlyScheduledId(null);
+          setDetailDispatchId(dispatch.id);
+        },
+      },
+    });
+  };
+
   const handleConfirmDeliverySubmit = (
     dispatch: Dispatch,
     payload: DeliveryConfirmationPayload
@@ -299,6 +370,40 @@ export function LogisticsControlCenterPage() {
       description: `${dispatch.code} · ${dispatch.clientName}\n${result.deliveredUnits} de ${result.totalUnits} unidades entregadas.`,
       action: {
         label: 'Ver comprobante de entrega',
+        onClick: () => {
+          setDetailDispatchId(dispatch.id);
+        },
+      },
+    });
+  };
+
+  const handleReportIncidentSubmit = (
+    dispatch: Dispatch,
+    payload: IncidentReportPayload
+  ) => {
+    const result = reportDeliveryIncident(dispatch.id, payload);
+    if (!result) {
+      toast.error('No se pudo registrar la incidencia.', {
+        description: `${dispatch.code} ya no se encuentra en ruta.`,
+      });
+      return;
+    }
+    setReportIncidentId(null);
+    setDetailDispatchId(null);
+    setRecentlyScheduledId(null);
+    setPanelTab('deliveries');
+    if (dispatch.routeId) {
+      setViewMode('map');
+      setFocusRoute({ routeId: dispatch.routeId, nonce: Date.now() });
+    }
+    toast.success('Incidencia registrada correctamente', {
+      description: `${dispatch.code} · ${dispatch.clientName}\n${
+        payload.motive
+      } · ${result.affectedUnits} ${
+        result.affectedUnits === 1 ? 'unidad afectada' : 'unidades afectadas'
+      }.`,
+      action: {
+        label: 'Ver incidencia',
         onClick: () => {
           setDetailDispatchId(dispatch.id);
         },
@@ -404,11 +509,15 @@ export function LogisticsControlCenterPage() {
             setDetailDispatchId(null);
           }
         }}
-        onReprogram={(dispatch) => openPrepareDelivery(dispatch)}
+        onReprogram={handleReprogram}
         onViewRoute={handleViewRoute}
         onConfirmDelivery={(dispatch) => {
           setDetailDispatchId(null);
           setConfirmDeliveryId(dispatch.id);
+        }}
+        onReportIncident={(dispatch) => {
+          setDetailDispatchId(null);
+          setReportIncidentId(dispatch.id);
         }}
       />
 
@@ -425,6 +534,38 @@ export function LogisticsControlCenterPage() {
           setDetailDispatchId(dispatch.id);
         }}
         onConfirm={handleConfirmDeliverySubmit}
+      />
+
+      <ReportIncidentSheet
+        dispatch={reportIncidentTarget}
+        open={Boolean(reportIncidentTarget)}
+        onOpenChange={(next) => {
+          if (!next) {
+            setReportIncidentId(null);
+          }
+        }}
+        onBackToDetail={(dispatch) => {
+          setReportIncidentId(null);
+          setDetailDispatchId(dispatch.id);
+        }}
+        onConfirm={handleReportIncidentSubmit}
+      />
+
+      <RescheduleDeliverySheet
+        dispatch={rescheduleTarget}
+        open={Boolean(rescheduleTarget)}
+        onOpenChange={(next) => {
+          if (!next) {
+            setRescheduleId(null);
+          }
+        }}
+        routes={routes}
+        teamOptions={teamOptions}
+        onBackToDetail={(dispatch) => {
+          setRescheduleId(null);
+          setDetailDispatchId(dispatch.id);
+        }}
+        onConfirm={handleRescheduleSubmit}
       />
 
       <PrepareDeliverySheet

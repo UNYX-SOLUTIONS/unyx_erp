@@ -53,6 +53,7 @@ interface Props {
   onReprogram?: (dispatch: Dispatch) => void;
   onViewRoute?: (dispatch: Dispatch) => void;
   onConfirmDelivery?: (dispatch: Dispatch) => void;
+  onReportIncident?: (dispatch: Dispatch) => void;
 }
 
 const ACTIVITY_DOT: Record<string, string> = {
@@ -88,15 +89,13 @@ export function DispatchDetailSheet({
   onReprogram,
   onViewRoute,
   onConfirmDelivery,
+  onReportIncident,
 }: Props) {
   const routes = useControlCenterStore((state) => state.routes);
   const markReadyForPickup = useControlCenterStore(
     (state) => state.markReadyForPickup
   );
   const confirmPickup = useControlCenterStore((state) => state.confirmPickup);
-  const reportDeliveryIncident = useControlCenterStore(
-    (state) => state.reportDeliveryIncident
-  );
 
   const [showActivity, setShowActivity] = useState(false);
   const [receptionMode, setReceptionMode] = useState(false);
@@ -151,6 +150,7 @@ export function DispatchDetailSheet({
         observation:
           'No fue posible contactar al cliente al llegar al destino.',
         deliveredUnits: 0,
+        affectedUnits: dispatch.units,
         custodyUnits: dispatch.units,
         resolutionStatus: 'PENDING' as const,
         evidence: [
@@ -892,7 +892,7 @@ export function DispatchDetailSheet({
             </div>
 
             {/* Footer por estado */}
-            <div className="flex items-center justify-end gap-2 border-t border-gray-100 px-5 py-3 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-5 py-3 dark:border-slate-800">
               {dispatch.status === 'TO_SCHEDULE' && (
                 <>
                   <Button
@@ -1021,10 +1021,15 @@ export function DispatchDetailSheet({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      reportDeliveryIncident(dispatch.id);
-                      toast.warning('Incidencia registrada.');
-                    }}
+                    onClick={() => onReprogram?.(dispatch)}
+                    className="h-8 text-xs"
+                  >
+                    Reprogramar
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onReportIncident?.(dispatch)}
                     className="h-8 text-xs"
                   >
                     Reportar incidencia
