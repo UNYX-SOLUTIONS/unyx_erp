@@ -147,6 +147,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
       },
     ],
     mapPosition: { x: 50, y: 40 },
+    coordinates: [-79.921, -2.164],
   }),
   createDispatch({
     id: 'OD-1054-01',
@@ -216,6 +217,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
       },
     ],
     mapPosition: { x: 89, y: 24 },
+    coordinates: [-79.845, -2.118],
   }),
   createDispatch({
     id: 'OD-1042-01',
@@ -241,6 +243,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     vehicleName: 'Camión 03',
     routeId: null,
     mapPosition: { x: 72, y: 61 },
+    coordinates: [-79.903, -2.181],
   }),
   createDispatch({
     id: 'OD-1060-01',
@@ -266,6 +269,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     vehicleName: 'Camión 02',
     routeId: 'RT-0028-02',
     mapPosition: { x: 50, y: 49 },
+    coordinates: [-79.958, -2.161],
     mapLabel: '1',
   }),
   createDispatch({
@@ -292,6 +296,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     vehicleName: 'Camión 02',
     routeId: 'RT-0028-02',
     mapPosition: { x: 39, y: 56 },
+    coordinates: [-79.992, -2.19],
   }),
   createDispatch({
     id: 'OD-1054-02',
@@ -317,6 +322,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     vehicleName: 'Camión 01',
     routeId: 'RT-0028-01',
     mapPosition: { x: 94, y: 42 },
+    coordinates: [-79.852, -2.134],
     mapLabel: '2',
   }),
   createDispatch({
@@ -343,6 +349,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     vehicleName: null,
     routeId: null,
     mapPosition: { x: 56, y: 67 },
+    coordinates: [-79.914, -2.192],
   }),
   createDispatch({
     id: 'OP-1063-01',
@@ -368,6 +375,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     vehicleName: null,
     routeId: null,
     mapPosition: { x: 37, y: 63 },
+    coordinates: [-79.972, -2.188],
   }),
 ];
 
@@ -393,6 +401,15 @@ export const MOCK_ROUTES: LogisticsRoute[] = [
     warehouseCode: 'GYE',
     mapPath: 'M 50 84 L 49 71 L 51 52 L 66 48 L 84 43 L 94 38',
     labelPosition: { x: 74, y: 33 },
+    pathCoordinates: [
+      [-79.93, -2.225],
+      [-79.925, -2.202],
+      [-79.921, -2.164],
+      [-79.888, -2.145],
+      [-79.852, -2.134],
+      [-79.845, -2.118],
+    ],
+    labelCoordinates: [-79.888, -2.142],
   },
   {
     id: 'RT-0028-02',
@@ -415,5 +432,12 @@ export const MOCK_ROUTES: LogisticsRoute[] = [
     warehouseCode: 'GYE',
     mapPath: 'M 50 84 L 47 72 L 28 54 L 12 36',
     labelPosition: { x: 46, y: 74 },
+    pathCoordinates: [
+      [-79.93, -2.225],
+      [-79.955, -2.205],
+      [-79.958, -2.161],
+      [-79.992, -2.19],
+    ],
+    labelCoordinates: [-79.968, -2.2],
   },
 ];

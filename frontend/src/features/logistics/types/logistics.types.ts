@@ -39,6 +39,8 @@ export interface MapPoint {
   y: number;
 }
 
+export type LngLat = [number, number];
+
 export interface Dispatch {
   id: string;
   code: string;
@@ -66,6 +68,7 @@ export interface Dispatch {
   documents: DispatchDocument[];
   activity: DispatchActivity[];
   mapPosition: MapPoint;
+  coordinates: LngLat;
   mapLabel?: string;
 }
 
@@ -90,6 +93,8 @@ export interface LogisticsRoute {
   warehouseCode: string;
   mapPath: string;
   labelPosition: MapPoint;
+  pathCoordinates: LngLat[];
+  labelCoordinates: LngLat;
 }
 
 export interface ControlCenterKpiCounts {

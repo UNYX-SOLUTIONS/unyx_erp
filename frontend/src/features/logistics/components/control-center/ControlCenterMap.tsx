@@ -3,24 +3,18 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  AlertTriangle,
-  Check,
-  Clock,
-  LocateFixed,
-  Minus,
-  Package,
-  Plus,
-  Store,
-  Truck,
-  type LucideIcon,
-} from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { LocateFixed, Minus, Plus, Store, Truck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type {
   Dispatch,
   LogisticsRoute,
   PanelTab,
 } from '../../types/logistics.types';
+import {
+  getDispatchMarkerSpec,
+  MAP_LEGEND,
+} from '../../utils/map-markers';
 
 interface Props {
   dispatches: Dispatch[];
@@ -30,51 +24,7 @@ interface Props {
   onSelectDispatch: (dispatch: Dispatch) => void;
 }
 
-const LEGEND = [
-  { label: 'Entregado', className: 'bg-emerald-500' },
-  { label: 'En ruta / Programado', className: 'bg-blue-600' },
-  { label: 'Atraso', className: 'bg-amber-500' },
-  { label: 'Incidencia', className: 'bg-red-600' },
-  { label: 'Por programar', className: 'bg-slate-600' },
-  { label: 'Por recoger', className: 'bg-yellow-400' },
-];
-
-interface MarkerSpec {
-  className: string;
-  icon?: LucideIcon;
-  label?: string;
-}
-
-function markerSpec(dispatch: Dispatch): MarkerSpec {
-  switch (dispatch.status) {
-    case 'DELIVERED':
-      return { className: 'bg-emerald-500', icon: Check };
-    case 'IN_ROUTE':
-      if (dispatch.delayMinutes) {
-        return { className: 'bg-amber-500', icon: Clock };
-      }
-      return {
-        className: 'bg-blue-600',
-        ...(dispatch.mapLabel
-          ? { label: dispatch.mapLabel }
-          : { icon: Truck }),
-      };
-    case 'SCHEDULED':
-      return {
-        className: 'bg-blue-600',
-        ...(dispatch.mapLabel ? { label: dispatch.mapLabel } : { icon: Clock }),
-      };
-    case 'INCIDENT':
-      return { className: 'bg-red-600', icon: AlertTriangle };
-    case 'TO_PICK':
-      return { className: 'bg-yellow-400', icon: Clock };
-    case 'TO_SCHEDULE':
-    default:
-      return { className: 'bg-slate-600', icon: Package };
-  }
-}
-
-export function ControlCenterMap({
+function ControlCenterSvgMap({
   dispatches,
   routes,
   activeTab,
@@ -255,7 +205,7 @@ export function ControlCenterMap({
             ))}
 
         {dispatches.map((dispatch) => {
-          const spec = markerSpec(dispatch);
+          const spec = getDispatchMarkerSpec(dispatch);
           const Icon = spec.icon;
           const selected = selectedDispatchId === dispatch.id;
           return (
@@ -314,7 +264,7 @@ export function ControlCenterMap({
       </div>
 
       <div className="absolute bottom-3 left-1/2 z-30 flex max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-md border border-gray-200 bg-white/95 px-3 py-2 text-[8px] font-medium text-gray-600 shadow-sm backdrop-blur">
-        {LEGEND.map((item) => (
+        {MAP_LEGEND.map((item) => (
           <span
             key={item.label}
             className="inline-flex items-center gap-1.5 whitespace-nowrap"
@@ -326,4 +276,25 @@ export function ControlCenterMap({
       </div>
     </div>
   );
+}
+
+const ControlCenterMapbox = dynamic(
+  () =>
+    import('./ControlCenterMapbox').then((mod) => mod.ControlCenterMapbox),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full min-h-[560px] items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-xs text-gray-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+        Cargando mapa...
+      </div>
+    ),
+  }
+);
+
+export function ControlCenterMap(props: Props) {
+  const hasMapboxToken = Boolean(process.env.NEXT_PUBLIC_MAPBOX_TOKEN);
+  if (hasMapboxToken) {
+    return <ControlCenterMapbox {...props} />;
+  }
+  return <ControlCenterSvgMap {...props} />;
 }
