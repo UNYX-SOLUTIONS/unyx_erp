@@ -21,6 +21,7 @@ export interface WarehouseLocationDto {
   code: string;
   qrCode: string;
   name: string;
+  warehouseId: string;
   warehouseCode: string;
   warehouseCity: string;
   zone: string;
@@ -155,6 +156,7 @@ function toLocationDto(record: LocationRecord): WarehouseLocationDto {
     code: record.code,
     qrCode: `${record.warehouse.code}-${record.code}`,
     name: record.name,
+    warehouseId: record.warehouse.id,
     warehouseCode: record.warehouse.code,
     warehouseCity: record.warehouse.city ?? record.warehouse.name,
     zone: record.zone ?? 'Zona A',
