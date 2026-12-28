@@ -14,6 +14,18 @@ export const LOGISTICS_WAREHOUSES: LogisticsWarehouseOption[] = [
   { code: 'GYE', city: 'Guayaquil' },
 ];
 
+export interface LogisticsTeam {
+  id: string;
+  driverName: string;
+  vehicleName: string;
+}
+
+export const LOGISTICS_TEAMS: LogisticsTeam[] = [
+  { id: 'team-carlos', driverName: 'Carlos Vera', vehicleName: 'Camión 01' },
+  { id: 'team-luis', driverName: 'Luis Torres', vehicleName: 'Camión 02' },
+  { id: 'team-pedro', driverName: 'Pedro Mora', vehicleName: 'Camión 03' },
+];
+
 const DOCUMENTS = [
   { id: 'guide', label: 'Guía de remisión' },
   { id: 'order', label: 'Ver pedido' },
@@ -148,6 +160,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     ],
     mapPosition: { x: 50, y: 40 },
     coordinates: [-79.921, -2.164],
+    routeStop: 1,
   }),
   createDispatch({
     id: 'OD-1054-01',
@@ -218,6 +231,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     ],
     mapPosition: { x: 89, y: 24 },
     coordinates: [-79.845, -2.118],
+    routeStop: 2,
   }),
   createDispatch({
     id: 'OD-1042-01',
@@ -271,6 +285,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     mapPosition: { x: 50, y: 49 },
     coordinates: [-79.958, -2.161],
     mapLabel: '1',
+    routeStop: 1,
   }),
   createDispatch({
     id: 'OD-1058-01',
@@ -297,6 +312,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     routeId: 'RT-0028-02',
     mapPosition: { x: 39, y: 56 },
     coordinates: [-79.992, -2.19],
+    routeStop: 2,
   }),
   createDispatch({
     id: 'OD-1054-02',
@@ -324,6 +340,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     mapPosition: { x: 94, y: 42 },
     coordinates: [-79.852, -2.134],
     mapLabel: '2',
+    routeStop: 3,
   }),
   createDispatch({
     id: 'OP-1062-01',
@@ -334,7 +351,7 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     phone: '+593 98 *** 5519',
     zone: 'Urdesa',
     deliveryCity: 'Guayaquil, Guayas',
-    addressLine: 'Av. Francisco de Orellana, Mz 2 Villa 18',
+    addressLine: 'Av. Víctor Emilio Estrada 412 y Las Monjas',
     addressReference: 'Entregar en recepción',
     date: LOGISTICS_DATE,
     warehouseCode: 'GYE',
@@ -348,6 +365,20 @@ export const MOCK_DISPATCHES: Dispatch[] = [
     teamName: null,
     vehicleName: null,
     routeId: null,
+    products: [
+      {
+        id: 'OP-1062-01-prod-1',
+        name: 'ADAHIA GRIS',
+        sku: 'WR211-G',
+        quantity: 12,
+      },
+      {
+        id: 'OP-1062-01-prod-2',
+        name: 'ADAHIA NEGRO',
+        sku: 'WR211-BLACK',
+        quantity: 6,
+      },
+    ],
     mapPosition: { x: 56, y: 67 },
     coordinates: [-79.914, -2.192],
   }),

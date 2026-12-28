@@ -82,8 +82,7 @@ export function formatLongDate(date: string): string {
   return `${parsed.getDate()} de ${MONTHS[parsed.getMonth()]} de ${parsed.getFullYear()}`;
 }
 
-export function formatShortDate(date: string): string {
-  const parsed = new Date(`${date}T12:00:00`);
+export function formatShortDate(date: string): string {  const parsed = new Date(`${date}T12:00:00`);
   if (Number.isNaN(parsed.getTime())) {
     return date;
   }
@@ -104,4 +103,25 @@ export function formatShortDate(date: string): string {
   return `${String(parsed.getDate()).padStart(2, '0')} ${
     shortMonths[parsed.getMonth()]
   } ${parsed.getFullYear()}`;
+}
+
+const WEEKDAYS = [
+  'domingo',
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+];
+
+export function formatDateWithWeekday(date: string): string {
+  const parsed = new Date(`${date}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    return date;
+  }
+  const weekday = WEEKDAYS[parsed.getDay()] ?? '';
+  const capitalized =
+    weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  return `${capitalized}, ${formatLongDate(date)}`;
 }

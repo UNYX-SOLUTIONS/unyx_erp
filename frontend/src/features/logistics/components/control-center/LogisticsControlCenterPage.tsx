@@ -9,16 +9,17 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   LOGISTICS_DATE,
+  LOGISTICS_TEAMS,
   LOGISTICS_WAREHOUSES,
-  MOCK_DISPATCHES,
-  MOCK_ROUTES,
 } from '../../data/control-center.mock';
+import { useControlCenterStore } from '../../stores/control-center-store';
 import type {
   ControlCenterKpiCounts,
   ControlCenterView,
   Dispatch,
   ListStatusFilter,
   PanelTab,
+  PrepareDeliveryPayload,
 } from '../../types/logistics.types';
 import { ControlCenterFilters } from './ControlCenterFilters';
 import { ControlCenterKpis } from './ControlCenterKpis';
@@ -26,8 +27,15 @@ import { ControlCenterListView } from './ControlCenterListView';
 import { ControlCenterMap } from './ControlCenterMap';
 import { ControlCenterSidePanel } from './ControlCenterSidePanel';
 import { DispatchDetailSheet } from './DispatchDetailSheet';
+import { PrepareDeliverySheet } from './PrepareDeliverySheet';
 
 export function LogisticsControlCenterPage() {
+  const dispatches = useControlCenterStore((state) => state.dispatches);
+  const routes = useControlCenterStore((state) => state.routes);
+  const scheduleDelivery = useControlCenterStore(
+    (state) => state.scheduleDelivery
+  );
+
   const [viewMode, setViewMode] = useState<ControlCenterView>('map');
   const [date, setDate] = useState(LOGISTICS_DATE);
   const [warehouse, setWarehouse] = useState(LOGISTICS_WAREHOUSES[0].code);
@@ -37,37 +45,27 @@ export function LogisticsControlCenterPage() {
   const [listStatusFilter, setListStatusFilter] =
     useState<ListStatusFilter>('ALL');
   const [detailDispatch, setDetailDispatch] = useState<Dispatch | null>(null);
+  const [prepareOpen, setPrepareOpen] = useState(false);
+  const [prepareInitialDispatch, setPrepareInitialDispatch] =
+    useState<Dispatch | null>(null);
+  const [recentlyScheduledId, setRecentlyScheduledId] = useState<string | null>(
+    null
+  );
 
-  const teamOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const dispatch of MOCK_DISPATCHES) {
-      if (dispatch.teamId && dispatch.teamName && dispatch.vehicleName) {
-        seen.set(
-          dispatch.teamId,
-          `${dispatch.teamName} · ${dispatch.vehicleName}`
-        );
-      }
-    }
-    for (const route of MOCK_ROUTES) {
-      if (!seen.has(route.teamId)) {
-        seen.set(
-          route.teamId,
-          `${route.driverName} · ${route.vehicleName}`
-        );
-      }
-    }
-    return [
-      ...Array.from(seen.entries()).map(([value, label]) => ({
-        value,
-        label,
+  const teamOptions = useMemo(
+    () => [
+      ...LOGISTICS_TEAMS.map((teamItem) => ({
+        value: teamItem.id,
+        label: `${teamItem.driverName} · ${teamItem.vehicleName}`,
       })),
       { value: 'unassigned', label: 'Sin asignar' },
-    ];
-  }, []);
+    ],
+    []
+  );
 
   const filteredDispatches = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return MOCK_DISPATCHES.filter((dispatch) => {
+    return dispatches.filter((dispatch) => {
       if (dispatch.date !== date) {
         return false;
       }
@@ -98,11 +96,11 @@ export function LogisticsControlCenterPage() {
       }
       return true;
     });
-  }, [date, search, team, warehouse]);
+  }, [date, dispatches, search, team, warehouse]);
 
   const filteredRoutes = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return MOCK_ROUTES.filter((route) => {
+    return routes.filter((route) => {
       if (route.date !== date || route.warehouseCode !== warehouse) {
         return false;
       }
@@ -129,7 +127,18 @@ export function LogisticsControlCenterPage() {
       }
       return true;
     });
-  }, [date, search, team, warehouse]);
+  }, [date, routes, search, team, warehouse]);
+
+  const scheduleCandidates = useMemo(
+    () =>
+      dispatches.filter(
+        (dispatch) =>
+          dispatch.status === 'TO_SCHEDULE' &&
+          dispatch.date === date &&
+          dispatch.warehouseCode === warehouse
+      ),
+    [date, dispatches, warehouse]
+  );
 
   const kpis = useMemo<ControlCenterKpiCounts>(() => {
     return filteredDispatches.reduce<ControlCenterKpiCounts>(
@@ -157,17 +166,43 @@ export function LogisticsControlCenterPage() {
     );
   }, [filteredDispatches]);
 
-  const handleScheduleDelivery = () => {
-    setViewMode('map');
-    setPanelTab('to-schedule');
-    toast('Programar entrega', {
-      description:
-        'Selecciona una orden por programar para asignar fecha, horario y equipo.',
-    });
+  const highlightedDispatchId =
+    detailDispatch?.id ?? recentlyScheduledId ?? null;
+
+  const openPrepareDelivery = (dispatch?: Dispatch | null) => {
+    setPrepareInitialDispatch(dispatch ?? null);
+    setPrepareOpen(true);
   };
 
   const handleSelectDispatch = (dispatch: Dispatch) => {
+    setRecentlyScheduledId(null);
     setDetailDispatch(dispatch);
+  };
+
+  const handlePrepareConfirm = (payload: PrepareDeliveryPayload) => {
+    const result = scheduleDelivery(payload);
+    if (!result) {
+      toast.error('No se pudo programar la entrega.', {
+        description:
+          'La orden o la ruta seleccionada ya no se encuentra disponible.',
+      });
+      return;
+    }
+    setPrepareOpen(false);
+    setPrepareInitialDispatch(null);
+    setPanelTab('deliveries');
+    setDetailDispatch(null);
+    setRecentlyScheduledId(result.dispatch.id);
+    toast.success('Entrega programada correctamente.', {
+      description: `${result.dispatch.code} · ${result.dispatch.clientName}.`,
+      action: {
+        label: 'Ver despacho',
+        onClick: () => {
+          setRecentlyScheduledId(null);
+          setDetailDispatch(result.dispatch);
+        },
+      },
+    });
   };
 
   const handleViewRoute = (dispatch: Dispatch) => {
@@ -177,7 +212,7 @@ export function LogisticsControlCenterPage() {
       });
       return;
     }
-    const route = MOCK_ROUTES.find((item) => item.id === dispatch.routeId);
+    const route = routes.find((item) => item.id === dispatch.routeId);
     toast('Ruta activa', {
       description: route
         ? `${route.code} · ${route.name} · ${route.driverName} · ${route.vehicleName}`
@@ -210,7 +245,7 @@ export function LogisticsControlCenterPage() {
         </div>
         <Button
           size="sm"
-          onClick={handleScheduleDelivery}
+          onClick={() => openPrepareDelivery(null)}
           className="h-9 gap-1.5 bg-blue-600 px-4 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
         >
           <CalendarPlus className="h-3.5 w-3.5" />
@@ -243,23 +278,13 @@ export function LogisticsControlCenterPage() {
               onPanelTabChange={setPanelTab}
               dispatches={filteredDispatches}
               routes={filteredRoutes}
-              selectedDispatchId={detailDispatch?.id ?? null}
+              selectedDispatchId={highlightedDispatchId}
               onSelectDispatch={handleSelectDispatch}
-              onScheduleDispatch={(dispatch) => {
-                setDetailDispatch(dispatch);
-                toast('Programar entrega', {
-                  description: `${dispatch.code} · ${dispatch.clientName}`,
-                });
-              }}
+              onScheduleDispatch={(dispatch) => openPrepareDelivery(dispatch)}
               onCreateRoute={() =>
                 toast('Crear ruta', {
                   description:
                     'El asistente de creación de rutas se implementará en la siguiente fase.',
-                })
-              }
-              onViewRoute={(route) =>
-                toast('Ruta del día', {
-                  description: `${route.code} · ${route.name} · ${route.driverName} · ${route.vehicleName}`,
                 })
               }
             />
@@ -269,7 +294,7 @@ export function LogisticsControlCenterPage() {
               dispatches={filteredDispatches}
               routes={filteredRoutes}
               activeTab={panelTab}
-              selectedDispatchId={detailDispatch?.id ?? null}
+              selectedDispatchId={highlightedDispatchId}
               onSelectDispatch={handleSelectDispatch}
             />
           </div>
@@ -280,6 +305,7 @@ export function LogisticsControlCenterPage() {
           statusFilter={listStatusFilter}
           onStatusFilterChange={setListStatusFilter}
           onSelectDispatch={handleSelectDispatch}
+          onScheduleDispatch={(dispatch) => openPrepareDelivery(dispatch)}
         />
       )}
 
@@ -297,6 +323,23 @@ export function LogisticsControlCenterPage() {
           })
         }
         onViewRoute={handleViewRoute}
+      />
+
+      <PrepareDeliverySheet
+        open={prepareOpen}
+        onOpenChange={(next) => {
+          setPrepareOpen(next);
+          if (!next) {
+            setPrepareInitialDispatch(null);
+          }
+        }}
+        initialDispatch={prepareInitialDispatch}
+        candidates={scheduleCandidates}
+        warehouses={LOGISTICS_WAREHOUSES}
+        teamOptions={teamOptions}
+        routes={routes}
+        defaultDate={date}
+        onConfirm={handlePrepareConfirm}
       />
     </div>
   );

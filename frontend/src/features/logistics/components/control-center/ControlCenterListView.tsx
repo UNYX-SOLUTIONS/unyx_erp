@@ -31,6 +31,7 @@ interface Props {
   statusFilter: ListStatusFilter;
   onStatusFilterChange: (value: ListStatusFilter) => void;
   onSelectDispatch: (dispatch: Dispatch) => void;
+  onScheduleDispatch: (dispatch: Dispatch) => void;
 }
 
 const PAGE_SIZE = 8;
@@ -40,6 +41,7 @@ export function ControlCenterListView({
   statusFilter,
   onStatusFilterChange,
   onSelectDispatch,
+  onScheduleDispatch,
 }: Props) {
   const [pageIndex, setPageIndex] = useState(0);
 
@@ -211,11 +213,7 @@ export function ControlCenterListView({
                         </DropdownMenuItem>
                         {dispatch.status === 'TO_SCHEDULE' && (
                           <DropdownMenuItem
-                            onClick={() =>
-                              toast('Programar entrega', {
-                                description: `${dispatch.code} · ${dispatch.clientName} · ${dispatch.zone}`,
-                              })
-                            }
+                            onClick={() => onScheduleDispatch(dispatch)}
                           >
                             <CalendarPlus className="mr-2 h-4 w-4" />
                             Programar entrega

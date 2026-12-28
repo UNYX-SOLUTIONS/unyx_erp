@@ -10,7 +10,20 @@ export type DispatchStatus =
 
 export type ControlCenterView = 'map' | 'list';
 
-export type PanelTab = 'deliveries' | 'to-schedule' | 'routes';
+export type PanelTab = 'deliveries' | 'to-schedule';
+
+export type RouteAssignmentMode = 'existing' | 'individual';
+
+export interface PrepareDeliveryPayload {
+  dispatchId: string;
+  date: string;
+  timeFrom: string;
+  timeTo: string;
+  teamId: string | null;
+  routeMode: RouteAssignmentMode;
+  routeId: string | null;
+  notes: string;
+}
 
 export type ListStatusFilter = 'ALL' | DispatchStatus;
 
@@ -70,6 +83,7 @@ export interface Dispatch {
   mapPosition: MapPoint;
   coordinates: LngLat;
   mapLabel?: string;
+  routeStop?: number;
 }
 
 export interface LogisticsRoute {
