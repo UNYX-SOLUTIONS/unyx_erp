@@ -67,6 +67,9 @@ services:
       ALTOSA_INTEGRATION_MODE: ${ALTOSA_INTEGRATION_MODE:-local}
       ALTOSA_API_URL: ${ALTOSA_API_URL:-https://api.altosamobiliario.com}
       ALTOSA_API_KEY: ${ALTOSA_API_KEY:-}
+      CONTIFICO_API_KEY: ${CONTIFICO_API_KEY:-}
+      CONTIFICO_API_URL: ${CONTIFICO_API_URL:-https://api.contifico.com/sistema/api}
+      CONTIFICO_POS_TOKEN: ${CONTIFICO_POS_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -19,7 +19,12 @@
  *   pnpm --filter backend migrate:contifico:warehouses -- --company-slug=unyx-demo
  *   pnpm --filter backend migrate:contifico:warehouses -- --company-id=<ID>
  */
-import 'dotenv/config';
+import path from 'node:path';
+import dotenv from 'dotenv';
+
+dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 import { PrismaClient } from '@prisma/client';
 
 const DEFAULT_CONTIFICO_API_URL = 'https://api.contifico.com/sistema/api/v1';

@@ -19,6 +19,8 @@ import {
   createMovementSchema,
   createTransferSchema,
   incidentParamsSchema,
+  pickingIdParamSchema,
+  pickingItemParamsSchema,
   registerReceptionSchema,
   resolveIncidentSchema,
   saveDistributionSchema,
@@ -27,6 +29,7 @@ import {
   toggleLocationReasonSchema,
   updateCountSchema,
   updateLocationSchema,
+  updatePickingItemSchema,
   updateTransferSchema,
   variantSkuParamSchema,
 } from './dto/warehouse-ops.dto';
@@ -139,10 +142,23 @@ warehousesRoutes.post(
   validate(syncPickingOrdersSchema),
   opsController.syncPicking
 );
+warehousesRoutes.get(
+  '/picking/:id',
+  requirePermission('warehouses.read'),
+  validate(pickingIdParamSchema, 'params'),
+  opsController.getPickingById
+);
+warehousesRoutes.patch(
+  '/picking/:id/items/:itemId',
+  requirePermission('warehouses.update'),
+  validate(pickingItemParamsSchema, 'params'),
+  validate(updatePickingItemSchema),
+  opsController.updatePickingItem
+);
 warehousesRoutes.patch(
   '/picking/:id/assign',
   requirePermission('warehouses.update'),
-  validate(warehouseIdParamSchema, 'params'),
+  validate(pickingIdParamSchema, 'params'),
   validate(assignPickingSchema),
   opsController.assignPicking
 );
