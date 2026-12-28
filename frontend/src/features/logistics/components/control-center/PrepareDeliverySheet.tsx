@@ -781,8 +781,13 @@ export function PrepareDeliverySheet({
                       </span>
                     </div>
                     <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
-                      Entregas asignadas: {selectedRoute.totalStops} →{' '}
-                      {selectedRoute.totalStops + 1}
+                      Entregas asignadas:{' '}
+                      {selectedDispatch.status === 'SCHEDULED' &&
+                      selectedDispatch.routeId === selectedRoute.id
+                        ? selectedRoute.totalStops
+                        : `${selectedRoute.totalStops} → ${
+                            selectedRoute.totalStops + 1
+                          }`}
                     </p>
                     {selectedRoute.status === 'IN_ROUTE' && (
                       <div className="mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
