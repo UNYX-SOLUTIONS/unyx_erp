@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ChevronRight, MapPin } from 'lucide-react';
 import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
+import { locationMatchesWarehouse } from '@/features/warehouse/locations/utils/location-warehouse-match';
 import {
   getActiveBlocks,
   getBlockedQuantity,
@@ -109,15 +110,8 @@ export function InventoryStockTab({
         unlocatedInWarehouse: Math.max(0, physical),
       };
     }
-    const codeUpper = warehouse.code.toUpperCase();
-    const cityLower = (warehouse.city ?? '').trim().toLowerCase();
     const matchedLocations = locations
-      .filter(
-        (location) =>
-          location.warehouseCode.toUpperCase() === codeUpper ||
-          (cityLower.length > 0 &&
-            location.warehouseCity.trim().toLowerCase() === cityLower)
-      )
+      .filter((location) => locationMatchesWarehouse(location, warehouse))
       .map((location) => {
         const line = location.products.find(
           (candidate) => candidate.sku.toUpperCase() === skuUpper

@@ -429,7 +429,7 @@ export function LocationDetailPage({ locationId }: Props) {
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setQrOpen(true)}>
                 <QrCode className="mr-2 h-4 w-4" />
-                Generar código QR
+                Imprimir código QR
               </DropdownMenuItem>
               {active ? (
                 <DropdownMenuItem onClick={handleDeactivateClick}>

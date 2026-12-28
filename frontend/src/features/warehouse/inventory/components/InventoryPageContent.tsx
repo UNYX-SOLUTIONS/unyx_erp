@@ -2,11 +2,18 @@
 
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
-import { Download, RefreshCw, Building2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Download, RefreshCw, Warehouse } from 'lucide-react';
 import { toast } from 'sonner';
 import { DataTablePagination } from '@/components/data-table/DataTablePagination';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useDebounce } from '@/hooks/useDebounce';
 import { cn } from '@/lib/utils';
 import {
@@ -19,6 +26,8 @@ import type {
   InventoryVariant,
 } from '../types/inventory.types';
 import { getVariantAllocations } from '../utils/inventory-local';
+import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
+import { locationMatchesWarehouse } from '@/features/warehouse/locations/utils/location-warehouse-match';
 import { InventoryDetailSheet } from './InventoryDetailSheet';
 import { InventoryFilters } from './InventoryFilters';
 import { InventorySummaryCards } from './InventorySummaryCards';
@@ -60,12 +69,19 @@ export function InventoryPageContent() {
   const productsQuery = useInventoryProducts();
   const { warehouses, defaultWarehouse } = useInventoryWarehouses();
   const local = useInventoryLocalState();
+  const locations = useLocationStore((state) => state.locations);
+  const fetchLocations = useLocationStore((state) => state.fetchLocations);
+
+  useEffect(() => {
+    void fetchLocations().catch(() => undefined);
+  }, [fetchLocations]);
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [category, setCategory] = useState('all');
   const [availability, setAvailability] = useState('all');
   const [warehouseFilter, setWarehouseFilter] = useState('all');
+  const [locationFilter, setLocationFilter] = useState('all');
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [expandedProductId, setExpandedProductId] = useState<string | null>(null);
@@ -97,12 +113,86 @@ export function InventoryPageContent() {
     () => [
       { label: 'Todas las bodegas', value: 'all' },
       ...warehouses.map((warehouse) => ({
-        label: `${warehouse.code} — ${warehouse.name}`,
+        label:
+          warehouse.name.trim().toLowerCase() === warehouse.code.trim().toLowerCase()
+            ? warehouse.name
+            : `${warehouse.name} — ${warehouse.code}`,
         value: warehouse.id,
       })),
     ],
     [warehouses]
   );
+
+  const warehouseById = useMemo(
+    () => new Map(warehouses.map((warehouse) => [warehouse.id, warehouse])),
+    [warehouses]
+  );
+
+  const locationById = useMemo(
+    () => new Map(locations.map((location) => [location.id, location])),
+    [locations]
+  );
+
+  const locationOptions = useMemo(() => {
+    const activeLocations = locations.filter((loc) => loc.status === 'ACTIVE');
+    const selectedWarehouse =
+      warehouseFilter === 'all' ? undefined : warehouseById.get(warehouseFilter);
+
+    const scoped = selectedWarehouse
+      ? activeLocations.filter((loc) => locationMatchesWarehouse(loc, selectedWarehouse))
+      : activeLocations;
+
+    const sorted = [...scoped].sort((a, b) => {
+      if (warehouseFilter === 'all' && a.warehouseCode !== b.warehouseCode) {
+        return a.warehouseCode.localeCompare(b.warehouseCode);
+      }
+      return a.code.localeCompare(b.code);
+    });
+
+    return [
+      { label: 'Todas las ubicaciones', value: 'all' },
+      ...sorted.map((loc) => ({
+        label:
+          warehouseFilter === 'all'
+            ? `${loc.warehouseCode} · ${loc.code}`
+            : `${loc.code}${loc.zone ? ` — ${loc.zone}` : ''}`,
+        value: loc.id,
+      })),
+    ];
+  }, [locations, warehouseById, warehouseFilter]);
+
+  const skuLocationTerms = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const loc of locations) {
+      for (const line of loc.products) {
+        if (line.physical <= 0 || !line.sku) {
+          continue;
+        }
+        const skuUpper = line.sku.toUpperCase();
+        const terms = map.get(skuUpper) ?? [];
+        terms.push(loc.code, loc.name, loc.zone);
+        map.set(skuUpper, terms);
+      }
+    }
+    return map;
+  }, [locations]);
+
+  const locationSkus = useMemo(() => {
+    if (locationFilter === 'all') {
+      return null;
+    }
+    const loc = locationById.get(locationFilter);
+    if (!loc) {
+      return new Set<string>();
+    }
+    const set = new Set<string>();
+    for (const line of loc.products) {
+      if (line.physical > 0 && line.sku) {
+        set.add(line.sku.toUpperCase());
+      }
+    }
+    return set;
+  }, [locationById, locationFilter]);
 
   const unavailableBySku = useMemo(() => {
     const map: Record<string, number> = {};
@@ -171,6 +261,12 @@ export function InventoryPageContent() {
       if (warehouseFilter !== 'all' && !productHasWarehouse(product, warehouseFilter)) {
         return false;
       }
+      if (
+        locationSkus !== null &&
+        !product.variants.some((variant) => locationSkus.has(variant.sku.toUpperCase()))
+      ) {
+        return false;
+      }
       const reserved = product.variants.reduce(
         (sum, variant) => sum + (local.reservedBySku[variant.sku] ?? 0),
         0
@@ -190,6 +286,9 @@ export function InventoryPageContent() {
         return false;
       }
       if (query) {
+        const locationTerms = product.variants.flatMap(
+          (variant) => skuLocationTerms.get(variant.sku.toUpperCase()) ?? []
+        );
         const haystack = [
           product.name,
           product.sku,
@@ -198,6 +297,7 @@ export function InventoryPageContent() {
           product.subcategory,
           ...product.variants.map((variant) => variant.sku),
           ...product.variants.map((variant) => variant.name),
+          ...locationTerms,
         ]
           .filter(Boolean)
           .join(' ')
@@ -213,8 +313,10 @@ export function InventoryPageContent() {
     category,
     debouncedSearch,
     local.reservedBySku,
+    locationSkus,
     productHasWarehouse,
     products,
+    skuLocationTerms,
     unavailableBySku,
     warehouseFilter,
   ]);
@@ -255,11 +357,28 @@ export function InventoryPageContent() {
     setExpandedProductId(null);
   };
 
+  const handleWarehouseChange = (nextWarehouseId: string) => {
+    setWarehouseFilter(nextWarehouseId);
+    if (locationFilter !== 'all' && nextWarehouseId !== 'all') {
+      const selectedLocation = locationById.get(locationFilter);
+      const nextWarehouse = warehouseById.get(nextWarehouseId);
+      if (
+        !selectedLocation ||
+        !nextWarehouse ||
+        !locationMatchesWarehouse(selectedLocation, nextWarehouse)
+      ) {
+        setLocationFilter('all');
+      }
+    }
+    resetPage();
+  };
+
   const clearFilters = () => {
     setSearch('');
     setCategory('all');
     setAvailability('all');
     setWarehouseFilter('all');
+    setLocationFilter('all');
     resetPage();
   };
 
@@ -267,7 +386,8 @@ export function InventoryPageContent() {
     Boolean(search.trim()) ||
     category !== 'all' ||
     availability !== 'all' ||
-    warehouseFilter !== 'all';
+    warehouseFilter !== 'all' ||
+    locationFilter !== 'all';
 
   const openDetail = (product: InventoryProduct, variant?: InventoryVariant) => {
     const target = variant ?? product.variants[0];
@@ -387,6 +507,7 @@ export function InventoryPageContent() {
 
   const refresh = () => {
     void productsQuery.refetch();
+    void fetchLocations(true).catch(() => undefined);
     local.reloadReservations();
     toast.success('Inventario actualizado.');
   };
@@ -422,53 +543,53 @@ export function InventoryPageContent() {
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-slate-100">
             Inventario
           </h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
+          <p className="mt-1 max-w-md text-sm text-gray-500 dark:text-slate-400">
             Consulta las existencias y ubicaciones de los productos por bodega.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <ContificoStatusBadge />
-          <div className="relative">
-            <Building2 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
-            <select
-              value={warehouseFilter}
-              onChange={(event) => {
-                setWarehouseFilter(event.target.value);
-                resetPage();
-              }}
-              className="h-9 rounded-md border border-gray-200 bg-white pl-8 pr-3 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            >
+        <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0 lg:flex-nowrap">
+          <ContificoStatusBadge showCount={false} className="h-9 px-3.5 text-xs" />
+
+          <Select
+            value={warehouseFilter}
+            onValueChange={handleWarehouseChange}
+          >
+            <SelectTrigger className="h-10 w-[210px] gap-2 rounded-lg border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+              <Warehouse className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+              <span className="min-w-0 flex-1 truncate text-left">
+                <SelectValue />
+              </span>
+            </SelectTrigger>
+            <SelectContent className="max-h-80">
               {warehouseOptions.map((option) => (
-                <option key={option.value} value={option.value}>
+                <SelectItem key={option.value} value={option.value}>
                   {option.label}
-                </option>
+                </SelectItem>
               ))}
-            </select>
-          </div>
+            </SelectContent>
+          </Select>
 
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={exportCsv}
-            className="gap-1.5"
+            className="h-10 gap-2 whitespace-nowrap rounded-lg border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            <Download className="h-3.5 w-3.5" />
+            <Download className="h-4 w-4 text-gray-500 dark:text-slate-400" />
             Exportar
           </Button>
           <Button
             type="button"
-            size="sm"
             onClick={refresh}
-            className="gap-1.5 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+            className="h-10 gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-blue-700 dark:text-slate-100"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className={cn('h-4 w-4', productsQuery.isFetching && 'animate-spin')} />
             Actualizar stock
           </Button>
         </div>
@@ -494,11 +615,14 @@ export function InventoryPageContent() {
           resetPage();
         }}
         warehouse={warehouseFilter}
-        onWarehouseChange={(value) => {
-          setWarehouseFilter(value);
+        onWarehouseChange={handleWarehouseChange}
+        warehouseOptions={warehouseOptions}
+        location={locationFilter}
+        onLocationChange={(value) => {
+          setLocationFilter(value);
           resetPage();
         }}
-        warehouseOptions={warehouseOptions}
+        locationOptions={locationOptions}
         onClear={clearFilters}
         hasFilters={hasFilters}
       />
@@ -565,6 +689,7 @@ export function InventoryPageContent() {
         distributions={local.distributions}
         unavailable={local.unavailable}
         defaultWarehouseId={defaultWarehouseId}
+        selectedWarehouseId={warehouseFilter !== 'all' ? warehouseFilter : null}
         reservedBySku={local.reservedBySku}
         reservations={local.reservations}
         movements={local.movements}

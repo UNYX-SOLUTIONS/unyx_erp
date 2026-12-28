@@ -324,8 +324,8 @@ export function ProductVariantsPanel({
                 <button
                   type="button"
                   onClick={() => setQrVariant(variant)}
-                  title="Generar código QR"
-                  aria-label="Generar código QR"
+                  title="Imprimir código QR"
+                  aria-label="Imprimir código QR"
                   className="rounded p-1.5 text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-slate-800 dark:hover:text-gray-300"
                 >
                   <QrCode className="h-4 w-4" />

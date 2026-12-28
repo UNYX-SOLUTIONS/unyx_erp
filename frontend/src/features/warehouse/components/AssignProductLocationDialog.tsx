@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { ProductThumbnail } from '@/components/ui/product-thumbnail';
 import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
 import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
+import { locationMatchesWarehouse } from '@/features/warehouse/locations/utils/location-warehouse-match';
 import { getApiErrorMessage } from '@/lib/utils';
 
 export interface AssignLocationVariantOption {
@@ -98,14 +99,11 @@ export function AssignProductLocationDialog({
     if (!selectedWarehouse) {
       return [];
     }
-    const code = selectedWarehouse.code.toUpperCase();
-    const city = (selectedWarehouse.city ?? selectedWarehouse.name ?? '').toLowerCase();
     return locations
       .filter(
         (location) =>
           location.status === 'ACTIVE' &&
-          (location.warehouseCode.toUpperCase() === code ||
-            (Boolean(city) && location.warehouseCity.toLowerCase() === city))
+          locationMatchesWarehouse(location, selectedWarehouse)
       )
       .sort((a, b) => a.code.localeCompare(b.code));
   }, [locations, selectedWarehouse]);

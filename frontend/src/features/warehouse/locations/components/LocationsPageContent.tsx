@@ -585,7 +585,7 @@ export function LocationsPageContent({
                             onClick={() => setQrTarget(location)}
                           >
                             <QrCode className="mr-2 h-4 w-4" />
-                            Generar código QR
+                            Imprimir código QR
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem

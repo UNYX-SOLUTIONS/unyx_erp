@@ -36,6 +36,7 @@ import {
   getVariantAllocations,
 } from '@/features/warehouse/inventory/utils/inventory-local';
 import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
+import { locationMatchesWarehouse } from '@/features/warehouse/locations/utils/location-warehouse-match';
 import { getBlockedQuantity } from '../utils/movements-local';
 
 type Step = 1 | 2 | 3;
@@ -181,15 +182,10 @@ export function InventoryTransferSheet({
 
   const warehouseLocations = useMemo(() => {
     if (!warehouse) return [];
-    const codeUpper = warehouse.code.toUpperCase();
-    const cityLower = (warehouse.city ?? '').trim().toLowerCase();
     const skuUpper = selectedVariant?.sku.toUpperCase() ?? '';
     return storeLocations
       .filter(
-        (loc) =>
-          loc.status === 'ACTIVE' &&
-          (loc.warehouseCode.toUpperCase() === codeUpper ||
-            (cityLower.length > 0 && loc.warehouseCity.trim().toLowerCase() === cityLower))
+        (loc) => loc.status === 'ACTIVE' && locationMatchesWarehouse(loc, warehouse)
       )
       .map((loc) => {
         const line = skuUpper

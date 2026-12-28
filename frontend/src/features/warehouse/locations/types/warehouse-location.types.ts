@@ -53,6 +53,7 @@ export interface WarehouseLocationItem {
   id: string;
   code: string;
   name: string;
+  warehouseId?: string;
   warehouseCode: string;
   warehouseCity: string;
   zone: string;
