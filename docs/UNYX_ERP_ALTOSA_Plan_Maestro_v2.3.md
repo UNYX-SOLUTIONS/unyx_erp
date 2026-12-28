@@ -760,7 +760,7 @@ Criterio de aceptación: Casos de inventario y preparación aprobados internamen
 
 ### LOG --- Logística
 
-**LOG-01 · L-01 Despachos y entregas**
+**LOG-01 · L-01 Centro de control**
 
 Dependencias: BOD-04.\
 Criterio de aceptación: Listado logístico consistente.

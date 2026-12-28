@@ -1,0 +1,108 @@
+// frontend/src/features/logistics/types/logistics.types.ts
+
+export type DispatchStatus =
+  | 'TO_SCHEDULE'
+  | 'SCHEDULED'
+  | 'TO_PICK'
+  | 'IN_ROUTE'
+  | 'DELIVERED'
+  | 'INCIDENT';
+
+export type ControlCenterView = 'map' | 'list';
+
+export type PanelTab = 'deliveries' | 'to-schedule' | 'routes';
+
+export type ListStatusFilter = 'ALL' | DispatchStatus;
+
+export interface DispatchProduct {
+  id: string;
+  name: string;
+  sku: string;
+  quantity: number;
+}
+
+export interface DispatchDocument {
+  id: string;
+  label: string;
+}
+
+export interface DispatchActivity {
+  id: string;
+  title: string;
+  description: string;
+  at: string;
+  tone: 'neutral' | 'info' | 'success' | 'warning';
+}
+
+export interface MapPoint {
+  x: number;
+  y: number;
+}
+
+export interface Dispatch {
+  id: string;
+  code: string;
+  orderNumber: string;
+  orderCode: string;
+  clientName: string;
+  phone: string;
+  zone: string;
+  deliveryCity: string;
+  addressLine: string;
+  addressReference: string;
+  date: string;
+  warehouseCode: string;
+  warehouseCity: string;
+  timeWindow: string | null;
+  estimatedArrival: string | null;
+  delayMinutes: number | null;
+  units: number;
+  status: DispatchStatus;
+  teamId: string | null;
+  teamName: string | null;
+  vehicleName: string | null;
+  routeId: string | null;
+  products: DispatchProduct[];
+  documents: DispatchDocument[];
+  activity: DispatchActivity[];
+  mapPosition: MapPoint;
+  mapLabel?: string;
+}
+
+export interface LogisticsRoute {
+  id: string;
+  code: string;
+  name: string;
+  status: 'IN_ROUTE' | 'COMPLETED' | 'PENDING';
+  driverName: string;
+  vehicleName: string;
+  teamId: string;
+  startTime: string;
+  completedStops: number;
+  totalStops: number;
+  nextClient: string;
+  nextZone: string;
+  estimatedArrival: string | null;
+  estimatedDelayMinutes: number | null;
+  locationUpdatedAgo: string | null;
+  locationOutdatedAgo: string | null;
+  date: string;
+  warehouseCode: string;
+  mapPath: string;
+  labelPosition: MapPoint;
+}
+
+export interface ControlCenterKpiCounts {
+  toSchedule: number;
+  scheduled: number;
+  toPick: number;
+  inRoute: number;
+  delayed: number;
+  delivered: number;
+  incident: number;
+}
+
+export interface LogisticsWarehouseOption {
+  code: string;
+  city: string;
+}

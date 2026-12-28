@@ -77,7 +77,7 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Truck,
         permission: 'logistics.view',
         items: [
-          { title: 'Despachos y entregas', href: '/operations/logistics/dispatches', icon: Truck },
+          { title: 'Centro de control', href: '/operations/logistics/control-center', icon: Truck },
           { title: 'Agenda', href: '/operations/logistics/schedule', icon: Calendar },
           { title: 'Incidencias', href: '/operations/logistics/incidents', icon: AlertTriangle },
         ],

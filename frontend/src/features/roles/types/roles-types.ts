@@ -68,7 +68,7 @@ export const MODULE_DESCRIPTIONS: Record<string, string> = {
   warehouses:
     'Inventario, productos, categorías, picking, movimientos, transferencias, conteos y ubicaciones.',
   orders: 'Listado, creación, edición y seguimiento de pedidos.',
-  logistics: 'Despachos y entregas, agenda e incidencias.',
+  logistics: 'Centro de control, agenda e incidencias.',
 };
 
 export const ACTION_LABELS: Record<PermissionAction, string> = {
