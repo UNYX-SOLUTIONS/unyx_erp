@@ -104,6 +104,14 @@ export const listPicking = asyncHandler(async (req: Request, res: Response) => {
   sendSuccess(res, data);
 });
 
+export const getPickingById = asyncHandler(async (req: Request, res: Response) => {
+  const data = await pickingService.getPickingOrderById(
+    actor(req),
+    decodeURIComponent(String(req.params.id ?? ''))
+  );
+  sendSuccess(res, data);
+});
+
 export const syncPicking = asyncHandler(async (req: Request, res: Response) => {
   const data = await pickingService.syncPickingOrders(actor(req), req.body.orders);
   sendSuccess(res, data);
@@ -112,7 +120,17 @@ export const syncPicking = asyncHandler(async (req: Request, res: Response) => {
 export const assignPicking = asyncHandler(async (req: Request, res: Response) => {
   const data = await pickingService.assignPickingResponsible(
     actor(req),
-    String(req.params.id),
+    decodeURIComponent(String(req.params.id ?? '')),
+    req.body
+  );
+  sendSuccess(res, data);
+});
+
+export const updatePickingItem = asyncHandler(async (req: Request, res: Response) => {
+  const data = await pickingService.updatePickingItem(
+    actor(req),
+    decodeURIComponent(String(req.params.id ?? '')),
+    decodeURIComponent(String(req.params.itemId ?? '')),
     req.body
   );
   sendSuccess(res, data);

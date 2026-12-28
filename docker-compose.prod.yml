@@ -61,6 +61,9 @@ services:
       ALTOSA_INTEGRATION_MODE: altosa
       ALTOSA_API_URL: ${ALTOSA_API_URL:?ALTOSA_API_URL requerido}
       ALTOSA_API_KEY: ${ALTOSA_API_KEY:?ALTOSA_API_KEY requerido}
+      CONTIFICO_API_KEY: ${CONTIFICO_API_KEY:-}
+      CONTIFICO_API_URL: ${CONTIFICO_API_URL:-https://api.contifico.com/sistema/api}
+      CONTIFICO_POS_TOKEN: ${CONTIFICO_POS_TOKEN:-}
     networks:
       - unyx-internal
     labels:

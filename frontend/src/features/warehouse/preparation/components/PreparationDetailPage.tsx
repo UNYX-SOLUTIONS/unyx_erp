@@ -2,7 +2,7 @@
 
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -243,6 +243,10 @@ function escapeHtml(value: string): string {
 export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
   const router = useRouter();
   const { warehouses, defaultWarehouse } = useInventoryWarehouses();
+  const warehousesRef = useRef(warehouses);
+  const defaultWarehouseRef = useRef(defaultWarehouse);
+  warehousesRef.current = warehouses;
+  defaultWarehouseRef.current = defaultWarehouse;
   const usersQuery = useTeamUsers();
   const locations = useLocationStore((state) => state.locations);
   const fetchLocations = useLocationStore((state) => state.fetchLocations);
@@ -269,29 +273,51 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
   const loadOrder = useCallback(async () => {
     setLoading(true);
     setNotFound(false);
+
+    const raw = orderId.trim();
+    const rawNoHash = raw.replace(/^#/, '');
+    const matchesTarget = (candidate: PreparationOrder) =>
+      candidate.id === raw ||
+      candidate.code === raw ||
+      candidate.code.replace(/^#/, '') === rawNoHash ||
+      candidate.orderNumber === raw;
+
     try {
-      const serverOrder = await warehouseOpsApi.getPickingOrder(orderId);
-      setOrder(serverOrder);
-      setLocationProgress(readLocationProgress(serverOrder.id));
-      setActivityMap(readPickingActivityMap(serverOrder.id));
-    } catch {
       try {
-        const sessionOrders = readPreparationOrders(warehouses, defaultWarehouse);
-        const raw = orderId.trim();
-        const match = sessionOrders.find(
-          (candidate) =>
-            candidate.id === raw ||
-            candidate.code === raw ||
-            candidate.code.replace(/^#/, '') === raw.replace(/^#/, '')
+        const serverOrder = await warehouseOpsApi.getPickingOrder(orderId);
+        setOrder(serverOrder);
+        setLocationProgress(readLocationProgress(serverOrder.id));
+        setActivityMap(readPickingActivityMap(serverOrder.id));
+        return;
+      } catch {
+        // Fallback: puede ocurrir si el contenedor backend aún no tiene GET /picking/:id
+        // o si la orden solo existe en sessionStorage.
+      }
+
+      try {
+        const serverOrders = await warehouseOpsApi.listPickingOrders();
+        const serverMatch = serverOrders.find(matchesTarget);
+        if (serverMatch) {
+          setOrder(serverMatch);
+          setLocationProgress(readLocationProgress(serverMatch.id));
+          setActivityMap(readPickingActivityMap(serverMatch.id));
+          return;
+        }
+      } catch {
+        // Continúa al fallback de sessionStorage.
+      }
+
+      try {
+        const sessionOrders = readPreparationOrders(
+          warehousesRef.current,
+          defaultWarehouseRef.current
         );
+        const match = sessionOrders.find(matchesTarget);
         if (match) {
           const synced = await warehouseOpsApi
             .syncPickingOrders([match])
             .catch(() => [match]);
-          const found =
-            synced.find(
-              (candidate) => candidate.code === match.code || candidate.id === match.id
-            ) ?? match;
+          const found = synced.find(matchesTarget) ?? match;
           setOrder(found);
           setLocationProgress(readLocationProgress(found.id));
           setActivityMap(readPickingActivityMap(found.id));
@@ -306,7 +332,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
     } finally {
       setLoading(false);
     }
-  }, [defaultWarehouse, orderId, warehouses]);
+  }, [orderId]);
 
   useEffect(() => {
     void loadOrder();
@@ -629,9 +655,16 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
       toast.success(successMessage);
       return true;
     } catch (error) {
-      toast.error(
-        getApiErrorMessage(error, 'No se pudo actualizar el producto de la orden.')
-      );
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (status === 404) {
+        toast.error(
+          'El backend no tiene la ruta actualizada de picking. Reconstruye y reinicia el contenedor (docker compose up -d --build backend).'
+        );
+      } else {
+        toast.error(
+          getApiErrorMessage(error, 'No se pudo actualizar el producto de la orden.')
+        );
+      }
       return false;
     } finally {
       setSaving(false);

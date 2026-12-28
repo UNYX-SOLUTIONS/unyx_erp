@@ -119,7 +119,7 @@ export const syncPickingOrdersSchema = z.object({
         z.object({
           itemId: z.string().optional(),
           productName: z.string().min(1),
-          variantSku: z.string().min(1),
+          variantSku: z.string().default(''),
           authorizedQuantity: z.coerce.number().min(0),
           unitPrice: z.coerce.number().min(0),
         })
@@ -128,11 +128,27 @@ export const syncPickingOrdersSchema = z.object({
   ),
 });
 
+export const pickingIdParamSchema = z.object({
+  id: z.string().min(1),
+});
+
+export const pickingItemParamsSchema = z.object({
+  id: z.string().min(1),
+  itemId: z.string().min(1),
+});
+
 export const assignPickingSchema = z.object({
-  responsibleId: z.string().min(1).nullable(),
+  responsibleId: z.string().min(1).nullable().optional(),
   responsibleName: z.string().nullable().optional(),
   status: z.enum(['PENDING', 'IN_PROGRESS', 'IN_TRANSFER', 'READY', 'COMPLETED', 'CANCELLED']).optional(),
   preparedUnits: z.coerce.number().int().min(0).optional(),
+});
+
+export const updatePickingItemSchema = z.object({
+  preparedQuantity: z.coerce.number().int().min(0).optional(),
+  missingQuantity: z.coerce.number().int().min(0).optional(),
+  locationId: z.string().min(1).nullable().optional(),
+  note: z.string().trim().max(500).optional(),
 });
 
 // ==================== TRANSFERENCIAS ====================
