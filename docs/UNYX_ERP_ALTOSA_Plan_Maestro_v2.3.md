@@ -371,7 +371,7 @@ Criterio de aceptación: Mínimo privilegio verificado.
 -   [ ] CORE-04.05 --- Configurar permisos de asesor, Gerencia, Bodega y Logística; impedir autorizaciones y emisiones no permitidas en backend.
 
 
-**CORE-05 · C-03 Bodegas y ubicaciones**
+**CORE-05 · C-03 Ubicaciones**
 
 Dependencias: CORE-03.\
 Criterio de aceptación: Estructura disponible para inventario.

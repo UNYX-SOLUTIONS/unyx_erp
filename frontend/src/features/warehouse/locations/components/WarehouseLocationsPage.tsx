@@ -41,7 +41,7 @@ export function WarehouseLocationsPage() {
         </Link>
         <span>›</span>
         <span className="font-medium text-gray-600 dark:text-slate-300">
-          Bodegas y ubicaciones
+          Ubicaciones
         </span>
       </nav>
 

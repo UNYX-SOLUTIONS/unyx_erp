@@ -157,7 +157,7 @@ export function InventoryDetailSheet({
             <TabsList className="h-auto w-full justify-start gap-0 rounded-none border-b border-gray-100 bg-transparent p-0 px-6 dark:border-slate-800">
               {[
                 ['stock', 'Existencias'],
-                ['locations', 'Bodegas y ubicaciones'],
+                ['locations', 'Ubicaciones'],
                 ['reservations', 'Reservas'],
                 ['history', 'Historial'],
               ].map(([value, label]) => (

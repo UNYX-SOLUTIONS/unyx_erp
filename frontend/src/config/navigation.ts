@@ -69,7 +69,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { title: 'Movimientos', href: '/operations/warehouse/movements', icon: ArrowLeftRight },
           { title: 'Transferencias', href: '/operations/warehouse/transfers', icon: Truck },
           { title: 'Conteos', href: '/operations/warehouse/counts', icon: Calculator },
-          { title: 'Bodegas y ubicaciones', href: '/operations/warehouse/locations', icon: MapPin },
+          { title: 'Ubicaciones', href: '/operations/warehouse/locations', icon: MapPin },
         ],
       },
       {
