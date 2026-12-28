@@ -13,11 +13,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type {
-  Dispatch,
-  LogisticsRoute,
-  PanelTab,
-} from '../../types/logistics.types';
+import type { Dispatch, LogisticsRoute, PanelTab } from '../../types/logistics.types';
 import { DispatchStatusBadge } from './DispatchStatusBadge';
 
 interface Props {
@@ -89,8 +85,7 @@ export function ControlCenterSidePanel({
     for (const route of routes) {
       if (
         hasPrevious &&
-        (previous[route.id] === undefined ||
-          route.totalStops > previous[route.id])
+        (previous[route.id] === undefined || route.totalStops > previous[route.id])
       ) {
         setExpandedRouteId(route.id);
       }
@@ -120,23 +115,14 @@ export function ControlCenterSidePanel({
       if (list) list.push(dispatch);
     }
     map.forEach((list) => {
-      list.sort(
-        (a: Dispatch, b: Dispatch) =>
-          (a.routeStop ?? 999) - (b.routeStop ?? 999)
-      );
+      list.sort((a: Dispatch, b: Dispatch) => (a.routeStop ?? 999) - (b.routeStop ?? 999));
     });
     return map;
   }, [dispatches, routes]);
 
-  const routeIds = useMemo(
-    () => new Set(routes.map((route) => route.id)),
-    [routes]
-  );
+  const routeIds = useMemo(() => new Set(routes.map((route) => route.id)), [routes]);
   const otherDeliveries = useMemo(
-    () =>
-      deliveries.filter(
-        (dispatch) => !dispatch.routeId || !routeIds.has(dispatch.routeId)
-      ),
+    () => deliveries.filter((dispatch) => !dispatch.routeId || !routeIds.has(dispatch.routeId)),
     [deliveries, routeIds]
   );
 
@@ -146,13 +132,7 @@ export function ControlCenterSidePanel({
       return toSchedule;
     }
     return toSchedule.filter((dispatch) =>
-      [
-        dispatch.clientName,
-        dispatch.code,
-        dispatch.orderNumber,
-        dispatch.orderCode,
-        dispatch.zone,
-      ]
+      [dispatch.clientName, dispatch.code, dispatch.orderNumber, dispatch.orderCode, dispatch.zone]
         .join(' ')
         .toLowerCase()
         .includes(query)
@@ -209,17 +189,12 @@ export function ControlCenterSidePanel({
               const stops = stopsByRoute.get(route.id) ?? [];
               const progress =
                 route.totalStops > 0
-                  ? Math.round(
-                      (route.completedStops / route.totalStops) * 100
-                    )
+                  ? Math.round((route.completedStops / route.totalStops) * 100)
                   : 0;
               const delayedStops = stops.filter(
                 (stop) => stop.delayMinutes && stop.delayMinutes > 0
               ).length;
-              const totalUnits = stops.reduce(
-                (sum, stop) => sum + stop.units,
-                0
-              );
+              const totalUnits = stops.reduce((sum, stop) => sum + stop.units, 0);
               const deliveredUnits = stops
                 .filter((stop) => stop.status === 'DELIVERED')
                 .reduce((sum, stop) => sum + stop.units, 0);
@@ -228,13 +203,11 @@ export function ControlCenterSidePanel({
               return (
                 <div
                   key={route.id}
-                  className="rounded-lg border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"
+                  className="rounded-lg border border-gray-200 bg-white px-3 pt-3 pb-2 dark:border-slate-700 dark:bg-slate-900"
                 >
                   <button
                     type="button"
-                    onClick={() =>
-                      setExpandedRouteId(expanded ? null : route.id)
-                    }
+                    onClick={() => setExpandedRouteId(expanded ? null : route.id)}
                     className="w-full text-left"
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -244,10 +217,6 @@ export function ControlCenterSidePanel({
                           <span className="ml-0.5 text-[10px] font-medium text-gray-400 dark:text-slate-500">
                             {route.code}
                           </span>
-                        </p>
-                        <p className="mt-0.5 flex items-center gap-1 text-[10px] text-gray-500 dark:text-slate-400">
-                          <Truck className="h-3 w-3" />
-                          {route.driverName} · {route.vehicleName}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
@@ -279,9 +248,7 @@ export function ControlCenterSidePanel({
                     {delayedStops > 0 && (
                       <p className="mt-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-300">
                         {delayedStops}{' '}
-                        {delayedStops === 1
-                          ? 'entrega atrasada'
-                          : 'entregas atrasadas'}
+                        {delayedStops === 1 ? 'entrega atrasada' : 'entregas atrasadas'}
                       </p>
                     )}
                     {route.locationUpdatedAgo && (
@@ -290,14 +257,18 @@ export function ControlCenterSidePanel({
                         Ubicación actualizada · {route.locationUpdatedAgo}
                       </p>
                     )}
-                    {!route.locationUpdatedAgo &&
-                      route.locationOutdatedAgo && (
-                        <p className="mt-1 flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-300">
-                          <AlertTriangle className="h-3 w-3" />
-                          Ubicación desactualizada ·{' '}
-                          {route.locationOutdatedAgo}
-                        </p>
-                      )}
+                    {!route.locationUpdatedAgo && route.locationOutdatedAgo && (
+                      <p className="mt-1 flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-300">
+                        <AlertTriangle className="h-3 w-3" />
+                        Ubicación desactualizada · {route.locationOutdatedAgo}
+                      </p>
+                    )}
+                    {/* Poner una linea aqui */}
+                    <div className="my-2 h-px bg-gray-200 dark:bg-slate-700"></div>
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-gray-500 dark:text-slate-400">
+                      <Truck className="h-3 w-3" />
+                      {route.driverName} · {route.vehicleName}
+                    </p>
                   </button>
 
                   {expanded && (
@@ -353,43 +324,29 @@ export function ControlCenterSidePanel({
                                     } de ${stop.units} unidades entregadas · ${
                                       incidentInfo.custodyUnits
                                     } unidad${
-                                      incidentInfo.custodyUnits === 1
-                                        ? ''
-                                        : 'es'
-                                    } pendiente${
-                                      incidentInfo.custodyUnits === 1
-                                        ? ''
-                                        : 's'
-                                    }`
+                                      incidentInfo.custodyUnits === 1 ? '' : 'es'
+                                    } pendiente${incidentInfo.custodyUnits === 1 ? '' : 's'}`
                                   : `${stop.zone} · ${stop.units} unidades`}
                               </p>
                               {delivered && stop.deliveryConfirmation && (
                                 <p className="mt-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-300">
-                                  Hora real de entrega:{' '}
-                                  {stop.deliveryConfirmation.deliveredAt}
+                                  Hora real de entrega: {stop.deliveryConfirmation.deliveredAt}
                                 </p>
                               )}
                               {partialIncident && incidentInfo && (
                                 <p className="mt-1 text-[10px] font-medium text-red-600 dark:text-red-400">
-                                  Motivo: {incidentInfo.type} · Hora de
-                                  registro: {incidentInfo.time}
+                                  Motivo: {incidentInfo.type} · Hora de registro:{' '}
+                                  {incidentInfo.time}
                                 </p>
                               )}
                               {fullIncident && incidentInfo && (
                                 <p className="mt-1 text-[10px] font-medium leading-snug text-red-600 dark:text-red-400">
-                                  Motivo: {incidentInfo.type} ·{' '}
-                                  {incidentInfo.affectedUnits} unidad
-                                  {incidentInfo.affectedUnits === 1
-                                    ? ''
-                                    : 'es'}{' '}
-                                  afectada
-                                  {incidentInfo.affectedUnits === 1
-                                    ? ''
-                                    : 's'}{' '}
-                                  · {incidentInfo.deliveredUnits} unidades
-                                  entregadas · {incidentInfo.custodyUnits}{' '}
-                                  unidades bajo custodia · Hora de registro:{' '}
-                                  {incidentInfo.time}
+                                  Motivo: {incidentInfo.type} · {incidentInfo.affectedUnits} unidad
+                                  {incidentInfo.affectedUnits === 1 ? '' : 'es'} afectada
+                                  {incidentInfo.affectedUnits === 1 ? '' : 's'} ·{' '}
+                                  {incidentInfo.deliveredUnits} unidades entregadas ·{' '}
+                                  {incidentInfo.custodyUnits} unidades bajo custodia · Hora de
+                                  registro: {incidentInfo.time}
                                 </p>
                               )}
                               <p className="mt-1 text-[10px] text-gray-400 dark:text-slate-500">
@@ -400,8 +357,8 @@ export function ControlCenterSidePanel({
                         })
                       )}
                       <p className="pt-1 text-right text-[10px] text-gray-500 dark:text-slate-400">
-                        {totalUnits} unidades programadas · {deliveredUnits}{' '}
-                        entregadas · {pendingUnits} pendientes
+                        {totalUnits} unidades programadas · {deliveredUnits} entregadas ·{' '}
+                        {pendingUnits} pendientes
                       </p>
                     </div>
                   )}
