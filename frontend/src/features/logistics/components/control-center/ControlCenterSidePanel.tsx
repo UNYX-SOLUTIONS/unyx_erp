@@ -276,7 +276,7 @@ export function ControlCenterSidePanel({
                       />
                     </div>
 
-                    {!expanded && delayedStops > 0 && (
+                    {delayedStops > 0 && (
                       <p className="mt-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-300">
                         {delayedStops}{' '}
                         {delayedStops === 1
@@ -284,13 +284,13 @@ export function ControlCenterSidePanel({
                           : 'entregas atrasadas'}
                       </p>
                     )}
-                    {!expanded && route.locationUpdatedAgo && (
+                    {route.locationUpdatedAgo && (
                       <p className="mt-1 flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-300">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         Ubicación actualizada · {route.locationUpdatedAgo}
                       </p>
                     )}
-                    {!expanded && !route.locationUpdatedAgo &&
+                    {!route.locationUpdatedAgo &&
                       route.locationOutdatedAgo && (
                         <p className="mt-1 flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-300">
                           <AlertTriangle className="h-3 w-3" />
@@ -309,6 +309,12 @@ export function ControlCenterSidePanel({
                       ) : (
                         stops.map((stop, index) => {
                           const selected = selectedDispatchId === stop.id;
+                          const delivered = stop.status === 'DELIVERED';
+                          const incident = stop.status === 'INCIDENT';
+                          const partialIncident =
+                            incident &&
+                            Boolean(stop.incidentInfo) &&
+                            (stop.incidentInfo?.deliveredUnits ?? 0) > 0;
                           return (
                             <button
                               key={stop.id}
@@ -318,7 +324,11 @@ export function ControlCenterSidePanel({
                                 'w-full rounded-lg border p-2.5 text-left transition-colors',
                                 selected
                                   ? 'border-blue-500 bg-blue-50/30 ring-1 ring-blue-500 dark:border-blue-500 dark:bg-blue-500/10'
-                                  : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50/60 dark:border-slate-700 dark:hover:border-blue-500/50 dark:hover:bg-slate-800/50'
+                                  : delivered
+                                    ? 'border-emerald-200 bg-emerald-50/40 hover:border-emerald-300 dark:border-emerald-500/30 dark:bg-emerald-500/10'
+                                    : incident
+                                      ? 'border-red-200 bg-red-50/40 hover:border-red-300 dark:border-red-500/30 dark:bg-red-500/10'
+                                      : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50/60 dark:border-slate-700 dark:hover:border-blue-500/50 dark:hover:bg-slate-800/50'
                               )}
                             >
                               <div className="flex items-start justify-between gap-2">
@@ -332,8 +342,34 @@ export function ControlCenterSidePanel({
                                 {stop.clientName}
                               </p>
                               <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
-                                {stop.zone} · {stop.units} unidades
+                                {partialIncident && stop.incidentInfo
+                                  ? `${stop.zone} · ${
+                                      stop.incidentInfo.deliveredUnits
+                                    } de ${stop.units} unidades entregadas · ${
+                                      stop.incidentInfo.custodyUnits
+                                    } unidad${
+                                      stop.incidentInfo.custodyUnits === 1
+                                        ? ''
+                                        : 'es'
+                                    } pendiente${
+                                      stop.incidentInfo.custodyUnits === 1
+                                        ? ''
+                                        : 's'
+                                    }`
+                                  : `${stop.zone} · ${stop.units} unidades`}
                               </p>
+                              {delivered && stop.deliveryConfirmation && (
+                                <p className="mt-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-300">
+                                  Hora real de entrega:{' '}
+                                  {stop.deliveryConfirmation.deliveredAt}
+                                </p>
+                              )}
+                              {partialIncident && stop.incidentInfo && (
+                                <p className="mt-1 text-[10px] font-medium text-red-600 dark:text-red-400">
+                                  Motivo: {stop.incidentInfo.type} · Hora de
+                                  registro: {stop.incidentInfo.time}
+                                </p>
+                              )}
                               <p className="mt-1 text-[10px] text-gray-400 dark:text-slate-500">
                                 {stop.code} · {stop.orderNumber}
                               </p>

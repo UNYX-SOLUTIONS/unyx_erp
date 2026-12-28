@@ -7,6 +7,7 @@ import {
   MOCK_ROUTES,
 } from '../data/control-center.mock';
 import type {
+  DeliveryConfirmationPayload,
   Dispatch,
   DispatchActivity,
   LogisticsRoute,
@@ -26,6 +27,14 @@ export interface ScheduleDeliveryResult {
   route: LogisticsRoute;
 }
 
+export interface DeliveryConfirmationResult {
+  dispatch: Dispatch;
+  partial: boolean;
+  deliveredUnits: number;
+  missingUnits: number;
+  totalUnits: number;
+}
+
 interface ControlCenterState {
   dispatches: Dispatch[];
   routes: LogisticsRoute[];
@@ -34,7 +43,10 @@ interface ControlCenterState {
   ) => ScheduleDeliveryResult | null;
   markReadyForPickup: (dispatchId: string) => void;
   confirmPickup: (dispatchId: string) => void;
-  confirmDelivery: (dispatchId: string) => void;
+  confirmDelivery: (
+    dispatchId: string,
+    payload?: DeliveryConfirmationPayload
+  ) => DeliveryConfirmationResult | null;
   reportDeliveryIncident: (dispatchId: string) => void;
 }
 
@@ -356,49 +368,179 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
       };
     }),
 
-  confirmDelivery: (dispatchId) =>
-    set((state) => {
-      const dispatch = state.dispatches.find(
-        (candidate) => candidate.id === dispatchId
+  confirmDelivery: (dispatchId, payload) => {
+    const state = get();
+    const dispatch = state.dispatches.find(
+      (candidate) => candidate.id === dispatchId
+    );
+    if (!dispatch || dispatch.status !== 'IN_ROUTE') {
+      return null;
+    }
+
+    const totalExpected = dispatch.products.reduce(
+      (sum, product) => sum + product.quantity,
+      0
+    );
+    const deliveredByProduct: Record<string, number> = {};
+    for (const product of dispatch.products) {
+      const requested =
+        payload?.quantities.find((item) => item.productId === product.id)
+          ?.delivered ?? product.quantity;
+      deliveredByProduct[product.id] = Math.max(
+        0,
+        Math.min(product.quantity, Math.trunc(Number(requested) || 0))
       );
-      if (!dispatch || dispatch.status !== 'IN_ROUTE') {
-        return { dispatches: state.dispatches };
-      }
-      const deliveredAt = addMinutesToTime(
-        startTimeOf(dispatch.timeWindow),
-        18
+    }
+    const totalDelivered = dispatch.products.reduce(
+      (sum, product) => sum + (deliveredByProduct[product.id] ?? 0),
+      0
+    );
+    const missingUnits = Math.max(0, totalExpected - totalDelivered);
+    const deliveredAt = addMinutesToTime(
+      startTimeOf(dispatch.timeWindow),
+      18
+    );
+    const recipientName =
+      payload?.recipient.name.trim() || dispatch.clientName;
+    const photos = payload?.evidencePhotos ?? [];
+    const signatureDataUrl = payload?.signatureDataUrl ?? null;
+    const observations = payload?.observations.trim() || null;
+    const evidence = {
+      photoCount: payload ? photos.length : 2,
+      signer: recipientName,
+      signedAt: deliveredAt,
+      photos: photos.map((photo) => ({
+        id: photo.id,
+        label: photo.label,
+        time: photo.time,
+        dataUrl: photo.dataUrl ?? null,
+      })),
+      signatureDataUrl,
+    };
+
+    if (missingUnits > 0) {
+      const affectedProduct = dispatch.products.find(
+        (product) =>
+          (deliveredByProduct[product.id] ?? 0) < product.quantity
       );
-      const entry: DispatchActivity = {
-        id: `${dispatch.id}-delivered-${Date.now()}`,
-        title: 'Entrega completada',
-        description: `El cliente ${dispatch.clientName} recibió ${dispatch.units} unidades.`,
+      const reason = payload?.differenceReason ?? 'Producto dañado';
+      const observation =
+        observations ??
+        'La mercadería presenta diferencias durante la entrega.';
+      const incidentEntry: DispatchActivity = {
+        id: `${dispatch.id}-partial-${Date.now()}`,
+        title: 'Incidencia reportada',
+        description: `Entrega parcial: ${totalDelivered} de ${totalExpected} unidades entregadas. Motivo: ${reason}.`,
         at: `${formatShortDate(dispatch.date)} · ${deliveredAt}`,
-        tone: 'success',
+        tone: 'warning',
       };
-      return {
-        dispatches: state.dispatches.map((candidate) =>
-          candidate.id === dispatchId
-            ? {
-                ...candidate,
-                status: 'DELIVERED',
-                delayMinutes: null,
-                deliveryConfirmation: {
-                  deliveredAt,
-                  deliveredUnits: candidate.units,
-                  receivedBy: candidate.clientName,
-                  deliveredBy: candidate.teamName ?? 'Sin asignar',
-                  evidence: {
-                    photoCount: 2,
-                    signer: candidate.clientName,
-                    signedAt: deliveredAt,
+      const hasInRouteEvent = dispatch.activity.some(
+        (entry) => entry.title === 'Entrega en ruta'
+      );
+      const activity = hasInRouteEvent
+        ? dispatch.activity.map((entry) =>
+            entry.title === 'Entrega en ruta' ? incidentEntry : entry
+          )
+        : [incidentEntry, ...dispatch.activity];
+      const updatedDispatch: Dispatch = {
+        ...dispatch,
+        status: 'INCIDENT',
+        delayMinutes: null,
+        incidentInfo: {
+          type: reason,
+          date: formatNumericDate(dispatch.date),
+          time: deliveredAt,
+          reportedBy: dispatch.teamName ?? 'Sin asignar',
+          observation,
+          deliveredUnits: totalDelivered,
+          custodyUnits: missingUnits,
+          resolutionStatus: 'PENDING',
+          evidence: (
+            photos.length > 0
+              ? photos
+              : [
+                  {
+                    id: `${dispatch.id}-partial-evidence`,
+                    label: affectedProduct?.name ?? 'Evidencia fotográfica',
+                    time: deliveredAt,
                   },
-                },
-                activity: [entry, ...candidate.activity],
-              }
-            : candidate
-        ),
+                ]
+          ).map((photo) => ({
+            id: photo.id,
+            label: photo.label,
+            time: photo.time,
+          })),
+        },
+        deliveryConfirmation: {
+          deliveredAt,
+          deliveredUnits: totalDelivered,
+          receivedBy: recipientName,
+          deliveredBy: dispatch.teamName ?? 'Sin asignar',
+          evidence,
+          observations,
+        },
+        activity,
       };
-    }),
+      set({
+        dispatches: state.dispatches.map((candidate) =>
+          candidate.id === dispatchId ? updatedDispatch : candidate
+        ),
+      });
+      return {
+        dispatch: updatedDispatch,
+        partial: true,
+        deliveredUnits: totalDelivered,
+        missingUnits,
+        totalUnits: totalExpected,
+      };
+    }
+
+    const deliveredEntry: DispatchActivity = {
+      id: `${dispatch.id}-delivered-${Date.now()}`,
+      title: 'Entrega completada',
+      description: `Entrega completada: ${totalDelivered} unidades entregadas a ${recipientName}.`,
+      at: `${formatShortDate(dispatch.date)} · ${deliveredAt}`,
+      tone: 'success',
+    };
+    const updatedDispatch: Dispatch = {
+      ...dispatch,
+      status: 'DELIVERED',
+      delayMinutes: null,
+      deliveryConfirmation: {
+        deliveredAt,
+        deliveredUnits: totalDelivered,
+        receivedBy: recipientName,
+        deliveredBy: dispatch.teamName ?? 'Sin asignar',
+        evidence,
+        observations,
+      },
+      activity: [deliveredEntry, ...dispatch.activity],
+    };
+    const routes = state.routes.map((route) =>
+      route.id === dispatch.routeId
+        ? {
+            ...route,
+            completedStops: Math.min(
+              route.totalStops,
+              route.completedStops + 1
+            ),
+          }
+        : route
+    );
+    set({
+      dispatches: state.dispatches.map((candidate) =>
+        candidate.id === dispatchId ? updatedDispatch : candidate
+      ),
+      routes,
+    });
+    return {
+      dispatch: updatedDispatch,
+      partial: false,
+      deliveredUnits: totalDelivered,
+      missingUnits: 0,
+      totalUnits: totalExpected,
+    };
+  },
 
   reportDeliveryIncident: (dispatchId) =>
     set((state) => {

@@ -47,10 +47,19 @@ export interface DispatchActivity {
   tone: 'neutral' | 'info' | 'success' | 'warning';
 }
 
+export interface DispatchDeliveryEvidencePhoto {
+  id: string;
+  label: string;
+  time: string;
+  dataUrl?: string | null;
+}
+
 export interface DispatchDeliveryEvidence {
   photoCount: number;
   signer: string;
   signedAt: string;
+  photos?: DispatchDeliveryEvidencePhoto[];
+  signatureDataUrl?: string | null;
 }
 
 export interface DispatchDeliveryConfirmation {
@@ -59,6 +68,17 @@ export interface DispatchDeliveryConfirmation {
   receivedBy: string;
   deliveredBy: string;
   evidence: DispatchDeliveryEvidence;
+  observations?: string | null;
+}
+
+export interface DeliveryConfirmationPayload {
+  quantities: Array<{ productId: string; delivered: number }>;
+  evidencePhotos: DispatchDeliveryEvidencePhoto[];
+  recipient: { isClient: boolean; name: string };
+  observations: string;
+  differenceReason: string | null;
+  differenceEvidenceName: string | null;
+  signatureDataUrl: string | null;
 }
 
 export interface DispatchIncidentEvidence {

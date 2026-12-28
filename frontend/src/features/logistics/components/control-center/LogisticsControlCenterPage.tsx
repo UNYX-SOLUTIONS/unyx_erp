@@ -16,11 +16,13 @@ import { useControlCenterStore } from '../../stores/control-center-store';
 import type {
   ControlCenterKpiCounts,
   ControlCenterView,
+  DeliveryConfirmationPayload,
   Dispatch,
   ListStatusFilter,
   PanelTab,
   PrepareDeliveryPayload,
 } from '../../types/logistics.types';
+import { ConfirmDeliverySheet } from './ConfirmDeliverySheet';
 import { ControlCenterFilters } from './ControlCenterFilters';
 import { ControlCenterKpis } from './ControlCenterKpis';
 import { ControlCenterListView } from './ControlCenterListView';
@@ -34,6 +36,9 @@ export function LogisticsControlCenterPage() {
   const routes = useControlCenterStore((state) => state.routes);
   const scheduleDelivery = useControlCenterStore(
     (state) => state.scheduleDelivery
+  );
+  const confirmDelivery = useControlCenterStore(
+    (state) => state.confirmDelivery
   );
 
   const [viewMode, setViewMode] = useState<ControlCenterView>('map');
@@ -55,11 +60,20 @@ export function LogisticsControlCenterPage() {
     routeId: string;
     nonce: number;
   } | null>(null);
+  const [confirmDeliveryId, setConfirmDeliveryId] = useState<string | null>(
+    null
+  );
 
   const detailDispatch = useMemo(
     () =>
       dispatches.find((dispatch) => dispatch.id === detailDispatchId) ?? null,
     [detailDispatchId, dispatches]
+  );
+
+  const confirmDeliveryTarget = useMemo(
+    () =>
+      dispatches.find((dispatch) => dispatch.id === confirmDeliveryId) ?? null,
+    [confirmDeliveryId, dispatches]
   );
 
   const teamOptions = useMemo(
@@ -248,6 +262,50 @@ export function LogisticsControlCenterPage() {
     setFocusRoute({ routeId: dispatch.routeId, nonce: Date.now() });
   };
 
+  const handleConfirmDeliverySubmit = (
+    dispatch: Dispatch,
+    payload: DeliveryConfirmationPayload
+  ) => {
+    const result = confirmDelivery(dispatch.id, payload);
+    if (!result) {
+      toast.error('No se pudo confirmar la entrega.', {
+        description: `${dispatch.code} ya no se encuentra en ruta.`,
+      });
+      return;
+    }
+    setConfirmDeliveryId(null);
+    setDetailDispatchId(null);
+    setRecentlyScheduledId(null);
+    setPanelTab('deliveries');
+    if (dispatch.routeId) {
+      setViewMode('map');
+      setFocusRoute({ routeId: dispatch.routeId, nonce: Date.now() });
+    }
+    if (result.partial) {
+      toast.warning('Entrega parcial registrada', {
+        description: `${dispatch.code} · ${dispatch.clientName}\n${result.deliveredUnits} unidades entregadas · ${result.missingUnits} ${
+          result.missingUnits === 1 ? 'unidad con incidencia' : 'unidades con incidencia'
+        }.`,
+        action: {
+          label: 'Ver incidencia',
+          onClick: () => {
+            setDetailDispatchId(dispatch.id);
+          },
+        },
+      });
+      return;
+    }
+    toast.success('Entrega registrada correctamente', {
+      description: `${dispatch.code} · ${dispatch.clientName}\n${result.deliveredUnits} de ${result.totalUnits} unidades entregadas.`,
+      action: {
+        label: 'Ver comprobante de entrega',
+        onClick: () => {
+          setDetailDispatchId(dispatch.id);
+        },
+      },
+    });
+  };
+
   return (
     <div className="mx-auto max-w-[1600px] space-y-4">
       <nav className="flex flex-wrap items-center gap-1.5 text-xs text-gray-400 dark:text-slate-500">
@@ -348,6 +406,25 @@ export function LogisticsControlCenterPage() {
         }}
         onReprogram={(dispatch) => openPrepareDelivery(dispatch)}
         onViewRoute={handleViewRoute}
+        onConfirmDelivery={(dispatch) => {
+          setDetailDispatchId(null);
+          setConfirmDeliveryId(dispatch.id);
+        }}
+      />
+
+      <ConfirmDeliverySheet
+        dispatch={confirmDeliveryTarget}
+        open={Boolean(confirmDeliveryTarget)}
+        onOpenChange={(next) => {
+          if (!next) {
+            setConfirmDeliveryId(null);
+          }
+        }}
+        onBackToDetail={(dispatch) => {
+          setConfirmDeliveryId(null);
+          setDetailDispatchId(dispatch.id);
+        }}
+        onConfirm={handleConfirmDeliverySubmit}
       />
 
       <PrepareDeliverySheet

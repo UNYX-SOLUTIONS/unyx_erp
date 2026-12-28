@@ -52,6 +52,7 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   onReprogram?: (dispatch: Dispatch) => void;
   onViewRoute?: (dispatch: Dispatch) => void;
+  onConfirmDelivery?: (dispatch: Dispatch) => void;
 }
 
 const ACTIVITY_DOT: Record<string, string> = {
@@ -86,15 +87,13 @@ export function DispatchDetailSheet({
   onOpenChange,
   onReprogram,
   onViewRoute,
+  onConfirmDelivery,
 }: Props) {
   const routes = useControlCenterStore((state) => state.routes);
   const markReadyForPickup = useControlCenterStore(
     (state) => state.markReadyForPickup
   );
   const confirmPickup = useControlCenterStore((state) => state.confirmPickup);
-  const confirmDelivery = useControlCenterStore(
-    (state) => state.confirmDelivery
-  );
   const reportDeliveryIncident = useControlCenterStore(
     (state) => state.reportDeliveryIncident
   );
@@ -663,15 +662,30 @@ export function DispatchDetailSheet({
                     </div>
                     <div className="mt-2 flex items-center gap-2">
                       {Array.from({
-                        length: deliveredConfirmation.evidence.photoCount,
-                      }).map((_, index) => (
-                        <span
-                          key={index}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-gray-200 bg-gray-100 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
-                        >
-                          <Camera className="h-4 w-4" />
-                        </span>
-                      ))}
+                        length: Math.max(
+                          deliveredConfirmation.evidence.photoCount,
+                          deliveredConfirmation.evidence.photos?.length ?? 0
+                        ),
+                      }).map((_, index) => {
+                        const photo =
+                          deliveredConfirmation.evidence.photos?.[index] ?? null;
+                        return (
+                          <span
+                            key={photo?.id ?? index}
+                            className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-100 text-gray-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500"
+                          >
+                            {photo?.dataUrl ? (
+                              <img
+                                src={photo.dataUrl}
+                                alt={photo.label}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <Camera className="h-4 w-4" />
+                            )}
+                          </span>
+                        );
+                      })}
                       <div className="min-w-0 flex-1 rounded-md border border-gray-200 px-2.5 py-1.5 dark:border-slate-700">
                         <p className="text-[9px] text-gray-400 dark:text-slate-500">
                           Firma del receptor
@@ -1017,10 +1031,7 @@ export function DispatchDetailSheet({
                   </Button>
                   <Button
                     size="sm"
-                    onClick={() => {
-                      confirmDelivery(dispatch.id);
-                      toast.success('Entrega confirmada correctamente.');
-                    }}
+                    onClick={() => onConfirmDelivery?.(dispatch)}
                     className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
                   >
                     Confirmar entrega
