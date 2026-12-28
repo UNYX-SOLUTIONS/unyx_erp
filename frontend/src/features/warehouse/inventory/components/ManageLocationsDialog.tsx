@@ -21,6 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { Warehouse } from '@/features/warehouses/types/warehouse-types';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
+import { locationMatchesWarehouse } from '@/features/warehouse/locations/utils/location-warehouse-match';
 import type {
   InventoryProduct,
   InventoryVariant,
@@ -92,14 +93,11 @@ export function ManageLocationsDialog({
     if (!selectedWarehouse) {
       return [];
     }
-    const code = selectedWarehouse.code.toUpperCase();
-    const city = (selectedWarehouse.city ?? selectedWarehouse.name ?? '').toLowerCase();
     return locations
       .filter(
         (location) =>
           location.status === 'ACTIVE' &&
-          (location.warehouseCode.toUpperCase() === code ||
-            location.warehouseCity.toLowerCase() === city)
+          locationMatchesWarehouse(location, selectedWarehouse)
       )
       .sort((a, b) => a.code.localeCompare(b.code));
   }, [locations, selectedWarehouse]);

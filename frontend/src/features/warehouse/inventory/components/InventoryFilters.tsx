@@ -18,6 +18,9 @@ interface Props {
   warehouse: string;
   onWarehouseChange: (value: string) => void;
   warehouseOptions: Array<{ label: string; value: string }>;
+  location: string;
+  onLocationChange: (value: string) => void;
+  locationOptions: Array<{ label: string; value: string }>;
   onClear: () => void;
   hasFilters: boolean;
 }
@@ -33,6 +36,9 @@ export function InventoryFilters({
   warehouse,
   onWarehouseChange,
   warehouseOptions,
+  location,
+  onLocationChange,
+  locationOptions,
   onClear,
   hasFilters,
 }: Props) {
@@ -68,6 +74,13 @@ export function InventoryFilters({
         options={warehouseOptions}
         value={warehouse}
         onChange={onWarehouseChange}
+        className="w-52"
+      />
+      <FilterSelect
+        label="Ubicación"
+        options={locationOptions}
+        value={location}
+        onChange={onLocationChange}
         className="w-52"
       />
       {hasFilters && (

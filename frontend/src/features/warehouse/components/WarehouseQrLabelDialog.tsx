@@ -526,8 +526,8 @@ export function WarehouseQrLabelDialog({
           <div>
             <DialogTitle className="text-base">
               {isProduct
-                ? 'Etiqueta de producto con código QR'
-                : 'Etiqueta con código QR'}
+                ? 'Imprimir código QR del producto'
+                : 'Imprimir código QR'}
             </DialogTitle>
             <DialogDescription className="text-xs">
               {isProduct
@@ -595,7 +595,7 @@ export function WarehouseQrLabelDialog({
               className="gap-1.5 bg-blue-700 text-white hover:bg-blue-800"
             >
               <Printer className="h-3.5 w-3.5" />
-              Imprimir etiqueta
+              Imprimir código QR
             </Button>
           </div>
         </DialogFooter>

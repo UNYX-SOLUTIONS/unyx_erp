@@ -2,7 +2,7 @@
 
 'use client';
 
-import { Eye, MapPin, MoreVertical, QrCode, SlidersHorizontal } from 'lucide-react';
+import { Eye, MoreVertical, QrCode, SlidersHorizontal } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,14 +12,13 @@ import {
 
 interface Props {
   onView: () => void;
-  onManageLocations: () => void;
+  onManageLocations?: () => void;
   onAdjustInventory?: () => void;
   onGenerateQr: () => void;
 }
 
 export function InventoryActions({
   onView,
-  onManageLocations,
   onAdjustInventory,
   onGenerateQr,
 }: Props) {
@@ -45,15 +44,6 @@ export function InventoryActions({
           <Eye className="mr-2 h-4 w-4" />
           Ver detalles
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={(event) => {
-            event.stopPropagation();
-            onManageLocations();
-          }}
-        >
-          <MapPin className="mr-2 h-4 w-4" />
-          Gestionar ubicaciones
-        </DropdownMenuItem>
         {onAdjustInventory && (
           <DropdownMenuItem
             onClick={(event) => {
@@ -72,7 +62,7 @@ export function InventoryActions({
           }}
         >
           <QrCode className="mr-2 h-4 w-4" />
-          Generar código QR
+          Imprimir código QR
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

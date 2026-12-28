@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { useLocationStore } from '@/features/warehouse/locations/stores/location-store';
+import { locationMatchesWarehouse } from '@/features/warehouse/locations/utils/location-warehouse-match';
 import type { Warehouse } from '@/features/warehouses/types/warehouse-types';
 import { cn } from '@/lib/utils';
 import type {
@@ -174,14 +175,9 @@ export function InventoryBlockSheet({
 
   const warehouseLocations = useMemo(() => {
     if (!warehouse) return [];
-    const codeUpper = warehouse.code.toUpperCase();
-    const cityLower = (warehouse.city ?? '').trim().toLowerCase();
     return storeLocations
       .filter(
-        (loc) =>
-          loc.status === 'ACTIVE' &&
-          (loc.warehouseCode.toUpperCase() === codeUpper ||
-            (cityLower.length > 0 && loc.warehouseCity.trim().toLowerCase() === cityLower))
+        (loc) => loc.status === 'ACTIVE' && locationMatchesWarehouse(loc, warehouse)
       )
       .sort((a, b) => a.code.localeCompare(b.code));
   }, [storeLocations, warehouse]);

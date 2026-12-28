@@ -106,7 +106,7 @@ export function ProductActions({ product }: { product: Product }) {
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setQrOpen(true)}>
             <QrCode className="mr-2 h-4 w-4" />
-            Generar código QR
+            Imprimir código QR
           </DropdownMenuItem>
           {!isAnnulled && (
             <DropdownMenuItem onClick={() => setAssignLocationOpen(true)}>

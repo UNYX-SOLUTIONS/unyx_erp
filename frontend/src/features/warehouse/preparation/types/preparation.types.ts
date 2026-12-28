@@ -7,11 +7,20 @@ export type PreparationStatus =
   | 'READY';
 
 export interface PreparationOrderItem {
+  id?: string;
   itemId: string;
+  productId?: string | null;
+  productSku?: string | null;
+  variantId?: string | null;
   productName: string;
   variantSku: string;
+  imageUrl?: string | null;
   authorizedQuantity: number;
+  preparedQuantity?: number;
+  missingQuantity?: number;
   unitPrice: number;
+  locationId?: string | null;
+  locationCode?: string | null;
 }
 
 export interface PreparationOrder {
@@ -31,6 +40,9 @@ export interface PreparationOrder {
   responsibleName: string | null;
   warehouseId: string | null;
   warehouseCode: string | null;
+  warehouseName?: string | null;
+  warehouseCity?: string | null;
+  notes?: string | null;
 }
 
 export interface PreparationLocalState {

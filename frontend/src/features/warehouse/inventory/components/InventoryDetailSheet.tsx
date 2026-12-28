@@ -37,6 +37,7 @@ interface Props {
   distributions: Record<string, Record<string, number>>;
   unavailable?: Record<string, Record<string, number>>;
   defaultWarehouseId: string | null;
+  selectedWarehouseId?: string | null;
   reservedBySku: Record<string, number>;
   reservations: InventoryLocalReservation[];
   movements: InventoryMovement[];
@@ -60,6 +61,7 @@ export function InventoryDetailSheet({
   distributions,
   unavailable = EMPTY_UNAVAILABLE,
   defaultWarehouseId,
+  selectedWarehouseId = null,
   reservedBySku,
   reservations,
   movements,
@@ -192,6 +194,7 @@ export function InventoryDetailSheet({
                   reservedQuantity={reservedQuantity}
                   unavailable={unavailable}
                   movements={movements}
+                  initialWarehouseId={selectedWarehouseId}
                   onManageLocations={(warehouseId) => {
                     setLocationsWarehouseId(warehouseId ?? null);
                     setManageLocationsOpen(true);

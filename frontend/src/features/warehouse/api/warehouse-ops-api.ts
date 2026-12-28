@@ -180,6 +180,13 @@ export const warehouseOpsApi = {
     return response.data.data;
   },
 
+  getPickingOrder: async (id: string) => {
+    const response = await apiClient.get<ApiResponse<PreparationOrder>>(
+      `/api/v1/warehouses/picking/${encodeURIComponent(id)}`
+    );
+    return response.data.data;
+  },
+
   syncPickingOrders: async (orders: PreparationOrder[]) => {
     const response = await apiClient.post<ApiResponse<PreparationOrder[]>>(
       '/api/v1/warehouses/picking/sync',
@@ -191,7 +198,7 @@ export const warehouseOpsApi = {
   assignPicking: async (
     id: string,
     payload: {
-      responsibleId: string | null;
+      responsibleId?: string | null;
       responsibleName?: string | null;
       status?: PreparationOrder['status'];
       preparedUnits?: number;
@@ -199,6 +206,23 @@ export const warehouseOpsApi = {
   ) => {
     const response = await apiClient.patch<ApiResponse<PreparationOrder>>(
       `/api/v1/warehouses/picking/${encodeURIComponent(id)}/assign`,
+      payload
+    );
+    return response.data.data;
+  },
+
+  updatePickingItem: async (
+    orderId: string,
+    itemId: string,
+    payload: {
+      preparedQuantity?: number;
+      missingQuantity?: number;
+      locationId?: string | null;
+      note?: string;
+    }
+  ) => {
+    const response = await apiClient.patch<ApiResponse<PreparationOrder>>(
+      `/api/v1/warehouses/picking/${encodeURIComponent(orderId)}/items/${encodeURIComponent(itemId)}`,
       payload
     );
     return response.data.data;

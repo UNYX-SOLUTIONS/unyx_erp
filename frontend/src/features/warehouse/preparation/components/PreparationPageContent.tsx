@@ -485,7 +485,7 @@ export function PreparationPageContent() {
                     className="cursor-pointer border-b border-gray-100 transition-colors last:border-0 hover:bg-gray-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
                     onClick={() =>
                       router.push(
-                        `/operations/orders/${encodeURIComponent(order.orderNumber)}`
+                        `/operations/warehouse/picking/${encodeURIComponent(order.id)}`
                       )
                     }
                   >
@@ -495,7 +495,7 @@ export function PreparationPageContent() {
                         onClick={(event) => {
                           event.stopPropagation();
                           router.push(
-                            `/operations/orders/${encodeURIComponent(order.orderNumber)}`
+                            `/operations/warehouse/picking/${encodeURIComponent(order.id)}`
                           );
                         }}
                         className="text-left text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
@@ -578,9 +578,7 @@ export function PreparationPageContent() {
                           <DropdownMenuItem
                             onClick={() =>
                               router.push(
-                                `/operations/orders/${encodeURIComponent(
-                                  order.orderNumber
-                                )}`
+                                `/operations/warehouse/picking/${encodeURIComponent(order.id)}`
                               )
                             }
                           >
