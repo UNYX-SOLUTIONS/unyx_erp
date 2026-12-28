@@ -125,3 +125,27 @@ export function formatDateWithWeekday(date: string): string {
     weekday.charAt(0).toUpperCase() + weekday.slice(1);
   return `${capitalized}, ${formatLongDate(date)}`;
 }
+
+export function startTimeOf(timeWindow: string | null): string {
+  if (!timeWindow) {
+    return '09:00';
+  }
+  const [start] = timeWindow.split('-');
+  return start?.trim() || '09:00';
+}
+
+export function addMinutesToTime(time: string, minutes: number): string {
+  const [hours, mins] = time.split(':').map((value) => Number(value));
+  if (!Number.isFinite(hours) || !Number.isFinite(mins)) {
+    return time;
+  }
+  const total = (hours * 60 + mins + minutes + 24 * 60) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(
+    total % 60
+  ).padStart(2, '0')}`;
+}
+
+export function formatNumericDate(date: string): string {
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year}`;
+}

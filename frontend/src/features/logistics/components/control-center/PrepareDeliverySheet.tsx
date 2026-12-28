@@ -192,11 +192,24 @@ export function PrepareDeliverySheet({
     setWarehouseFilter(firstWarehouseCode);
     setSelectedId(initialDispatch?.id ?? null);
     setDate(initialDispatch?.date ?? defaultDate);
-    setTimeFrom('');
-    setTimeTo('');
-    setTeamId(null);
-    setRouteMode('existing');
-    setRouteId(null);
+    if (
+      initialDispatch &&
+      initialDispatch.status === 'SCHEDULED' &&
+      initialDispatch.timeWindow
+    ) {
+      const [start, end] = initialDispatch.timeWindow.split('-');
+      setTimeFrom(start?.trim() ?? '');
+      setTimeTo(end?.trim() ?? '');
+      setTeamId(initialDispatch.teamId);
+      setRouteMode(initialDispatch.routeId ? 'existing' : 'individual');
+      setRouteId(initialDispatch.routeId);
+    } else {
+      setTimeFrom('');
+      setTimeTo('');
+      setTeamId(null);
+      setRouteMode('existing');
+      setRouteId(null);
+    }
     setNotes('');
   }, [defaultDate, initialDispatch, open, warehouses]);
 

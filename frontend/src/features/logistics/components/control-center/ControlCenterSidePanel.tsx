@@ -26,6 +26,7 @@ interface Props {
   dispatches: Dispatch[];
   routes: LogisticsRoute[];
   selectedDispatchId?: string | null;
+  focusRoute?: { routeId: string; nonce: number } | null;
   onSelectDispatch: (dispatch: Dispatch) => void;
   onScheduleDispatch: (dispatch: Dispatch) => void;
   onCreateRoute: () => void;
@@ -67,6 +68,7 @@ export function ControlCenterSidePanel({
   dispatches,
   routes,
   selectedDispatchId,
+  focusRoute,
   onSelectDispatch,
   onScheduleDispatch,
   onCreateRoute,
@@ -74,6 +76,12 @@ export function ControlCenterSidePanel({
   const [scheduleSearch, setScheduleSearch] = useState('');
   const [expandedRouteId, setExpandedRouteId] = useState<string | null>(null);
   const previousTotalsRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    if (focusRoute) {
+      setExpandedRouteId(focusRoute.routeId);
+    }
+  }, [focusRoute]);
 
   useEffect(() => {
     const previous = previousTotalsRef.current;

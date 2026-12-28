@@ -47,6 +47,38 @@ export interface DispatchActivity {
   tone: 'neutral' | 'info' | 'success' | 'warning';
 }
 
+export interface DispatchDeliveryEvidence {
+  photoCount: number;
+  signer: string;
+  signedAt: string;
+}
+
+export interface DispatchDeliveryConfirmation {
+  deliveredAt: string;
+  deliveredUnits: number;
+  receivedBy: string;
+  deliveredBy: string;
+  evidence: DispatchDeliveryEvidence;
+}
+
+export interface DispatchIncidentEvidence {
+  id: string;
+  label: string;
+  time: string;
+}
+
+export interface DispatchIncidentInfo {
+  type: string;
+  date: string;
+  time: string;
+  reportedBy: string;
+  observation: string;
+  deliveredUnits: number;
+  custodyUnits: number;
+  resolutionStatus: 'PENDING' | 'IN_REVIEW' | 'RESOLVED';
+  evidence: DispatchIncidentEvidence[];
+}
+
 export interface MapPoint {
   x: number;
   y: number;
@@ -84,6 +116,8 @@ export interface Dispatch {
   coordinates: LngLat;
   mapLabel?: string;
   routeStop?: number;
+  deliveryConfirmation?: DispatchDeliveryConfirmation | null;
+  incidentInfo?: DispatchIncidentInfo | null;
 }
 
 export interface LogisticsRoute {

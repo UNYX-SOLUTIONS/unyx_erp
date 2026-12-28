@@ -35,7 +35,7 @@ const DOCUMENTS = [
 function buildActivity(
   code: string,
   status: DispatchStatus,
-  delayMinutes: number | null
+  _delayMinutes: number | null
 ): DispatchActivity[] {
   const events: DispatchActivity[] = [
     {
@@ -55,46 +55,106 @@ function buildActivity(
       at: '28 dic 2026 · 08:10',
       tone: 'info',
     });
-    events.push({
-      id: `${code}-departed`,
-      title: 'Salida de bodega',
-      description: 'El pedido salió de Bodega GYE.',
-      at: '28 dic 2026 · 09:40',
-      tone: 'info',
-    });
+
+    if (status === 'SCHEDULED') {
+      events.push({
+        id: `${code}-prepared`,
+        title: 'Preparación completada',
+        description: 'La mercadería está lista para despacho en bodega.',
+        at: '28 dic 2026 · 09:15',
+        tone: 'info',
+      });
+    }
+
+    if (status === 'TO_PICK') {
+      events.push(
+        {
+          id: `${code}-prepared`,
+          title: 'Preparación completada',
+          description: 'La verificación de productos fue completada.',
+          at: '28 dic 2026 · 09:15',
+          tone: 'info',
+        },
+        {
+          id: `${code}-ready`,
+          title: 'Listo para retiro',
+          description: 'La orden está lista para entrega al transportista.',
+          at: '28 dic 2026 · 09:30',
+          tone: 'info',
+        }
+      );
+    }
+
+    if (
+      status === 'IN_ROUTE' ||
+      status === 'DELIVERED' ||
+      status === 'INCIDENT'
+    ) {
+      events.push(
+        {
+          id: `${code}-pickup`,
+          title: 'Retiro de bodega confirmado',
+          description: 'La mercadería fue recibida por el transportista.',
+          at: '28 dic 2026 · 09:40',
+          tone: 'info',
+        }
+      );
+    }
+
+    if (status === 'IN_ROUTE' || status === 'DELIVERED') {
+      events.push({
+        id: `${code}-in-route`,
+        title: 'Entrega en ruta',
+        description: 'El equipo inició el recorrido hacia el destino.',
+        at: '28 dic 2026 · 10:05',
+        tone: 'info',
+      });
+    }
+
+    if (status === 'DELIVERED') {
+      events.push({
+        id: `${code}-delivered`,
+        title: 'Entrega completada',
+        description: 'El cliente recibió el pedido en el domicilio.',
+        at: '28 dic 2026 · 09:05',
+        tone: 'success',
+      });
+    }
+
+    if (status === 'INCIDENT') {
+      events.push({
+        id: `${code}-incident`,
+        title: 'Incidencia reportada',
+        description: 'El equipo reportó una incidencia durante la entrega.',
+        at: '28 dic 2026 · 10:55',
+        tone: 'warning',
+      });
+    }
   }
 
-  if (delayMinutes) {
-    events.push({
-      id: `${code}-delayed`,
-      title: 'Retraso registrado',
-      description: `La entrega presenta un retraso estimado de ${delayMinutes} minutos.`,
-      at: '28 dic 2026 · 10:45',
-      tone: 'warning',
-    });
-  }
+  return events.reverse();
+}
 
-  if (status === 'DELIVERED') {
-    events.push({
-      id: `${code}-delivered`,
-      title: 'Entrega completada',
-      description: 'El cliente recibió el pedido en el domicilio.',
-      at: '28 dic 2026 · 09:05',
-      tone: 'success',
-    });
-  }
+function startTimeOf(timeWindow: string | null): string {
+  if (!timeWindow) return '09:00';
+  const [start] = timeWindow.split('-');
+  return start?.trim() || '09:00';
+}
 
-  if (status === 'INCIDENT') {
-    events.push({
-      id: `${code}-incident`,
-      title: 'Incidencia reportada',
-      description: 'El equipo reportó una incidencia durante la entrega.',
-      at: '28 dic 2026 · 10:55',
-      tone: 'warning',
-    });
+function addMinutes(time: string, minutes: number): string {
+  const [hours, mins] = time.split(':').map((value) => Number(value));
+  if (!Number.isFinite(hours) || !Number.isFinite(mins)) {
+    return time;
   }
+  const total = (hours * 60 + mins + minutes + 24 * 60) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(
+    total % 60
+  ).padStart(2, '0')}`;
+}
 
-  return events;
+function formatNumericDate(date: string): string {
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year}`;
 }
 
 type DispatchSeed = Omit<Dispatch, 'products' | 'documents' | 'activity'> & {
@@ -104,6 +164,8 @@ type DispatchSeed = Omit<Dispatch, 'products' | 'documents' | 'activity'> & {
 };
 
 function createDispatch(seed: DispatchSeed): Dispatch {
+  const deliveredAt = addMinutes(startTimeOf(seed.timeWindow), 5);
+  const incidentTime = addMinutes(startTimeOf(seed.timeWindow), 25);
   return {
     ...seed,
     products: seed.products ?? [
@@ -117,6 +179,39 @@ function createDispatch(seed: DispatchSeed): Dispatch {
     documents: seed.documents ?? DOCUMENTS,
     activity:
       seed.activity ?? buildActivity(seed.code, seed.status, seed.delayMinutes),
+    deliveryConfirmation:
+      seed.deliveryConfirmation ??
+      (seed.status === 'DELIVERED'
+        ? {
+            deliveredAt,
+            deliveredUnits: seed.units,
+            receivedBy: seed.clientName,
+            deliveredBy: seed.teamName ?? 'Sin asignar',
+            evidence: {
+              photoCount: 2,
+              signer: seed.clientName,
+              signedAt: deliveredAt,
+            },
+          }
+        : null),
+    incidentInfo:
+      seed.incidentInfo ??
+      (seed.status === 'INCIDENT'
+        ? {
+            type: 'Cliente no disponible',
+            date: formatNumericDate(seed.date),
+            time: incidentTime,
+            reportedBy: seed.teamName ?? 'Sin asignar',
+            observation:
+              'No fue posible contactar al cliente al llegar al destino.',
+            deliveredUnits: 0,
+            custodyUnits: seed.units,
+            resolutionStatus: 'PENDING',
+            evidence: [
+              { id: `${seed.code}-ev-1`, label: 'Puerta cerrada', time: incidentTime },
+            ],
+          }
+        : null),
   };
 }
 
