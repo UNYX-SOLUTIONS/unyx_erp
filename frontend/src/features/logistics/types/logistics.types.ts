@@ -40,6 +40,14 @@ export interface PrepareDeliveryPayload {
   notes: string;
 }
 
+export interface CreateRoutePayload {
+  name: string;
+  date: string;
+  warehouseCode: string;
+  teamId: string;
+  startTime: string;
+}
+
 export type ListStatusFilter = 'ALL' | DispatchStatus;
 
 export interface DispatchProduct {

@@ -15,6 +15,7 @@ import { useControlCenterStore } from '../../stores/control-center-store';
 import type {
   ControlCenterKpiCounts,
   ControlCenterView,
+  CreateRoutePayload,
   DeliveryConfirmationPayload,
   Dispatch,
   IncidentReportPayload,
@@ -30,6 +31,7 @@ import { ControlCenterKpis } from './ControlCenterKpis';
 import { ControlCenterListView } from './ControlCenterListView';
 import { ControlCenterMap } from './ControlCenterMap';
 import { ControlCenterSidePanel } from './ControlCenterSidePanel';
+import { CreateRouteSheet } from './CreateRouteSheet';
 import { DispatchDetailSheet } from './DispatchDetailSheet';
 import { PrepareDeliverySheet } from './PrepareDeliverySheet';
 import { ReportIncidentSheet } from './ReportIncidentSheet';
@@ -43,6 +45,7 @@ export function LogisticsControlCenterPage() {
   const syncCompletedPickingOrders = useControlCenterStore(
     (state) => state.syncCompletedPickingOrders
   );
+  const createRoute = useControlCenterStore((state) => state.createRoute);
   const scheduleDelivery = useControlCenterStore(
     (state) => state.scheduleDelivery
   );
@@ -126,6 +129,7 @@ export function LogisticsControlCenterPage() {
     useState<ListStatusFilter>('ALL');
   const [detailDispatchId, setDetailDispatchId] = useState<string | null>(null);
   const [prepareOpen, setPrepareOpen] = useState(false);
+  const [createRouteOpen, setCreateRouteOpen] = useState(false);
   const [prepareInitialDispatch, setPrepareInitialDispatch] =
     useState<Dispatch | null>(null);
   const [recentlyScheduledId, setRecentlyScheduledId] = useState<string | null>(
@@ -296,6 +300,17 @@ export function LogisticsControlCenterPage() {
   const highlightedDispatchId =
     detailDispatchId ?? recentlyScheduledId ?? null;
 
+  const defaultRouteDate = useMemo(
+    () =>
+      date ||
+      dispatches.find(
+        (dispatch) => dispatch.status === 'TO_SCHEDULE' && dispatch.date
+      )?.date ||
+      dispatches[0]?.date ||
+      new Date().toISOString().slice(0, 10),
+    [date, dispatches]
+  );
+
   const openPrepareDelivery = (dispatch?: Dispatch | null) => {
     setDetailDispatchId(null);
     setFocusRoute(null);
@@ -318,6 +333,36 @@ export function LogisticsControlCenterPage() {
     setRecentlyScheduledId(null);
     setFocusRoute(null);
     setDetailDispatchId(dispatch.id);
+  };
+
+  const handleCreateRouteSubmit = (payload: CreateRoutePayload) => {
+    const route = createRoute(payload);
+    if (!route) {
+      toast.error('No se pudo crear la ruta.', {
+        description:
+          'Revisa el nombre, la bodega y el equipo seleccionados.',
+      });
+      return;
+    }
+    setCreateRouteOpen(false);
+    setViewMode('map');
+    setPanelTab('deliveries');
+    setDate(payload.date);
+    setWarehouse(payload.warehouseCode);
+    setTeam('all');
+    setSearch('');
+    setDetailDispatchId(null);
+    setRecentlyScheduledId(null);
+    setFocusRoute({ routeId: route.id, nonce: Date.now() });
+    toast.success('Ruta creada correctamente.', {
+      description: `${route.code} · ${route.name} · ${route.driverName}.`,
+      action: {
+        label: 'Programar entrega',
+        onClick: () => {
+          openPrepareDelivery(null);
+        },
+      },
+    });
   };
 
   const handlePrepareConfirm = (payload: PrepareDeliveryPayload) => {
@@ -542,6 +587,7 @@ export function LogisticsControlCenterPage() {
               focusRoute={focusRoute}
               onSelectDispatch={handleSelectDispatch}
               onScheduleDispatch={(dispatch) => openPrepareDelivery(dispatch)}
+              onCreateRoute={() => setCreateRouteOpen(true)}
             />
           </div>
           <div className="order-1 h-[320px] min-h-0 sm:h-[400px] lg:order-2 lg:h-[calc(100vh-320px)] lg:min-h-[560px] lg:max-h-[820px]">
@@ -630,6 +676,21 @@ export function LogisticsControlCenterPage() {
           setDetailDispatchId(dispatch.id);
         }}
         onConfirm={handleRescheduleSubmit}
+      />
+
+      <CreateRouteSheet
+        open={createRouteOpen}
+        onOpenChange={setCreateRouteOpen}
+        warehouses={warehouseOptions}
+        teamOptions={teamOptions}
+        defaultDate={defaultRouteDate}
+        defaultWarehouseCode={
+          warehouse !== 'all' ? warehouse : undefined
+        }
+        defaultTeamId={
+          team !== 'all' && team !== 'unassigned' ? team : undefined
+        }
+        onCreate={handleCreateRouteSubmit}
       />
 
       <PrepareDeliverySheet

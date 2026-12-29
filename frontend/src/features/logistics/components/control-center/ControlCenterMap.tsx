@@ -178,7 +178,9 @@ function ControlCenterSvgMap({
           </div>
         </div>
 
-        {routes.map((route) => {
+        {routes
+          .filter((route) => route.totalStops > 0)
+          .map((route) => {
           const outdated = Boolean(route.locationOutdatedAgo);
           return (
             <div
