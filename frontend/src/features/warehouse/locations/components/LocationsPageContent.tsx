@@ -1,17 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowLeft,
   Box,
   ChevronRight,
   Download,
   Layers,
   List,
   Loader2,
-  Map as MapIcon,
   MapPin,
+  Pencil,
   Plus,
   Search,
   Warehouse,
@@ -24,6 +24,7 @@ import { cn, getApiErrorMessage } from '@/lib/utils';
 import { WarehouseQrLabelDialog } from '@/features/warehouse/components/WarehouseQrLabelDialog';
 import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
 import { useLocationStore } from '../stores/location-store';
+import { useRackLayoutStore } from '../stores/rack-layout-store';
 import type {
   LocationStatus,
   LocationType,
@@ -31,17 +32,41 @@ import type {
 } from '../types/warehouse-location.types';
 import { hasBlockingStockForDeactivation } from '../utils/location-inventory';
 import {
-  findRackGroup,
+  findRackByKey,
   getLocationFillState,
   groupLocationsByZone,
   type LocationFillState,
-  type RackGroup,
 } from '../utils/location-view';
+import {
+  buildRackMetaMap,
+  formatRackLabel,
+  rackMetaKey,
+  type RackMeta,
+} from '../utils/rack-meta';
 import { LocationDeactivateDialog } from './LocationDeactivateDialog';
 import { LocationDeactivationBlockedDialog } from './LocationDeactivationBlockedDialog';
 import { LocationDetailSheet } from './LocationDetailSheet';
 import { LocationFormSheet } from './LocationFormSheet';
 import { LocationReactivateDialog } from './LocationReactivateDialog';
+import { RackDetailPanel } from './RackDetailPanel';
+import { RackDistributionEditor } from './RackDistributionEditor';
+import { RackFormSheet } from './RackFormSheet';
+
+const RackIsometricScene = dynamic(
+  () =>
+    import('./RackIsometricScene').then((mod) => mod.RackIsometricScene),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[360px] flex-col items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900 sm:h-[460px] lg:h-[560px]">
+        <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+        <p className="text-xs text-gray-500 dark:text-slate-400">
+          Cargando vista isométrica...
+        </p>
+      </div>
+    ),
+  }
+);
 
 const LOCATION_TYPE_LABEL: Record<LocationType, string> = {
   RACK: 'Rack',
@@ -52,7 +77,7 @@ const LOCATION_TYPE_LABEL: Record<LocationType, string> = {
 
 const numberFormatter = new Intl.NumberFormat('es-EC');
 
-type ViewMode = 'map' | 'list';
+type ViewMode = 'isometric' | 'list';
 
 function csvCell(value: unknown): string {
   let text = String(value ?? '');
@@ -178,60 +203,6 @@ function LocationCard({
   );
 }
 
-function RackCard({
-  rack,
-  onSelect,
-}: {
-  rack: RackGroup;
-  onSelect: () => void;
-}) {
-  const visibleLocations = rack.locations.slice(0, 6);
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="group rounded-xl border border-gray-200 bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-500/50"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
-            Rack {rack.rack}
-          </p>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
-            {rack.locations.length}{' '}
-            {rack.locations.length === 1 ? 'nivel' : 'niveles'} ·{' '}
-            {numberFormatter.format(rack.units)} unidades
-          </p>
-        </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-gray-300 transition-colors group-hover:text-blue-500 dark:text-slate-600" />
-      </div>
-      <div className="mt-3 flex flex-col gap-1">
-        {visibleLocations.map((location) => {
-          const state = getLocationFillState(location);
-          return (
-            <span
-              key={location.id}
-              title={`${location.code} · ${location.physicalUnits} u.`}
-              className={cn(
-                'h-1.5 w-full rounded-full',
-                STATE_DOT_CLASS[state]
-              )}
-            />
-          );
-        })}
-        {rack.locations.length > visibleLocations.length && (
-          <span className="text-xs text-gray-400 dark:text-slate-500">
-            +{rack.locations.length - visibleLocations.length} niveles
-          </span>
-        )}
-      </div>
-      <p className="mt-3 text-xs text-gray-500 dark:text-slate-400">
-        {rack.stocked} de {rack.locations.length} con existencias
-      </p>
-    </button>
-  );
-}
-
 export function LocationsPageContent({
   initialWarehouseFilter,
 }: {
@@ -264,11 +235,16 @@ export function LocationsPageContent({
   const [statusFilter, setStatusFilter] = useState<'all' | LocationStatus>(
     'all'
   );
-  const [viewMode, setViewMode] = useState<ViewMode>('map');
-  const [selectedRack, setSelectedRack] = useState<{
-    zone: string;
-    rack: string;
-  } | null>(null);
+  const storedRackMetas = useRackLayoutStore((state) => state.racks);
+  const [viewMode, setViewMode] = useState<ViewMode>('isometric');
+  const [selectedRackKey, setSelectedRackKey] = useState<string | null>(
+    null
+  );
+  const [editingDistribution, setEditingDistribution] = useState(false);
+  const [rackEditOpen, setRackEditOpen] = useState(false);
+  const [editingRackMeta, setEditingRackMeta] = useState<RackMeta | null>(
+    null
+  );
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(8);
 
@@ -287,7 +263,7 @@ export function LocationsPageContent({
     if (initialWarehouseFilter) {
       setWarehouseFilter(initialWarehouseFilter);
       setZoneFilter('all');
-      setSelectedRack(null);
+      setSelectedRackKey(null);
       setPageIndex(0);
     }
   }, [initialWarehouseFilter]);
@@ -390,16 +366,61 @@ export function LocationsPageContent({
     [zoneScoped]
   );
 
+  const allRacks = useMemo(
+    () => mapGroups.flatMap((group) => group.racks),
+    [mapGroups]
+  );
+
+  const rackMetas = useMemo(
+    () => buildRackMetaMap(allRacks, storedRackMetas),
+    [allRacks, storedRackMetas]
+  );
+
   const selectedRackGroup = useMemo(
-    () => findRackGroup(mapGroups, selectedRack),
-    [mapGroups, selectedRack]
+    () => findRackByKey(allRacks, selectedRackKey),
+    [allRacks, selectedRackKey]
+  );
+
+  const selectedRackMeta =
+    selectedRackKey !== null
+      ? rackMetas[selectedRackKey] ?? null
+      : null;
+
+  const detailRackMeta =
+    detailLocation &&
+    detailLocation.type === 'RACK' &&
+    detailLocation.rack
+      ? rackMetas[
+          rackMetaKey(
+            detailLocation.warehouseCode,
+            detailLocation.zone,
+            detailLocation.rack
+          )
+        ] ?? null
+      : null;
+
+  const otherLocations = useMemo(
+    () =>
+      zoneScoped.filter(
+        (location) => location.type !== 'RACK' || !location.rack?.trim()
+      ),
+    [zoneScoped]
   );
 
   useEffect(() => {
-    if (selectedRack && !selectedRackGroup) {
-      setSelectedRack(null);
+    if (!selectedRackKey) {
+      return;
     }
-  }, [selectedRack, selectedRackGroup]);
+    if (!allRacks.some((rack) => rack.key === selectedRackKey)) {
+      setSelectedRackKey(null);
+    }
+  }, [allRacks, selectedRackKey]);
+
+  useEffect(() => {
+    if (editingDistribution && mapGroups.length === 0) {
+      setEditingDistribution(false);
+    }
+  }, [editingDistribution, mapGroups]);
 
   const filteredList = useMemo(() => {
     return zoneScoped.filter((location) => {
@@ -439,27 +460,25 @@ export function LocationsPageContent({
     typeFilter !== 'all' ||
     statusFilter !== 'all';
 
-  const totalRacks = mapGroups.reduce(
-    (sum, group) => sum + group.racks.length,
-    0
-  );
-
   const changeWarehouse = (value: string) => {
     setWarehouseFilter(value);
     setZoneFilter('all');
-    setSelectedRack(null);
+    setSelectedRackKey(null);
+    setEditingDistribution(false);
     resetPage();
   };
 
   const changeZone = (value: string) => {
     setZoneFilter(value);
-    setSelectedRack(null);
+    setSelectedRackKey(null);
+    setEditingDistribution(false);
     resetPage();
   };
 
   const changeSearch = (value: string) => {
     setSearch(value);
-    setSelectedRack(null);
+    setSelectedRackKey(null);
+    setEditingDistribution(false);
     resetPage();
   };
 
@@ -468,8 +487,36 @@ export function LocationsPageContent({
     setZoneFilter('all');
     setTypeFilter('all');
     setStatusFilter('all');
-    setSelectedRack(null);
+    setSelectedRackKey(null);
     resetPage();
+  };
+
+  const handleOpenDistributionEditor = () => {
+    let targetZone = zoneFilter;
+    if (targetZone === 'all') {
+      if (mapGroups.length !== 1) {
+        toast('Selecciona una zona para editar su distribución.');
+        return;
+      }
+      targetZone = mapGroups[0].zone;
+    }
+    const targetGroup = mapGroups.find(
+      (group) => group.zone === targetZone
+    );
+    if (!targetGroup) {
+      toast('No hay ubicaciones en la zona seleccionada.');
+      return;
+    }
+    setSearch('');
+    setSelectedRackKey(null);
+    setViewMode('isometric');
+    setZoneFilter(targetZone);
+    setEditingDistribution(true);
+  };
+
+  const openRackEditor = (meta: RackMeta) => {
+    setEditingRackMeta(meta);
+    setRackEditOpen(true);
   };
 
   const openLocation = (location: WarehouseLocationItem) => {
@@ -599,197 +646,6 @@ export function LocationsPageContent({
       : warehouseOptions.find((option) => option.value === warehouseFilter)
           ?.label ?? warehouseFilter;
 
-  const renderRackDetail = (rack: RackGroup) => (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <button
-            type="button"
-            onClick={() => setSelectedRack(null)}
-            className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Volver a la vista general
-          </button>
-          <h2 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
-            Rack {rack.rack}
-          </h2>
-          <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
-            {rack.zone}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2 text-sm">
-          <span className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-gray-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-            {rack.locations.length}{' '}
-            {rack.locations.length === 1 ? 'nivel' : 'niveles'}
-          </span>
-          <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
-            {numberFormatter.format(rack.units)} unidades
-          </span>
-          <span className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-gray-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-            {rack.variants} variantes
-          </span>
-        </div>
-      </div>
-
-      <div className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:p-5">
-        <div className="mx-auto h-1.5 max-w-3xl rounded-full bg-gray-200 dark:bg-slate-700" />
-        <div className="mx-auto mt-3 max-w-3xl space-y-2.5">
-          {rack.locations.map((location) => {
-            const state = getLocationFillState(location);
-            return (
-              <div key={location.id} className="flex items-center gap-3">
-                <div className="w-9 shrink-0 text-center">
-                  <p className="text-xs font-semibold uppercase text-gray-400 dark:text-slate-500">
-                    {location.level ? `N${location.level}` : '—'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openLocation(location)}
-                  className={cn(
-                    'flex min-w-0 flex-1 items-center gap-3 rounded-xl border-2 px-4 py-3.5 text-left transition-all hover:shadow-sm',
-                    STATE_CARD_CLASS[state]
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'h-2.5 w-2.5 shrink-0 rounded-full',
-                      STATE_DOT_CLASS[state]
-                    )}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-mono text-sm font-semibold text-gray-900 dark:text-slate-100">
-                      {location.code}
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-gray-500 dark:text-slate-400">
-                      {location.name || LOCATION_TYPE_LABEL[location.type]}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-sm font-semibold text-gray-800 dark:text-slate-200">
-                      {numberFormatter.format(location.physicalUnits)} u.
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-slate-400">
-                      {location.storedVariants}{' '}
-                      {location.storedVariants === 1 ? 'variante' : 'variantes'}
-                    </p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-gray-300 dark:text-slate-600" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-        <div className="mx-auto mt-3 h-1.5 max-w-3xl rounded-full bg-gray-200 dark:bg-slate-700" />
-      </div>
-      <p className="text-center text-xs text-gray-400 dark:text-slate-500">
-        Selecciona un nivel para ver el detalle de la ubicación y su
-        mercadería.
-      </p>
-    </div>
-  );
-
-  const renderOverview = () => (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
-            Distribución por zonas
-          </h2>
-          <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
-            Selecciona un rack para ver sus niveles o una ubicación para ver su
-            mercadería.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Con existencias
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-gray-300 dark:bg-slate-600" />
-            Vacía
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-gray-400 dark:bg-slate-500" />
-            Inactiva
-          </span>
-        </div>
-      </div>
-
-      {mapGroups.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center dark:border-slate-700 dark:bg-slate-900">
-          <MapPin className="mx-auto mb-3 h-8 w-8 text-gray-300 dark:text-slate-600" />
-          <p className="text-sm font-medium text-gray-700 dark:text-slate-200">
-            No hay ubicaciones para los filtros seleccionados.
-          </p>
-          <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
-            Cambia la bodega o la zona, o crea una nueva ubicación.
-          </p>
-        </div>
-      ) : (
-        mapGroups.map((group) => (
-          <section
-            key={group.zone}
-            className="rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:p-5"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h3 className="text-base font-semibold text-gray-900 dark:text-slate-100">
-                  {group.zone}
-                </h3>
-                <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
-                  {group.racks.length}{' '}
-                  {group.racks.length === 1 ? 'rack' : 'racks'} ·{' '}
-                  {group.locationsCount} ubicaciones ·{' '}
-                  {numberFormatter.format(group.units)} unidades
-                </p>
-              </div>
-              <span className="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
-                {group.stocked} con existencias
-              </span>
-            </div>
-
-            {group.racks.length > 0 && (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                {group.racks.map((rack) => (
-                  <RackCard
-                    key={rack.key}
-                    rack={rack}
-                    onSelect={() =>
-                      setSelectedRack({
-                        zone: group.zone,
-                        rack: rack.rack,
-                      })
-                    }
-                  />
-                ))}
-              </div>
-            )}
-
-            {group.otherLocations.length > 0 && (
-              <div className="mt-4">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-                  Otras áreas
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                  {group.otherLocations.map((location) => (
-                    <LocationCard
-                      key={location.id}
-                      location={location}
-                      onOpen={openLocation}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-        ))
-      )}
-    </div>
-  );
-
   return (
     <div className="mx-auto max-w-[1600px] space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -803,6 +659,14 @@ export function LocationsPageContent({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={handleOpenDistributionEditor}
+            className="h-10 gap-2 text-sm"
+          >
+            <Pencil className="h-4 w-4" />
+            Editar distribución
+          </Button>
           <Button
             variant="outline"
             onClick={exportCsv}
@@ -900,20 +764,26 @@ export function LocationsPageContent({
           <div className="inline-flex w-full rounded-md border border-gray-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900 sm:ml-auto sm:w-auto">
             <button
               type="button"
-              onClick={() => setViewMode('map')}
+              onClick={() => {
+                setViewMode('isometric');
+                setEditingDistribution(false);
+              }}
               className={cn(
                 'inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded px-3 text-sm font-medium transition-colors sm:flex-none',
-                viewMode === 'map'
+                viewMode === 'isometric'
                   ? 'bg-blue-600 text-white'
                   : 'text-gray-600 hover:bg-gray-50 dark:text-slate-300 dark:hover:bg-slate-800'
               )}
             >
-              <MapIcon className="h-4 w-4" />
-              Mapa
+              <Box className="h-4 w-4" />
+              Isométrica
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('list')}
+              onClick={() => {
+                setViewMode('list');
+                setEditingDistribution(false);
+              }}
               className={cn(
                 'inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded px-3 text-sm font-medium transition-colors sm:flex-none',
                 viewMode === 'list'
@@ -979,7 +849,20 @@ export function LocationsPageContent({
             Cargando ubicaciones...
           </p>
         </div>
-      ) : viewMode === 'map' ? (
+      ) : editingDistribution && mapGroups[0] ? (
+        <RackDistributionEditor
+          racks={allRacks}
+          metas={rackMetas}
+          warehouseCode={mapGroups[0].warehouseCode}
+          warehouseCity={mapGroups[0].warehouseCity}
+          zone={mapGroups[0].zone}
+          onClose={() => setEditingDistribution(false)}
+          onSaved={() => {
+            setEditingDistribution(false);
+            void fetchLocations(true).catch(() => undefined);
+          }}
+        />
+      ) : viewMode === 'isometric' ? (
         <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[330px_minmax(0,1fr)]">
           <aside className="hidden lg:block">
             <div className="sticky top-4 max-h-[calc(100vh-220px)] overflow-y-auto rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
@@ -988,12 +871,12 @@ export function LocationsPageContent({
               </p>
               <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
                 {mapGroups.length}{' '}
-                {mapGroups.length === 1 ? 'zona' : 'zonas'} · {totalRacks}{' '}
-                {totalRacks === 1 ? 'rack' : 'racks'}
+                {mapGroups.length === 1 ? 'zona' : 'zonas'} ·{' '}
+                {allRacks.length} {allRacks.length === 1 ? 'rack' : 'racks'}
               </p>
               <div className="mt-4 space-y-4">
                 {mapGroups.map((group) => (
-                  <div key={group.zone}>
+                  <div key={group.key}>
                     <p className="px-1 text-sm font-semibold text-gray-800 dark:text-slate-200">
                       {group.zone}
                     </p>
@@ -1006,17 +889,13 @@ export function LocationsPageContent({
                       <div className="mt-2 space-y-1.5">
                         {group.racks.map((rack) => {
                           const isSelected =
-                            selectedRack?.zone === group.zone &&
-                            selectedRack.rack === rack.rack;
+                            selectedRackKey === rack.key;
                           return (
                             <button
                               key={rack.key}
                               type="button"
                               onClick={() =>
-                                setSelectedRack({
-                                  zone: group.zone,
-                                  rack: rack.rack,
-                                })
+                                setSelectedRackKey(rack.key)
                               }
                               className={cn(
                                 'flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors',
@@ -1035,7 +914,9 @@ export function LocationsPageContent({
                                   )}
                                 />
                                 <span className="truncate text-sm font-medium text-gray-800 dark:text-slate-200">
-                                  Rack {rack.rack}
+                                  {formatRackLabel(
+                                    rackMetas[rack.key]?.rack ?? rack.rack
+                                  )}
                                 </span>
                               </span>
                               <span className="shrink-0 text-xs text-gray-500 dark:text-slate-400">
@@ -1052,7 +933,7 @@ export function LocationsPageContent({
             </div>
           </aside>
 
-          <section className="min-w-0">
+          <section className="min-w-0 space-y-4">
             {query ? (
               <div className="space-y-4">
                 <div>
@@ -1090,10 +971,42 @@ export function LocationsPageContent({
                   </div>
                 )}
               </div>
-            ) : selectedRackGroup ? (
-              renderRackDetail(selectedRackGroup)
+            ) : selectedRackGroup && selectedRackMeta ? (
+              <RackDetailPanel
+                rack={selectedRackGroup}
+                meta={selectedRackMeta}
+                onBack={() => setSelectedRackKey(null)}
+                onSelectLocation={openLocation}
+                onEditRack={() => openRackEditor(selectedRackMeta)}
+                onShowQr={(location) => setQrTarget(location)}
+              />
             ) : (
-              renderOverview()
+              <>
+                <RackIsometricScene
+                  racks={allRacks}
+                  metas={rackMetas}
+                  onSelectRack={(key) => setSelectedRackKey(key)}
+                  contextLabel={`${warehouseContext}${
+                    zoneFilter !== 'all' ? ` · ${zoneFilter}` : ''
+                  }`}
+                />
+                {otherLocations.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                      Otras áreas
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {otherLocations.map((location) => (
+                        <LocationCard
+                          key={location.id}
+                          location={location}
+                          onOpen={openLocation}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </div>
@@ -1231,6 +1144,7 @@ export function LocationsPageContent({
 
       <LocationDetailSheet
         location={detailLocation}
+        rackMeta={detailRackMeta}
         open={Boolean(detailLocation)}
         onOpenChange={(next) => {
           if (!next) {
@@ -1241,6 +1155,27 @@ export function LocationsPageContent({
         onToggleStatus={handleStatusAction}
         onShowQr={(location) => setQrTarget(location)}
         onOpenFullPage={openFullPage}
+      />
+
+      <RackFormSheet
+        open={rackEditOpen}
+        onOpenChange={(next) => {
+          setRackEditOpen(next);
+          if (!next) {
+            setEditingRackMeta(null);
+          }
+        }}
+        mode="edit"
+        warehouseCode={editingRackMeta?.warehouseCode ?? ''}
+        warehouseCity={
+          locations.find(
+            (location) =>
+              location.warehouseCode === editingRackMeta?.warehouseCode
+          )?.warehouseCity ?? ''
+        }
+        zone={editingRackMeta?.zone ?? ''}
+        existingRackCodes={[]}
+        initialRack={editingRackMeta}
       />
 
       <LocationFormSheet

@@ -22,10 +22,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
 import { useLocationStore } from '../stores/location-store';
+import { useRackLayoutStore } from '../stores/rack-layout-store';
 import type {
   LocationType,
   WarehouseLocationItem,
 } from '../types/warehouse-location.types';
+import {
+  getLocationDimensions,
+  normalizeRackCode,
+  rackMetaKey,
+  sortRackLevels,
+  type RackLevelMeta,
+  type RackMeta,
+} from '../utils/rack-meta';
 
 interface Props {
   open: boolean;
@@ -154,6 +163,8 @@ export function LocationFormSheet({
   const locations = useLocationStore((state) => state.locations);
   const addLocation = useLocationStore((state) => state.addLocation);
   const updateLocation = useLocationStore((state) => state.updateLocation);
+  const rackMetas = useRackLayoutStore((state) => state.racks);
+  const upsertRack = useRackLayoutStore((state) => state.upsertRack);
   const warehousesQuery = useWarehouses({ page: 1, limit: 100, status: 'ACTIVE' });
   const warehouseList =
     warehousesQuery.data?.data.items && warehousesQuery.data.data.items.length > 0
@@ -178,6 +189,11 @@ export function LocationFormSheet({
   const [codeTouched, setCodeTouched] = useState(false);
   const [name, setName] = useState('');
   const [observations, setObservations] = useState('');
+  const [dimWidth, setDimWidth] = useState(4);
+  const [dimDepth, setDimDepth] = useState(1.5);
+  const [dimHeight, setDimHeight] = useState(1);
+  const [dimMaxWeight, setDimMaxWeight] = useState(500);
+  const [dimOccupancyLimit, setDimOccupancyLimit] = useState(100);
 
   useEffect(() => {
     if (!open) {
@@ -199,6 +215,22 @@ export function LocationFormSheet({
       setCodeTouched(true);
       setName(location.name);
       setObservations(location.observations);
+      const storedMeta =
+        location.type === 'RACK' && location.rack
+          ? rackMetas[
+              rackMetaKey(
+                location.warehouseCode,
+                location.zone,
+                location.rack
+              )
+            ]
+          : undefined;
+      const dims = getLocationDimensions(location, storedMeta ?? null);
+      setDimWidth(dims.width);
+      setDimDepth(dims.depth);
+      setDimHeight(dims.height);
+      setDimMaxWeight(dims.maxWeight);
+      setDimOccupancyLimit(dims.occupancyLimit);
       return;
     }
     const defaultCode = warehouseList[0]?.code ?? 'GYE';
@@ -218,7 +250,12 @@ export function LocationFormSheet({
     setCodeTouched(false);
     setName('');
     setObservations('');
-  }, [location, locations, mode, open, warehouseList]);
+    setDimWidth(4);
+    setDimDepth(1.5);
+    setDimHeight(1);
+    setDimMaxWeight(500);
+    setDimOccupancyLimit(100);
+  }, [location, locations, mode, open, rackMetas, warehouseList]);
 
   const zoneOptions = useMemo(() => {
     const zones = new Set<string>(ZONES);
@@ -339,18 +376,30 @@ export function LocationFormSheet({
       return;
     }
     const matchedWh = warehouseList.find((w) => w.code === warehouseCode);
+    const normalizedRack =
+      type === 'RACK' ? normalizeRackCode(rack) : '';
     const input = {
       ...(matchedWh?.id ? { warehouseId: matchedWh.id } : {}),
       warehouseCode,
       warehouseCity: cityFor(warehouseCode),
       type,
       zone,
-      rack: type === 'RACK' ? rack : '',
+      rack: normalizedRack,
       level: level.trim(),
       code: trimmedCode,
       name,
       observations,
     };
+    const slots =
+      locations.filter(
+        (candidate) =>
+          candidate.id !== location?.id &&
+          candidate.type === 'RACK' &&
+          candidate.warehouseCode === warehouseCode &&
+          candidate.zone === zone &&
+          normalizeRackCode(candidate.rack) === normalizedRack &&
+          candidate.level.trim() === level.trim()
+      ).length + 1;
     setSubmitting(true);
     try {
       if (mode === 'edit' && location) {
@@ -361,6 +410,53 @@ export function LocationFormSheet({
         toast.success('Ubicación creada correctamente', {
           description: `La ubicación ${created.code} ha sido registrada en la bodega ${created.warehouseCity} — ${created.warehouseCode}.`,
         });
+      }
+      if (type === 'RACK' && normalizedRack) {
+        const metaKey = rackMetaKey(warehouseCode, zone, normalizedRack);
+        const existingMeta = rackMetas[metaKey];
+        const levelValue = level.trim() || '01';
+        const levelConfig: RackLevelMeta = {
+          level: levelValue,
+          height: dimHeight > 0 ? dimHeight : 1,
+          maxWeight: Math.max(0, dimMaxWeight),
+          occupancyLimit: Math.min(
+            100,
+            Math.max(1, dimOccupancyLimit)
+          ),
+          slots,
+        };
+        const levels = sortRackLevels(
+          [
+            ...(existingMeta?.levels.filter(
+              (candidate) => candidate.level !== levelValue
+            ) ?? []),
+            levelConfig,
+          ],
+          true
+        );
+        const widthValue = dimWidth > 0 ? dimWidth : 4;
+        const depthValue = dimDepth > 0 ? dimDepth : 1.5;
+        const meta: RackMeta = existingMeta
+          ? {
+              ...existingMeta,
+              width: widthValue,
+              depth: depthValue,
+              levels,
+            }
+          : {
+              key: metaKey,
+              warehouseCode,
+              zone,
+              rack: normalizedRack,
+              name: name.trim(),
+              observations: observations.trim(),
+              status: 'ACTIVE',
+              width: widthValue,
+              depth: depthValue,
+              levels,
+              layout: { x: 50, y: 50, rotation: 0 },
+            };
+        upsertRack(meta);
       }
       onOpenChange(false);
     } catch (error) {
@@ -495,6 +591,122 @@ export function LocationFormSheet({
               </div>
             </div>
           </section>
+
+          {type === 'RACK' && (
+            <section className="space-y-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                Dimensiones útiles
+              </p>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <FieldLabel htmlFor="location-width" required>
+                    Ancho (m)
+                  </FieldLabel>
+                  <Input
+                    id="location-width"
+                    type="number"
+                    min={0.5}
+                    max={12}
+                    step={0.1}
+                    value={dimWidth}
+                    onChange={(event) =>
+                      setDimWidth(Number(event.target.value) || 0)
+                    }
+                    className="h-10 text-sm"
+                  />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="location-depth" required>
+                    Profundidad (m)
+                  </FieldLabel>
+                  <Input
+                    id="location-depth"
+                    type="number"
+                    min={0.5}
+                    max={6}
+                    step={0.1}
+                    value={dimDepth}
+                    onChange={(event) =>
+                      setDimDepth(Number(event.target.value) || 0)
+                    }
+                    className="h-10 text-sm"
+                  />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="location-height" required>
+                    Altura útil (m)
+                  </FieldLabel>
+                  <Input
+                    id="location-height"
+                    type="number"
+                    min={0.1}
+                    max={5}
+                    step={0.05}
+                    value={dimHeight}
+                    onChange={(event) =>
+                      setDimHeight(Number(event.target.value) || 0)
+                    }
+                    className="h-10 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-4 py-3 text-sm dark:border-blue-500/30 dark:bg-blue-500/10">
+                <span className="text-gray-600 dark:text-slate-300">
+                  Capacidad volumétrica calculada automáticamente
+                </span>
+                <span className="font-semibold text-blue-700 dark:text-blue-200">
+                  {Number(
+                    (
+                      Math.max(0, dimWidth) *
+                      Math.max(0, dimDepth) *
+                      Math.max(0, dimHeight)
+                    ).toFixed(2)
+                  )}{' '}
+                  m³
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <FieldLabel htmlFor="location-max-weight">
+                    Peso máximo soportado (kg)
+                  </FieldLabel>
+                  <Input
+                    id="location-max-weight"
+                    type="number"
+                    min={0}
+                    step={10}
+                    value={dimMaxWeight}
+                    onChange={(event) =>
+                      setDimMaxWeight(Number(event.target.value) || 0)
+                    }
+                    className="h-10 text-sm"
+                  />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="location-occupancy-limit">
+                    Límite operativo de ocupación (%)
+                  </FieldLabel>
+                  <Input
+                    id="location-occupancy-limit"
+                    type="number"
+                    min={1}
+                    max={100}
+                    step={1}
+                    value={dimOccupancyLimit}
+                    onChange={(event) =>
+                      setDimOccupancyLimit(
+                        Math.min(
+                          100,
+                          Math.max(1, Number(event.target.value) || 1)
+                        )
+                      )
+                    }
+                    className="h-10 text-sm"
+                  />
+                </div>
+              </div>
+            </section>
+          )}
 
           <section className="space-y-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">

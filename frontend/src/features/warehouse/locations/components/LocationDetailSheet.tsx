@@ -28,9 +28,14 @@ import type {
   WarehouseLocationItem,
 } from '../types/warehouse-location.types';
 import { getLocationTotals } from '../utils/location-inventory';
+import {
+  getLocationDimensions,
+  type RackMeta,
+} from '../utils/rack-meta';
 
 interface Props {
   location: WarehouseLocationItem | null;
+  rackMeta?: RackMeta | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onEdit: (location: WarehouseLocationItem) => void;
@@ -160,6 +165,7 @@ function InfoBlock({ label, children }: { label: string; children: ReactNode }) 
 
 export function LocationDetailSheet({
   location,
+  rackMeta,
   open,
   onOpenChange,
   onEdit,
@@ -179,6 +185,7 @@ export function LocationDetailSheet({
 
   const active = location.status === 'ACTIVE';
   const totals = getLocationTotals(location);
+  const dimensions = getLocationDimensions(location, rackMeta ?? null);
   const reversedActivity = [...location.activity].reverse();
   const tabs: Array<{ value: DetailTab; label: string; count: number }> = [
     {
@@ -255,6 +262,43 @@ export function LocationDetailSheet({
               value={totals.available}
               tone="success"
             />
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-blue-100 bg-blue-50/40 p-4 dark:border-blue-500/30 dark:bg-blue-500/10 sm:grid-cols-4">
+            <div>
+              <p className="text-xs text-gray-500 dark:text-slate-400">
+                Capacidad útil
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-blue-700 dark:text-blue-200">
+                {numberFormatter.format(Number(dimensions.volume.toFixed(2)))}{' '}
+                m³
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 dark:text-slate-400">
+                Dimensiones
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
+                {dimensions.width} × {dimensions.depth} ×{' '}
+                {dimensions.height} m
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 dark:text-slate-400">
+                Peso máximo
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
+                {numberFormatter.format(dimensions.maxWeight)} kg
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500 dark:text-slate-400">
+                Límite de ocupación
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
+                {dimensions.occupancyLimit}%
+              </p>
+            </div>
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-4 dark:border-slate-700 sm:grid-cols-2">
