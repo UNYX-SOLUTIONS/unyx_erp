@@ -264,7 +264,7 @@ export function InventoryLocationsTab({
           Sin bodegas asignadas
         </p>
         <p className="mt-1 max-w-sm text-xs text-gray-500 dark:text-slate-400">
-          Distribuye las existencias físicas de esta variante para ver sus ubicaciones.
+          Distribuye las existencias físicas de esta variante para ver sus Secciones.
         </p>
       </div>
     );
@@ -345,7 +345,7 @@ export function InventoryLocationsTab({
 
   const statusLocationCount = matchedLocations.length;
   const statusLocationLabel =
-    statusLocationCount === 1 ? 'ubicación creada' : 'ubicaciones creadas';
+    statusLocationCount === 1 ? 'ubicación creada' : 'Secciones creadas';
 
   return (
     <div className="space-y-4">
@@ -418,7 +418,7 @@ export function InventoryLocationsTab({
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <h3 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
-          Ubicaciones físicas
+          Secciones físicas
         </h3>
       </div>
 
@@ -441,14 +441,14 @@ export function InventoryLocationsTab({
                   colSpan={6}
                   className="px-4 py-8 text-center text-xs text-gray-500 dark:text-slate-400"
                 >
-                  Cargando ubicaciones de la bodega...
+                  Cargando Secciones de la bodega...
                 </td>
               </tr>
             ) : !hasRows ? (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center">
                   <p className="text-xs text-gray-500 dark:text-slate-400">
-                    No hay ubicaciones creadas en esta bodega.
+                    No hay Secciones creadas en esta bodega.
                   </p>
                 </td>
               </tr>

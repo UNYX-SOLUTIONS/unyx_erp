@@ -196,7 +196,7 @@ export function LocationDetailPage({ locationId }: Props) {
             className="mt-4 gap-1.5"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Volver a ubicaciones
+            Volver a Secciones
           </Button>
         </div>
       </div>
@@ -372,7 +372,7 @@ export function LocationDetailPage({ locationId }: Props) {
           href="/operations/warehouse/locations"
           className="hover:text-gray-600 dark:hover:text-slate-300"
         >
-          Ubicaciones
+          Secciones
         </Link>
         <span>›</span>
         <span className="font-medium text-gray-600 dark:text-slate-300">

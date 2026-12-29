@@ -16,7 +16,7 @@ export const variantSkuParamSchema = z.object({
   variantSku: z.string().min(1),
 });
 
-// ==================== UBICACIONES ====================
+// ==================== Secciones ====================
 export const locationTypeEnum = z.enum(['RACK', 'FLOOR', 'DISPATCH', 'UNAVAILABLE']);
 
 export const createLocationSchema = z.object({

@@ -150,7 +150,7 @@ export function InventoryPageContent() {
     });
 
     return [
-      { label: 'Todas las ubicaciones', value: 'all' },
+      { label: 'Todas las Secciones', value: 'all' },
       ...sorted.map((loc) => ({
         label:
           warehouseFilter === 'all'
@@ -549,7 +549,7 @@ export function InventoryPageContent() {
             Inventario
           </h1>
           <p className="mt-1 max-w-md text-sm text-gray-500 dark:text-slate-400">
-            Consulta las existencias y ubicaciones de los productos por bodega.
+            Consulta las existencias y Secciones de los productos por bodega.
           </p>
         </div>
 
@@ -729,7 +729,7 @@ export function InventoryPageContent() {
         warehouses={warehouses}
         allocations={manageAllocations}
         onSaved={() => {
-          toast.success('Distribución de ubicaciones actualizada.');
+          toast.success('Distribución de Secciones actualizada.');
           refresh();
         }}
       />

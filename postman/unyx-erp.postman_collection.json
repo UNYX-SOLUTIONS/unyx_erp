@@ -866,10 +866,10 @@
           ]
         },
         {
-          "name": "Ubicaciones y QR",
+          "name": "Secciones y QR",
           "item": [
             {
-              "name": "Listar Ubicaciones",
+              "name": "Listar Secciones",
               "event": [
                 {
                   "listen": "test",
@@ -1426,7 +1426,7 @@
           }
         },
         {
-          "name": "Listar Ubicaciones / Bodegas",
+          "name": "Listar Secciones / Bodegas",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/integrations/altosa/locations"

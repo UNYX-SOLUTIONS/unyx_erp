@@ -93,7 +93,7 @@ export function LocationsPageContent({
 
   useEffect(() => {
     void fetchLocations().catch(() => {
-      toast.error('No se pudieron cargar las ubicaciones desde el servidor.');
+      toast.error('No se pudieron cargar las Secciones desde el servidor.');
     });
   }, [fetchLocations]);
   const [search, setSearch] = useState('');
@@ -218,7 +218,7 @@ export function LocationsPageContent({
 
   const summaryCards = [
     {
-      label: 'Total de ubicaciones',
+      label: 'Total de Secciones',
       value: summary.total,
       icon: MapPin,
       className: 'text-gray-500 dark:text-slate-400',
@@ -277,10 +277,10 @@ export function LocationsPageContent({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `ubicaciones-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `Secciones-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-    toast.success('Ubicaciones exportadas.');
+    toast.success('Secciones exportadas.');
   };
 
   const handleStatusAction = (location: WarehouseLocationItem) => {
@@ -336,7 +336,7 @@ export function LocationsPageContent({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
-            Ubicaciones de bodega
+            Secciones de bodega
           </h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
             Administra los espacios físicos de almacenamiento de tus bodegas.
@@ -510,7 +510,7 @@ export function LocationsPageContent({
                   <td colSpan={8} className="px-4 py-14 text-center">
                     <MapPin className="mx-auto mb-2 h-7 w-7 text-gray-300 dark:text-slate-600" />
                     <p className="text-sm font-medium text-gray-700 dark:text-slate-200">
-                      No hay ubicaciones para los filtros seleccionados.
+                      No hay Secciones para los filtros seleccionados.
                     </p>
                   </td>
                 </tr>
@@ -616,7 +616,7 @@ export function LocationsPageContent({
             setPageIndex(0);
           }}
           pageSizeOptions={[8, 16, 32]}
-          itemLabel="ubicaciones"
+          itemLabel="Secciones"
         />
       </div>
 

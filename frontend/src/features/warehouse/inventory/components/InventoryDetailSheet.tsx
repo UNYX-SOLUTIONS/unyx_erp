@@ -159,7 +159,7 @@ export function InventoryDetailSheet({
             <TabsList className="h-auto w-full justify-start gap-0 rounded-none border-b border-gray-100 bg-transparent p-0 px-6 dark:border-slate-800">
               {[
                 ['stock', 'Existencias'],
-                ['locations', 'Ubicaciones'],
+                ['locations', 'Secciones'],
                 ['reservations', 'Reservas'],
                 ['history', 'Historial'],
               ].map(([value, label]) => (
@@ -292,7 +292,7 @@ export function InventoryDetailSheet({
         allocations={allocations}
         initialWarehouseId={locationsWarehouseId}
         onSaved={() => {
-          toast.success('Distribución de ubicaciones actualizada.');
+          toast.success('Distribución de Secciones actualizada.');
           onRefresh();
         }}
       />

@@ -8,10 +8,10 @@ import { cn } from '@/lib/utils';
 import { WarehousesPageClient } from '@/features/warehouses/components/WarehousesPageClient';
 import { LocationsPageContent } from './LocationsPageContent';
 
-type PageTab = 'bodegas' | 'ubicaciones';
+type PageTab = 'bodegas' | 'Secciones';
 
 export function WarehouseLocationsPage() {
-  const [tab, setTab] = useState<PageTab>('ubicaciones');
+  const [tab, setTab] = useState<PageTab>('Secciones');
   const [initialBodega, setInitialBodega] = useState<string | null>(null);
 
   useEffect(() => {
@@ -21,7 +21,7 @@ export function WarehouseLocationsPage() {
     if (tabParam === 'bodegas') {
       setTab('bodegas');
     } else if (bodegaParam) {
-      setTab('ubicaciones');
+      setTab('Secciones');
       setInitialBodega(bodegaParam);
     }
   }, []);
@@ -41,7 +41,7 @@ export function WarehouseLocationsPage() {
         </Link>
         <span>›</span>
         <span className="font-medium text-gray-600 dark:text-slate-300">
-          Ubicaciones
+          Secciones
         </span>
       </nav>
 
@@ -49,7 +49,7 @@ export function WarehouseLocationsPage() {
         {(
           [
             ['bodegas', 'Bodegas'],
-            ['ubicaciones', 'Ubicaciones'],
+            ['Secciones', 'Secciones'],
           ] as const
         ).map(([value, label]) => {
           const active = tab === value;

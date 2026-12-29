@@ -66,7 +66,7 @@ export const MODULE_LABELS: Record<string, string> = {
 
 export const MODULE_DESCRIPTIONS: Record<string, string> = {
   warehouses:
-    'Inventario, productos, categorías, picking, movimientos, transferencias, conteos y ubicaciones.',
+    'Inventario, productos, categorías, picking, movimientos, transferencias, conteos y Secciones.',
   orders: 'Listado, creación, edición y seguimiento de pedidos.',
   logistics: 'Centro de control, agenda e incidencias.',
 };

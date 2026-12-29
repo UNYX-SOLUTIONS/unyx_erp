@@ -57,7 +57,7 @@ interface LocationRow {
   quantity: string;
 }
 
-const STEP_LABELS = ['Verificación', 'Ubicaciones', 'Confirmación'];
+const STEP_LABELS = ['Verificación', 'Secciones', 'Confirmación'];
 
 const LOCATION_OPTIONS = [
   'A01-R02-N01',
@@ -256,7 +256,7 @@ export function RegisterReceptionSheet({
       const used = new Set(itemLocations.map((location) => location.code));
       const code = locationOptions.find((option) => !used.has(option));
       if (!code) {
-        toast.error('No hay más ubicaciones disponibles.');
+        toast.error('No hay más Secciones disponibles.');
         return current;
       }
       return {
@@ -557,7 +557,7 @@ export function RegisterReceptionSheet({
               </div>
               <p className="rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-[10px] text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
                 <Info className="mr-1 inline h-3 w-3" />
-                Asigne las ubicaciones físicas donde se almacenarán las unidades
+                Asigne las Secciones físicas donde se almacenarán las unidades
                 recibidas.
               </p>
 

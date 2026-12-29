@@ -377,7 +377,7 @@ export function MovementsPageContent() {
           options={[
             { label: 'Todos', value: 'all' },
             { label: 'Reservas', value: 'RESERVATION' },
-            { label: 'Reubicaciones', value: 'TRANSFER' },
+            { label: 'ReSecciones', value: 'TRANSFER' },
             { label: 'Ingresos', value: 'IN' },
             { label: 'Salidas', value: 'OUT' },
             { label: 'Bloqueos', value: 'BLOCK' },
@@ -478,7 +478,7 @@ export function MovementsPageContent() {
                       Sin movimientos
                     </p>
                     <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
-                      Los movimientos aparecen al reservar pedidos o actualizar ubicaciones.
+                      Los movimientos aparecen al reservar pedidos o actualizar Secciones.
                     </p>
                   </td>
                 </tr>

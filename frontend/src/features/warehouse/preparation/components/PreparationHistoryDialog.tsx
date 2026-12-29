@@ -246,7 +246,7 @@ export function PreparationHistoryDialog({
                   <SelectItem value="all">Todas las actividades</SelectItem>
                   <SelectItem value="INCIDENT">Incidencias</SelectItem>
                   <SelectItem value="PREPARED">Unidades preparadas</SelectItem>
-                  <SelectItem value="LOCATIONS">Ubicaciones asignadas</SelectItem>
+                  <SelectItem value="LOCATIONS">Secciones asignadas</SelectItem>
                   <SelectItem value="STARTED">Inicio de preparación</SelectItem>
                 </SelectContent>
               </Select>
@@ -358,10 +358,10 @@ export function PreparationHistoryDialog({
                                 <MapPin className="h-4 w-4" />
                               </span>
                               <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
-                                {time} — Ubicaciones asignadas
+                                {time} — Secciones asignadas
                               </p>
                               <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-slate-300">
-                                {parts.join(' · ') || 'Sin ubicaciones asignadas'}
+                                {parts.join(' · ') || 'Sin Secciones asignadas'}
                               </p>
                             </div>
                           );

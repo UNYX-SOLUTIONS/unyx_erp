@@ -46,7 +46,7 @@ export interface InventoryStatePayload {
 }
 
 export const warehouseOpsApi = {
-  // ==================== UBICACIONES ====================
+  // ==================== Secciones ====================
   listLocations: async () => {
     const response = await apiClient.get<ApiResponse<WarehouseLocationItem[]>>(
       '/api/v1/warehouses/locations'

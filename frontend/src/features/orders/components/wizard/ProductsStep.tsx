@@ -487,7 +487,8 @@ export function ProductsStep({
           }
         }}
       >
-        <DialogContent className="sm:max-w-2xl">
+        {/* La altura del dialog se sale de la pantalla */}
+        <DialogContent className="sm:max-w-2xl *:max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Agregar producto</DialogTitle>
             <DialogDescription>

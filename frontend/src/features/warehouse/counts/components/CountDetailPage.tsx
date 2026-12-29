@@ -144,7 +144,7 @@ function ScopeProgress({
 
 function scopeInfoMessage(count: InventoryCount): string {
   if (count.status === 'PENDING') {
-    return 'El conteo se encuentra pendiente de inicio. Al iniciarlo, se actualizará el alcance según las existencias registradas en las ubicaciones seleccionadas y se habilitará el registro de cantidades físicas.';
+    return 'El conteo se encuentra pendiente de inicio. Al iniciarlo, se actualizará el alcance según las existencias registradas en las Secciones seleccionadas y se habilitará el registro de cantidades físicas.';
   }
   if (count.status === 'IN_PROGRESS') {
     return 'El conteo está en curso. Registra las cantidades físicas de cada ubicación para completar el alcance y calcular las diferencias.';
@@ -683,7 +683,7 @@ export function CountDetailPage({ countId }: Props) {
         ) : (
           <>
             <StatCard
-              label="Ubicaciones"
+              label="Secciones"
               value={count.estimatedLocations}
             />
             <StatCard
@@ -938,7 +938,7 @@ export function CountDetailPage({ countId }: Props) {
                       colSpan={5}
                       className="px-4 py-10 text-center text-gray-500 dark:text-slate-400"
                     >
-                      No se encontraron ubicaciones.
+                      No se encontraron Secciones.
                     </td>
                   </tr>
                 ) : (
@@ -980,7 +980,7 @@ export function CountDetailPage({ countId }: Props) {
                   <th className="px-4 py-2 text-left font-medium">Variante</th>
                   <th className="px-4 py-2 text-left font-medium">SKU</th>
                   <th className="px-4 py-2 text-right font-medium">
-                    Ubicaciones registradas
+                    Secciones registradas
                   </th>
                   <th className="px-4 py-2 text-left font-medium">Progreso</th>
                   <th className="px-4 py-2 text-left font-medium">Estado</th>

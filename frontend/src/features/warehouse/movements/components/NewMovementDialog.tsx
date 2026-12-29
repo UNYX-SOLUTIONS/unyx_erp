@@ -67,8 +67,8 @@ const OPTIONS: Array<{
   {
     id: 'TRANSFER',
     title: 'Reubicar unidades',
-    description: 'Trasladar productos entre ubicaciones de una misma bodega.',
-    tag: 'Ubicaciones',
+    description: 'Trasladar productos entre Secciones de una misma bodega.',
+    tag: 'Secciones',
     tagClassName:
       'border-gray-200 bg-gray-50 text-gray-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400',
     icon: Shuffle,

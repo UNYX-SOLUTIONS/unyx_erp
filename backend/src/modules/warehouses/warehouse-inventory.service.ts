@@ -498,7 +498,7 @@ export async function saveVariantLocationDistribution(
   if (locationRows.length !== locationIds.length) {
     throw new ApiError(
       StatusCodes.BAD_REQUEST,
-      'Una o más ubicaciones no pertenecen a la bodega seleccionada.',
+      'Una o más Secciones no pertenecen a la bodega seleccionada.',
       'LOCATION_WAREHOUSE_MISMATCH'
     );
   }
@@ -648,8 +648,8 @@ export async function saveVariantLocationDistribution(
           quantity: totalAssigned,
           previousStock: existingTotal,
           newStock: totalAssigned,
-          reference: input.note?.trim() || `Distribución de ubicaciones ${variantSku}`,
-          notes: input.note?.trim() || `Distribución de ubicaciones ${variantSku}`,
+          reference: input.note?.trim() || `Distribución de Secciones ${variantSku}`,
+          notes: input.note?.trim() || `Distribución de Secciones ${variantSku}`,
           responsibleName: actorName,
           createdById: actor.id,
           impact: {
@@ -775,7 +775,7 @@ export async function registerInventoryMovement(
       if (!originLocation || !destinationLocation) {
         throw new ApiError(
           StatusCodes.BAD_REQUEST,
-          'Las ubicaciones de origen o destino no existen en esta bodega.',
+          'Las Secciones de origen o destino no existen en esta bodega.',
           'LOCATION_NOT_FOUND'
         );
       }
