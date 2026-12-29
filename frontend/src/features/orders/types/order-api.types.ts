@@ -93,6 +93,55 @@ export interface OrderStatusHistoryDto {
   createdAt: string;
 }
 
+export interface OrderPickingSummaryDto {
+  id: string;
+  code: string;
+  status: 'PENDING' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
+  authorizedUnits: number;
+  preparedUnits: number;
+  deliveryDate: string;
+  toBeArranged: boolean;
+  authorizedAt: string;
+  responsibleName: string | null;
+  warehouseCode: string | null;
+}
+
+export interface OrderTrackingSummaryDto {
+  pickingOrdersCount: number;
+  authorizedUnits: number;
+  preparedUnits: number;
+  progressPercent: number;
+  pickingStatus: 'NONE' | 'PENDING' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
+  pickingOrders: OrderPickingSummaryDto[];
+}
+
+export interface OrderPaymentsSummaryDto {
+  count: number;
+  total: number;
+  approvedCount: number;
+  approvedTotal: number;
+  hasRegisteredPayments: boolean;
+}
+
+export interface OrderPaymentRecordDto {
+  id: string;
+  number: number;
+  amount: number;
+  date: string;
+  method: 'TRANSFERENCIA' | 'DEPOSITO' | 'EFECTIVO' | 'TARJETA' | 'CHEQUE' | '';
+  reference: string;
+  notes: string;
+  fileName: string | null;
+  fileSize: number | null;
+  fileType: string | null;
+  status: 'REGISTERED' | 'PENDING_VALIDATION' | 'VALIDATED' | 'REJECTED';
+  rejectionReason: string | null;
+  rejectedAt: string | null;
+  rejectedBy: string | null;
+  correctionReason: string | null;
+  createdAt: string;
+}
+
 export interface OrderSummaryDto {
   id: string;
   number: string;
@@ -112,6 +161,8 @@ export interface OrderSummaryDto {
   createdAt: string;
   updatedAt: string;
   archivedAt: string | null;
+  tracking?: OrderTrackingSummaryDto;
+  paymentsSummary?: OrderPaymentsSummaryDto;
 }
 
 export interface OrderDetailDto extends OrderSummaryDto {
@@ -122,6 +173,7 @@ export interface OrderDetailDto extends OrderSummaryDto {
   items: OrderItemDto[];
   totals: OrderTotalsDto;
   statusHistory: OrderStatusHistoryDto[];
+  payments?: OrderPaymentRecordDto[];
   notes: string | null;
   kommoSyncedAt: string | null;
   createdById: string | null;

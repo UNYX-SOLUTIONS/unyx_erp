@@ -44,6 +44,7 @@ model Company {
   categories          Category[]
   customers           Customer[]
   orders              Order[]
+  orderPayments       OrderPayment[]
   auditLogs           AuditLog[]
   license             License?
 
@@ -796,6 +797,7 @@ model Order {
   customer           Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
   items              OrderItem[]
   statusHistory      OrderStatusHistory[]
+  payments           OrderPayment[]
   pickingOrders      PickingOrder[]
   warehouseTransfers WarehouseTransfer[]
 
@@ -862,6 +864,46 @@ model OrderStatusHistory {
 
   @@index([orderId, createdAt])
   @@map("order_status_history")
+}
+
+enum OrderPaymentStatus {
+  REGISTERED
+  PENDING_VALIDATION
+  VALIDATED
+  REJECTED
+}
+
+model OrderPayment {
+  id               String             @id @default(cuid())
+  companyId        String
+  orderId          String
+  number           Int
+  amount           Decimal            @db.Decimal(14, 2)
+  paymentDate      String             @default("")
+  method           String             @default("")
+  reference        String             @default("")
+  notes            String             @default("")
+  fileName         String?
+  fileSize         Int?
+  fileType         String?
+  status           OrderPaymentStatus @default(REGISTERED)
+  rejectionReason  String?
+  rejectedAt       DateTime?
+  rejectedBy       String?
+  correctionReason String?
+  createdById      String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  deletedAt        DateTime?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([orderId])
+  @@index([companyId, orderId])
+  @@index([companyId, status])
+  @@map("order_payments")
 }
 
 enum MetaFeedStatus {

@@ -74,6 +74,16 @@ export function readPreparationOrders(
       if (!state.preparation || !Array.isArray(state.authorizations)) {
         continue;
       }
+      const registeredPayments = (state.payments ?? []).filter(
+        (payment) => payment.amount > 0 && payment.status !== 'REJECTED'
+      );
+      if (registeredPayments.length === 0) {
+        continue;
+      }
+      const paymentsTotal =
+        Math.round(
+          registeredPayments.reduce((sum, payment) => sum + payment.amount, 0) * 100
+        ) / 100;
       const orderNumber =
         state.orderNumber || key.slice(ORDER_WORKFLOW_PREFIX.length);
       const customerName = state.customerName || '—';
@@ -110,6 +120,8 @@ export function readPreparationOrders(
           responsibleName: local?.responsibleName ?? null,
           warehouseId: warehouse?.id ?? null,
           warehouseCode: warehouse?.code ?? null,
+          paymentsCount: registeredPayments.length,
+          paymentsTotal,
         });
       }
     }

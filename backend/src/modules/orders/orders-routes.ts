@@ -8,6 +8,7 @@ import {
   createOrderSchema,
   listOrdersQuerySchema,
   orderIdParamSchema,
+  updateOrderPaymentsSchema,
   updateOrderStatusSchema,
 } from './dto/orders.dto';
 
@@ -35,6 +36,14 @@ ordersRoutes.patch(
   validate(orderIdParamSchema, 'params'),
   validate(updateOrderStatusSchema),
   ordersController.updateStatus
+);
+
+ordersRoutes.patch(
+  '/:id/payments',
+  requirePermission('orders.update'),
+  validate(orderIdParamSchema, 'params'),
+  validate(updateOrderPaymentsSchema),
+  ordersController.updatePayments
 );
 
 ordersRoutes.patch(

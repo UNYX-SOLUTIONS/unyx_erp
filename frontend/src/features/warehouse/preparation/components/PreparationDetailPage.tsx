@@ -5,6 +5,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -242,6 +243,7 @@ function escapeHtml(value: string): string {
 
 export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { warehouses, defaultWarehouse } = useInventoryWarehouses();
   const warehousesRef = useRef(warehouses);
   const defaultWarehouseRef = useRef(defaultWarehouse);
@@ -652,6 +654,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
         payload
       );
       setOrder(updated);
+      void queryClient.invalidateQueries({ queryKey: ['orders'] });
       toast.success(successMessage);
       return true;
     } catch (error) {
@@ -808,6 +811,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
         preparedUnits: metrics.totalPrepared,
       });
       setOrder(updated);
+      void queryClient.invalidateQueries({ queryKey: ['orders'] });
       toast.success('Preparación finalizada. Orden lista para despacho.');
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'No se pudo finalizar la preparación.'));

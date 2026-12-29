@@ -2,6 +2,7 @@
 
 import { apiClient } from '@/lib/api-client';
 import type { ApiResponse, PaginationMeta } from '@/types/api-types';
+import type { OrderPayment } from '../types/order-payments.types';
 import type {
   ArchiveOrderPayload,
   CreateOrderPayload,
@@ -243,6 +244,18 @@ export async function updateOrderStatus(
   const { data } = await apiClient.patch<ApiResponse<OrderDetailDto>>(
     `${ORDERS_BASE}/${encodeURIComponent(idOrNumber)}/status`,
     payload
+  );
+  return data.data;
+}
+
+export async function updateOrderPayments(
+  idOrNumber: string,
+  payments: OrderPayment[]
+): Promise<OrderDetailDto> {
+  const sanitized = payments.map(({ previewDataUrl: _ignored, ...rest }) => rest);
+  const { data } = await apiClient.patch<ApiResponse<OrderDetailDto>>(
+    `${ORDERS_BASE}/${encodeURIComponent(idOrNumber)}/payments`,
+    { payments: sanitized }
   );
   return data.data;
 }

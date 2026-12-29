@@ -49,17 +49,29 @@ export function ControlCenterFilters({
 }: Props) {
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-      <label className="relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-        <CalendarDays className="h-3.5 w-3.5 text-gray-400" />
-        {formatShortDate(date)}
-        <input
-          type="date"
-          value={date}
-          onChange={(event) => onDateChange(event.target.value)}
-          className="absolute inset-0 cursor-pointer opacity-0"
-          aria-label="Fecha del centro de control"
-        />
-      </label>
+      <div className="inline-flex h-9 items-center gap-1 rounded-md border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+        <label className="relative inline-flex cursor-pointer items-center gap-2">
+          <CalendarDays className="h-3.5 w-3.5 text-gray-400" />
+          <span>{date ? formatShortDate(date) : 'Todas las fechas'}</span>
+          <input
+            type="date"
+            value={date}
+            onChange={(event) => onDateChange(event.target.value)}
+            className="absolute inset-0 cursor-pointer opacity-0"
+            aria-label="Fecha del centro de control"
+          />
+        </label>
+        {date && (
+          <button
+            type="button"
+            onClick={() => onDateChange('')}
+            aria-label="Limpiar fecha"
+            className="ml-1 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        )}
+      </div>
 
       <div className="relative">
         <Store className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
@@ -68,6 +80,7 @@ export function ControlCenterFilters({
           onChange={(event) => onWarehouseChange(event.target.value)}
           className="h-9 min-w-[170px] appearance-none rounded-md border border-gray-200 bg-white pl-8 pr-7 text-xs font-medium text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
         >
+          <option value="all">Todas las bodegas</option>
           {warehouses.map((item) => (
             <option key={item.code} value={item.code}>
               {item.city} — {item.code}

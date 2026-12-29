@@ -2,16 +2,15 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CalendarPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import {
-  LOGISTICS_DATE,
-  LOGISTICS_TEAMS,
-  LOGISTICS_WAREHOUSES,
-} from '../../data/control-center.mock';
+import { useAuthStore } from '@/features/auth/stores/auth-store';
+import { warehouseOpsApi } from '@/features/warehouse/api/warehouse-ops-api';
+import { useInventoryWarehouses } from '@/features/warehouse/inventory/hooks/useInventoryData';
+import { LOGISTICS_TEAMS } from '../../data/control-center.mock';
 import { useControlCenterStore } from '../../stores/control-center-store';
 import type {
   ControlCenterKpiCounts,
@@ -20,6 +19,7 @@ import type {
   Dispatch,
   IncidentReportPayload,
   ListStatusFilter,
+  LogisticsWarehouseOption,
   PanelTab,
   PrepareDeliveryPayload,
   RescheduleDeliveryPayload,
@@ -36,8 +36,13 @@ import { ReportIncidentSheet } from './ReportIncidentSheet';
 import { RescheduleDeliverySheet } from './RescheduleDeliverySheet';
 
 export function LogisticsControlCenterPage() {
+  const activeCompanyId = useAuthStore((state) => state.company?.id ?? null);
+  const { warehouses: companyWarehouses } = useInventoryWarehouses();
   const dispatches = useControlCenterStore((state) => state.dispatches);
   const routes = useControlCenterStore((state) => state.routes);
+  const syncCompletedPickingOrders = useControlCenterStore(
+    (state) => state.syncCompletedPickingOrders
+  );
   const scheduleDelivery = useControlCenterStore(
     (state) => state.scheduleDelivery
   );
@@ -52,11 +57,71 @@ export function LogisticsControlCenterPage() {
   );
 
   const [viewMode, setViewMode] = useState<ControlCenterView>('map');
-  const [date, setDate] = useState(LOGISTICS_DATE);
-  const [warehouse, setWarehouse] = useState(LOGISTICS_WAREHOUSES[0].code);
+  const [date, setDate] = useState('');
+  const [warehouse, setWarehouse] = useState('all');
   const [team, setTeam] = useState('all');
   const [search, setSearch] = useState('');
   const [panelTab, setPanelTab] = useState<PanelTab>('deliveries');
+  const hasAutoSelectedTabRef = useRef(false);
+
+  const loadCompletedOrders = useCallback(async () => {
+    try {
+      const pickingOrders = await warehouseOpsApi.listPickingOrders();
+      syncCompletedPickingOrders(pickingOrders, activeCompanyId);
+    } catch {
+      // Mantiene el estado actual en caso de error temporal de red
+    }
+  }, [activeCompanyId, syncCompletedPickingOrders]);
+
+  useEffect(() => {
+    hasAutoSelectedTabRef.current = false;
+    void loadCompletedOrders();
+    const handleFocus = () => void loadCompletedOrders();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void loadCompletedOrders();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [loadCompletedOrders]);
+
+  useEffect(() => {
+    if (hasAutoSelectedTabRef.current || dispatches.length === 0) {
+      return;
+    }
+    const hasScheduled = dispatches.some((d) => d.status !== 'TO_SCHEDULE');
+    const hasToSchedule = dispatches.some((d) => d.status === 'TO_SCHEDULE');
+    if (!hasScheduled && hasToSchedule) {
+      setPanelTab('to-schedule');
+    }
+    hasAutoSelectedTabRef.current = true;
+  }, [dispatches]);
+
+  const warehouseOptions = useMemo<LogisticsWarehouseOption[]>(() => {
+    const byCode = new Map<string, LogisticsWarehouseOption>();
+    for (const wh of companyWarehouses) {
+      if (!wh.code) continue;
+      byCode.set(wh.code, {
+        code: wh.code,
+        city: wh.city || wh.name,
+      });
+    }
+    for (const dispatch of dispatches) {
+      if (!dispatch.warehouseCode || byCode.has(dispatch.warehouseCode)) {
+        continue;
+      }
+      byCode.set(dispatch.warehouseCode, {
+        code: dispatch.warehouseCode,
+        city: dispatch.warehouseCity || dispatch.warehouseCode,
+      });
+    }
+    return Array.from(byCode.values());
+  }, [companyWarehouses, dispatches]);
   const [listStatusFilter, setListStatusFilter] =
     useState<ListStatusFilter>('ALL');
   const [detailDispatchId, setDetailDispatchId] = useState<string | null>(null);
@@ -115,10 +180,10 @@ export function LogisticsControlCenterPage() {
   const filteredDispatches = useMemo(() => {
     const query = search.trim().toLowerCase();
     return dispatches.filter((dispatch) => {
-      if (dispatch.date !== date) {
+      if (date && dispatch.date !== date) {
         return false;
       }
-      if (dispatch.warehouseCode !== warehouse) {
+      if (warehouse !== 'all' && dispatch.warehouseCode !== warehouse) {
         return false;
       }
       if (team === 'unassigned' && dispatch.teamId) {
@@ -150,7 +215,10 @@ export function LogisticsControlCenterPage() {
   const filteredRoutes = useMemo(() => {
     const query = search.trim().toLowerCase();
     return routes.filter((route) => {
-      if (route.date !== date || route.warehouseCode !== warehouse) {
+      if (date && route.date !== date) {
+        return false;
+      }
+      if (warehouse !== 'all' && route.warehouseCode !== warehouse) {
         return false;
       }
       if (team === 'unassigned') {
@@ -182,8 +250,8 @@ export function LogisticsControlCenterPage() {
     const base = dispatches.filter(
       (dispatch) =>
         dispatch.status === 'TO_SCHEDULE' &&
-        dispatch.date === date &&
-        dispatch.warehouseCode === warehouse
+        (!date || dispatch.date === date) &&
+        (warehouse === 'all' || dispatch.warehouseCode === warehouse)
     );
     if (
       prepareInitialDispatch &&
@@ -449,7 +517,7 @@ export function LogisticsControlCenterPage() {
       <ControlCenterFilters
         date={date}
         onDateChange={setDate}
-        warehouses={LOGISTICS_WAREHOUSES}
+        warehouses={warehouseOptions}
         warehouse={warehouse}
         onWarehouseChange={setWarehouse}
         teamOptions={teamOptions}
@@ -578,10 +646,10 @@ export function LogisticsControlCenterPage() {
         }}
         initialDispatch={prepareInitialDispatch}
         candidates={scheduleCandidates}
-        warehouses={LOGISTICS_WAREHOUSES}
+        warehouses={warehouseOptions}
         teamOptions={teamOptions}
         routes={routes}
-        defaultDate={date}
+        defaultDate={date || new Date().toISOString().slice(0, 10)}
         onConfirm={handlePrepareConfirm}
       />
     </div>

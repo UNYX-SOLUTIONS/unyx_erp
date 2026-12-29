@@ -69,7 +69,7 @@ const STATUS_META: Record<
     icon: ArrowLeftRight,
   },
   READY: {
-    label: 'Lista para despacho',
+    label: 'Completado',
     className:
       'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
     progressClassName: 'bg-emerald-500',
@@ -301,7 +301,7 @@ export function PreparationPageContent() {
     },
     {
       id: 'READY',
-      label: 'Listas para despacho',
+      label: 'Completados',
       count: summary.READY,
       icon: CheckCircle2,
       className: 'text-emerald-600 dark:text-emerald-300',
@@ -382,7 +382,7 @@ export function PreparationPageContent() {
             { label: 'Pendiente', value: 'PENDING' },
             { label: 'En preparación', value: 'IN_PROGRESS' },
             { label: 'En transferencia', value: 'IN_TRANSFER' },
-            { label: 'Lista para despacho', value: 'READY' },
+            { label: 'Completado', value: 'READY' },
           ]}
           value={statusFilter}
           onChange={(value) => {
@@ -460,7 +460,7 @@ export function PreparationPageContent() {
                     No hay órdenes de preparación
                   </p>
                   <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
-                    Las órdenes aparecen al autorizar la preparación desde un pedido.
+                    Aquí aparecen los pedidos listos para despacho o en preparación que ya tienen abonos registrados.
                   </p>
                 </td>
               </tr>
@@ -505,6 +505,13 @@ export function PreparationPageContent() {
                       <p className="mt-0.5 text-[10px] font-medium text-gray-400 dark:text-slate-500">
                         {order.orderNumber}
                       </p>
+                      {(order.paymentsCount ?? 0) > 0 && (
+                        <span className="mt-1 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+                          {order.paymentsCount}{' '}
+                          {order.paymentsCount === 1 ? 'abono' : 'abonos'} · $
+                          {(order.paymentsTotal ?? 0).toFixed(2)}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-700 dark:text-slate-300">
                       {order.customerName}
