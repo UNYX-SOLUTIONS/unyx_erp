@@ -43,6 +43,14 @@ export interface PreparationOrder {
   warehouseName?: string | null;
   warehouseCity?: string | null;
   notes?: string | null;
+  orderStatus?: string | null;
+  paymentsCount?: number;
+  paymentsTotal?: number;
+  deliveryAddress?: string | null;
+  deliveryCity?: string | null;
+  deliverySector?: string | null;
+  customerPhone?: string | null;
+  deliveryTimeWindow?: string | null;
 }
 
 export interface PreparationLocalState {

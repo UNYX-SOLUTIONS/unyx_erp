@@ -1,11 +1,8 @@
 // frontend/src/features/logistics/stores/control-center-store.ts
 
 import { create } from 'zustand';
-import {
-  LOGISTICS_TEAMS,
-  MOCK_DISPATCHES,
-  MOCK_ROUTES,
-} from '../data/control-center.mock';
+import type { PreparationOrder } from '@/features/warehouse/preparation/types/preparation.types';
+import { LOGISTICS_TEAMS } from '../data/control-center.mock';
 import type {
   DeliveryConfirmationPayload,
   Dispatch,
@@ -50,6 +47,11 @@ export interface RescheduleDeliveryResult {
 interface ControlCenterState {
   dispatches: Dispatch[];
   routes: LogisticsRoute[];
+  syncedCompanyId: string | null;
+  syncCompletedPickingOrders: (
+    orders: PreparationOrder[],
+    companyId: string | null
+  ) => void;
   scheduleDelivery: (
     payload: PrepareDeliveryPayload
   ) => ScheduleDeliveryResult | null;
@@ -126,9 +128,131 @@ function removeDispatchFromRoute(
   return { routes: nextRoutes, dispatches: nextDispatches };
 }
 
+const DEFAULT_DOCUMENTS = [
+  { id: 'guide', label: 'Guía de remisión' },
+  { id: 'order', label: 'Ver pedido' },
+  { id: 'op', label: 'Ver orden OP' },
+];
+
+function buildDispatchFromPickingOrder(
+  order: PreparationOrder,
+  index: number
+): Dispatch {
+  const units =
+    order.preparedUnits > 0 ? order.preparedUnits : order.authorizedUnits;
+  const angle = (index * 67 * Math.PI) / 180;
+  const ring = 1 + Math.floor(index / 6);
+  const mapX = Math.max(12, Math.min(88, Math.round(50 + Math.cos(angle) * (14 * ring))));
+  const mapY = Math.max(14, Math.min(76, Math.round(52 + Math.sin(angle) * (14 * ring))));
+  const lngOffset = Math.cos(angle) * 0.028 * ring;
+  const latOffset = Math.sin(angle) * 0.02 * ring;
+  const codeSuffix = order.code
+    .replace(/^#?OP-/i, '')
+    .trim();
+  const dispatchCode = codeSuffix
+    ? `OD-${codeSuffix}`
+    : `OD-${order.orderNumber.replace(/^#?PED-/i, '')}`;
+  const locationLabel =
+    order.deliverySector || order.deliveryCity || order.warehouseCity || 'Por definir';
+  const completedDate = order.deliveryDate || new Date().toISOString().slice(0, 10);
+
+  return {
+    id: order.id,
+    code: dispatchCode,
+    orderNumber: order.orderNumber,
+    orderCode: order.code,
+    clientName: order.customerName,
+    phone: order.customerPhone || 'Sin teléfono',
+    zone: locationLabel,
+    deliveryCity: order.deliveryCity || order.warehouseCity || 'Por definir',
+    addressLine: order.deliveryAddress || 'Dirección por confirmar',
+    addressReference: order.notes || '',
+    date: completedDate,
+    warehouseCode: order.warehouseCode || 'SIN-BOD',
+    warehouseCity: order.warehouseCity || order.warehouseName || 'Bodega',
+    timeWindow: order.deliveryTimeWindow ?? null,
+    estimatedArrival: null,
+    delayMinutes: null,
+    units,
+    status: 'TO_SCHEDULE',
+    teamId: null,
+    teamName: null,
+    vehicleName: null,
+    routeId: null,
+    products: order.items.map((item) => ({
+      id: item.id ?? item.itemId,
+      name: item.productName,
+      sku: item.variantSku,
+      quantity:
+        item.preparedQuantity !== undefined && item.preparedQuantity > 0
+          ? item.preparedQuantity
+          : item.authorizedQuantity,
+    })),
+    documents: DEFAULT_DOCUMENTS,
+    activity: [
+      {
+        id: `${order.id}-prepared`,
+        title: 'Preparación completada',
+        description: `La orden ${order.code} completó su picking (${units} uds.) y está lista para despacho.`,
+        at: formatShortDate(completedDate),
+        tone: 'success',
+      },
+      {
+        id: `${order.id}-pending-schedule`,
+        title: 'Pendiente de programación',
+        description: 'Lista para asignar ruta y horario en Centro de Control.',
+        at: formatShortDate(completedDate),
+        tone: 'info',
+      },
+    ],
+    mapPosition: { x: mapX, y: mapY },
+    coordinates: [
+      BODEGA_COORDINATES[0] + lngOffset,
+      BODEGA_COORDINATES[1] + latOffset,
+    ],
+  };
+}
+
 export const useControlCenterStore = create<ControlCenterState>()((set, get) => ({
-  dispatches: MOCK_DISPATCHES,
-  routes: MOCK_ROUTES,
+  dispatches: [],
+  routes: [],
+  syncedCompanyId: null,
+
+  syncCompletedPickingOrders: (orders, companyId) => {
+    const state = get();
+    const isSameCompany = state.syncedCompanyId === companyId;
+    const existingDispatches = isSameCompany ? state.dispatches : [];
+    const nextRoutes = isSameCompany ? state.routes : [];
+    const existingById = new Map(
+      existingDispatches.map((dispatch) => [dispatch.id, dispatch])
+    );
+
+    const completed = orders.filter((order) => order.status === 'READY');
+    const seenIds = new Set<string>();
+    const nextDispatches: Dispatch[] = [];
+
+    completed.forEach((order, index) => {
+      seenIds.add(order.id);
+      const existing = existingById.get(order.id);
+      if (existing && existing.status !== 'TO_SCHEDULE') {
+        nextDispatches.push(existing);
+      } else {
+        nextDispatches.push(buildDispatchFromPickingOrder(order, index));
+      }
+    });
+
+    for (const existing of existingDispatches) {
+      if (!seenIds.has(existing.id) && existing.status !== 'TO_SCHEDULE') {
+        nextDispatches.push(existing);
+      }
+    }
+
+    set({
+      dispatches: nextDispatches,
+      routes: nextRoutes,
+      syncedCompanyId: companyId,
+    });
+  },
 
   scheduleDelivery: (payload) => {
     const state = get();

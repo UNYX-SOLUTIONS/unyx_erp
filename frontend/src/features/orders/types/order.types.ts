@@ -46,7 +46,6 @@ export const ORDER_STATUS_META: Record<OrderStatus, OrderStatusMeta> = {
     color: 'yellow',
     tab: 'IN_PROGRESS',
     group: 'BODEGA',
-    progress: 60,
   },
   DISPATCHED: {
     label: 'Listo para despacho',
