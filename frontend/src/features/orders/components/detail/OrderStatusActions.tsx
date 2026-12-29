@@ -65,8 +65,8 @@ const STATUS_ACTIONS: Partial<Record<OrderStatus, StatusAction[]>> = {
   DRAFT: [
     {
       to: 'NEGOTIATION',
-      label: 'Enviar a negociación',
-      description: 'El pedido pasará a negociación comercial para revisar condiciones con el cliente.',
+      label: 'Enviar a cotización',
+      description: 'El pedido pasará a cotización comercial para revisar condiciones con el cliente.',
       variant: 'default',
       icon: Send,
     },

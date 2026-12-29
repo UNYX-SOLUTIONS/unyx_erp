@@ -459,7 +459,7 @@ export function OrderSummarySidebar({
               )}
             >
               {order.status === 'DRAFT'
-                ? 'Iniciando la negociación para reservar el pedido.'
+                ? 'Iniciando la Cotización para reservar el pedido.'
                 : readyToReserve
                   ? 'El pedido está listo para reservar.'
                   : 'Completa los campos obligatorios para reservar el pedido.'}

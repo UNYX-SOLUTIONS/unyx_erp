@@ -103,16 +103,16 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
     startNegotiation.mutate(
       {
         status: 'NEGOTIATION',
-        comment: 'Negociación iniciada al abrir el expediente.',
+        comment: 'Cotización iniciada al abrir el expediente.',
       },
       {
         onSuccess: () => {
           setAutoStartFailed(false);
-          toast.success('Pedido en negociación.');
+          toast.success('Pedido en Cotización.');
         },
         onError: (error) => {
           setAutoStartFailed(true);
-          toast.error(getOrderErrorMessage(error, 'No se pudo iniciar la negociación.'));
+          toast.error(getOrderErrorMessage(error, 'No se pudo iniciar la Cotización.'));
         },
       }
     );
