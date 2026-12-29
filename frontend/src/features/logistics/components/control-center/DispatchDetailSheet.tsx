@@ -2,7 +2,8 @@
 
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   Camera,
@@ -10,25 +11,17 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardList,
-  Clock,
   Eye,
   FileText,
   History,
   MapPin,
   MessageCircle,
-  MoreVertical,
   Package,
   Phone,
   Truck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import {
   Sheet,
   SheetContent,
@@ -65,7 +58,7 @@ const ACTIVITY_DOT: Record<string, string> = {
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
       {children}
     </p>
   );
@@ -82,6 +75,13 @@ function timeWindowLabel(timeWindow: string | null): string {
   return timeWindow.replace('-', '–');
 }
 
+const TRACKING_STEPS = [
+  { status: 'SCHEDULED', label: 'Programado' },
+  { status: 'TO_PICK', label: 'Por recoger' },
+  { status: 'IN_ROUTE', label: 'En ruta' },
+  { status: 'DELIVERED', label: 'Entregado' },
+] as const;
+
 export function DispatchDetailSheet({
   dispatch,
   open,
@@ -91,6 +91,7 @@ export function DispatchDetailSheet({
   onConfirmDelivery,
   onReportIncident,
 }: Props) {
+  const router = useRouter();
   const routes = useControlCenterStore((state) => state.routes);
   const markReadyForPickup = useControlCenterStore(
     (state) => state.markReadyForPickup
@@ -165,6 +166,80 @@ export function DispatchDetailSheet({
 
   const isReception = dispatch?.status === 'TO_PICK' && receptionMode;
 
+  const renderTrackingStepper = (current: Dispatch) => {
+    const currentIndex =
+      current.status === 'SCHEDULED'
+        ? 0
+        : current.status === 'TO_PICK'
+          ? 1
+          : current.status === 'IN_ROUTE' || current.status === 'INCIDENT'
+            ? 2
+            : 3;
+    return (
+      <div
+        className="flex items-start justify-between gap-1 border-b border-gray-100 py-4 dark:border-slate-800"
+        aria-label="Progreso del despacho"
+      >
+        {TRACKING_STEPS.map((step, index) => {
+          const done =
+            index < currentIndex || current.status === 'DELIVERED';
+          const active =
+            index === currentIndex && current.status !== 'DELIVERED';
+          const incidentStep =
+            current.status === 'INCIDENT' && index === 2;
+          return (
+            <Fragment key={step.status}>
+              {index > 0 && (
+                <span
+                  className={cn(
+                    'mt-3 h-0.5 min-w-3 flex-1 rounded',
+                    done || active
+                      ? 'bg-blue-500'
+                      : 'bg-gray-200 dark:bg-slate-700'
+                  )}
+                />
+              )}
+              <div className="flex min-w-0 flex-col items-center gap-1.5">
+                <span
+                  className={cn(
+                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold',
+                    done
+                      ? 'border-blue-600 bg-blue-600 text-white'
+                      : active
+                        ? incidentStep
+                          ? 'border-red-500 bg-red-500 text-white'
+                          : 'border-blue-600 bg-white text-blue-600 dark:bg-slate-900'
+                        : 'border-gray-200 bg-white text-gray-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500'
+                  )}
+                >
+                  {done ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : (
+                    index + 1
+                  )}
+                </span>
+                <span
+                  className={cn(
+                    'whitespace-nowrap text-xs font-medium',
+                    active
+                      ? incidentStep
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-blue-600 dark:text-blue-400'
+                      : done
+                        ? 'text-gray-700 dark:text-slate-300'
+                        : 'text-gray-400 dark:text-slate-500'
+                  )}
+                >
+                  {incidentStep ? 'Incidencia' : step.label}
+                </span>
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+    );
+  };
+
   const renderClient = (current: Dispatch) => (
     <section className="border-b border-gray-100 py-4 dark:border-slate-800">
       <div className="flex items-center justify-between gap-2">
@@ -196,10 +271,10 @@ export function DispatchDetailSheet({
           </button>
         </div>
       </div>
-      <p className="mt-2 text-xs font-semibold text-gray-900 dark:text-slate-100">
+      <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-slate-100">
         {current.clientName}
       </p>
-      <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+      <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
         Teléfono: {current.phone}
       </p>
     </section>
@@ -210,13 +285,13 @@ export function DispatchDetailSheet({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <SectionLabel>Ubicación de entrega</SectionLabel>
-          <p className="mt-2 text-xs font-semibold text-gray-900 dark:text-slate-100">
+          <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-slate-100">
             {zoneCityLabel(current)}
           </p>
-          <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
             {current.addressLine}
           </p>
-          <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
             Referencia: {current.addressReference}
           </p>
         </div>
@@ -239,7 +314,7 @@ export function DispatchDetailSheet({
   const renderProgramming = (current: Dispatch, showArrival: boolean) => (
     <section className="border-b border-gray-100 py-4 dark:border-slate-800">
       <SectionLabel>Programación de entrega</SectionLabel>
-      <p className="mt-2 text-[10px] text-gray-600 dark:text-slate-300">
+      <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">
         Fecha:{' '}
         <span className="font-medium text-gray-800 dark:text-slate-200">
           {formatLongDate(current.date)}
@@ -247,19 +322,19 @@ export function DispatchDetailSheet({
       </p>
       <div className="mt-2 grid grid-cols-2 gap-3">
         <div>
-          <p className="text-[10px] text-gray-500 dark:text-slate-400">
+          <p className="text-xs text-gray-500 dark:text-slate-400">
             Horario previsto
           </p>
-          <p className="mt-0.5 text-xs font-semibold text-gray-900 dark:text-slate-100">
+          <p className="mt-0.5 text-sm font-semibold text-gray-900 dark:text-slate-100">
             {timeWindowLabel(current.timeWindow)}
           </p>
         </div>
         {showArrival && (
           <div>
-            <p className="text-[10px] text-gray-500 dark:text-slate-400">
+            <p className="text-xs text-gray-500 dark:text-slate-400">
               Llegada estimada
             </p>
-            <p className="mt-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
+            <p className="mt-0.5 text-sm font-semibold text-blue-600 dark:text-blue-400">
               {current.estimatedArrival ?? '—'}
             </p>
           </div>
@@ -283,20 +358,20 @@ export function DispatchDetailSheet({
               <Package className="h-3.5 w-3.5" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold text-gray-900 dark:text-slate-100">
+              <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                 {product.name}
               </p>
-              <p className="text-[9px] text-gray-500 dark:text-slate-400">
+              <p className="text-xs text-gray-500 dark:text-slate-400">
                 {product.sku}
               </p>
             </div>
-            <span className="text-[10px] font-medium text-gray-700 dark:text-slate-300">
+            <span className="text-xs font-medium text-gray-700 dark:text-slate-300">
               {rightFormatter(product.quantity)}
             </span>
           </div>
         ))}
       </div>
-      <div className="flex items-center justify-between text-[10px] text-gray-500 dark:text-slate-400">
+      <div className="flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
         <span>
           {current.products.length}{' '}
           {current.products.length === 1 ? 'variante' : 'variantes'}
@@ -312,13 +387,13 @@ export function DispatchDetailSheet({
       <div className="mt-2 flex items-start gap-2">
         <Truck className="mt-0.5 h-3.5 w-3.5 text-gray-400" />
         <div>
-          <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
+          <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
             {current.teamName
               ? `${current.teamName} · ${current.vehicleName}`
               : 'Sin asignar'}
           </p>
           {route && (
-            <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
               {route.name} — {route.code}
             </p>
           )}
@@ -358,7 +433,7 @@ export function DispatchDetailSheet({
                   description: `${current.code} · ${label}`,
                 })
               }
-              className="inline-flex items-center gap-1 text-[10px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
             >
               <Icon className="h-3 w-3" />
               {label}
@@ -373,21 +448,23 @@ export function DispatchDetailSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full gap-0 p-0 sm:max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl 2xl:max-w-3xl"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
       >
         {dispatch && (
           <>
             <SheetHeader className="border-b border-gray-100 px-5 py-4 dark:border-slate-800">
               <div className="flex items-center gap-2 pr-6">
-                <SheetTitle className="text-base">{dispatch.code}</SheetTitle>
+                <SheetTitle className="text-xl">{dispatch.code}</SheetTitle>
                 <DispatchStatusBadge status={dispatch.status} />
               </div>
-              <SheetDescription className="text-[10px]">
+              <SheetDescription className="text-xs">
                 {dispatch.orderNumber} · {dispatch.orderCode}
               </SheetDescription>
             </SheetHeader>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-5">
+              {dispatch.status !== 'TO_SCHEDULE' &&
+                renderTrackingStepper(dispatch)}
               {renderClient(dispatch)}
               {renderLocation(dispatch)}
 
@@ -404,17 +481,17 @@ export function DispatchDetailSheet({
                   {renderTeam(dispatch)}
                   <section className="border-b border-gray-100 py-4 dark:border-slate-800">
                     <SectionLabel>Estado de preparación</SectionLabel>
-                    <p className="mt-2 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                    <p className="mt-2 text-sm font-semibold text-emerald-600 dark:text-emerald-300">
                       Listo para despacho
                     </p>
-                    <p className="mt-1 text-[10px] text-gray-600 dark:text-slate-300">
+                    <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
                       {dispatch.units} de {dispatch.units} unidades preparadas
                     </p>
-                    <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                       Bodega {dispatch.warehouseCity} —{' '}
                       {dispatch.warehouseCode}
                     </p>
-                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-[10px] font-medium text-amber-600 dark:text-amber-300">
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-300">
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                       Mercadería pendiente de retiro
                     </p>
@@ -437,7 +514,7 @@ export function DispatchDetailSheet({
                   {renderTeam(dispatch)}
                   <section className="border-b border-gray-100 py-4 dark:border-slate-800">
                     <SectionLabel>Retiro de mercadería</SectionLabel>
-                    <div className="mt-2 space-y-1.5 text-[10px]">
+                    <div className="mt-2 space-y-1.5 text-xs">
                       <div className="flex items-start justify-between gap-3">
                         <span className="text-gray-500 dark:text-slate-400">
                           Equipo autorizado
@@ -519,25 +596,25 @@ export function DispatchDetailSheet({
                               <Package className="h-3.5 w-3.5" />
                             </span>
                             <div className="min-w-0 flex-1">
-                              <p className="text-[11px] font-semibold text-gray-900 dark:text-slate-100">
+                              <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                                 {product.name}
                               </p>
-                              <p className="text-[9px] text-gray-500 dark:text-slate-400">
+                              <p className="text-xs text-gray-500 dark:text-slate-400">
                                 {product.sku}
                               </p>
                             </div>
-                            <span className="text-[10px] font-medium text-gray-700 dark:text-slate-300">
+                            <span className="text-xs font-medium text-gray-700 dark:text-slate-300">
                               {product.quantity} unidades
                             </span>
                           </label>
                         );
                       })}
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-gray-500 dark:text-slate-400">
+                    <div className="flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
                       <span>Total esperado: {dispatch.units} unidades</span>
                       <span>Total recibido: {receivedTotal} unidades</span>
                     </div>
-                    <p className="mt-2 rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-[10px] text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+                    <p className="mt-2 rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-xs text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
                       <strong className="font-semibold">
                         Responsable de Bodega: entrega confirmada
                       </strong>{' '}
@@ -550,7 +627,7 @@ export function DispatchDetailSheet({
                       }
                       rows={1}
                       placeholder="Observaciones de recepción (opcional)..."
-                      className="mt-2 w-full resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-[10px] text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="mt-2 w-full resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     />
                   </section>
                   {renderTeam(dispatch)}
@@ -570,7 +647,7 @@ export function DispatchDetailSheet({
                   )}
                   <section className="border-b border-gray-100 py-4 dark:border-slate-800">
                     <SectionLabel>Retiro de bodega</SectionLabel>
-                    <p className="mt-2 flex items-start gap-1.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <p className="mt-2 flex items-start gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0" />
                       <span>
                         {dispatch.units} unidades recibidas · Retiro de bodega
@@ -588,7 +665,7 @@ export function DispatchDetailSheet({
                 <>
                   <section className="border-b border-gray-100 py-4 dark:border-slate-800">
                     <SectionLabel>Confirmación de entrega</SectionLabel>
-                    <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-[10px]">
+                    <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                       <div>
                         <p className="text-gray-400 dark:text-slate-500">
                           Fecha de entrega
@@ -639,7 +716,7 @@ export function DispatchDetailSheet({
                         </p>
                       </div>
                     </div>
-                    <p className="mt-2 flex items-center gap-1.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-300">
+                    <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-300">
                       <CheckCircle2 className="h-3 w-3" />
                       Resultado: entrega completada
                     </p>
@@ -655,7 +732,7 @@ export function DispatchDetailSheet({
                             description: `${deliveredConfirmation.evidence.photoCount} fotografías y firma del receptor.`,
                           })
                         }
-                        className="text-[10px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                        className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
                       >
                         Consultar evidencias
                       </button>
@@ -687,10 +764,10 @@ export function DispatchDetailSheet({
                         );
                       })}
                       <div className="min-w-0 flex-1 rounded-md border border-gray-200 px-2.5 py-1.5 dark:border-slate-700">
-                        <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                        <p className="text-xs text-gray-400 dark:text-slate-500">
                           Firma del receptor
                         </p>
-                        <p className="text-[10px] font-medium text-gray-800 dark:text-slate-200">
+                        <p className="text-xs font-medium text-gray-800 dark:text-slate-200">
                           {deliveredConfirmation.evidence.signer} ·{' '}
                           {deliveredConfirmation.evidence.signedAt}
                         </p>
@@ -726,7 +803,7 @@ export function DispatchDetailSheet({
                 <>
                   <section className="border-b border-gray-100 py-4 dark:border-slate-800">
                     <SectionLabel>Incidencia registrada</SectionLabel>
-                    <div className="mt-2 space-y-1.5 text-[10px]">
+                    <div className="mt-2 space-y-1.5 text-xs">
                       <div className="flex items-start justify-between gap-3">
                         <span className="text-gray-600 dark:text-slate-300">
                           <span className="text-gray-400 dark:text-slate-500">
@@ -779,7 +856,7 @@ export function DispatchDetailSheet({
                         <span className="text-gray-400 dark:text-slate-500">
                           Estado de resolución:
                         </span>
-                        <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+                        <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
                           {incidentInfo.resolutionStatus === 'PENDING'
                             ? 'Pendiente'
                             : incidentInfo.resolutionStatus === 'IN_REVIEW'
@@ -802,10 +879,10 @@ export function DispatchDetailSheet({
                             <Camera className="h-4 w-4" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-[10px] font-semibold text-gray-800 dark:text-slate-200">
+                            <p className="text-xs font-semibold text-gray-800 dark:text-slate-200">
                               {evidence.label} · {evidence.time}
                             </p>
-                            <p className="text-[9px] text-gray-500 dark:text-slate-400">
+                            <p className="text-xs text-gray-500 dark:text-slate-400">
                               Evidencia fotográfica
                             </p>
                           </div>
@@ -847,10 +924,10 @@ export function DispatchDetailSheet({
                   onClick={() => setShowActivity((value) => !value)}
                   className="flex w-full items-center justify-between gap-2 py-1 text-left"
                 >
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-700 dark:text-slate-300">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-700 dark:text-slate-300">
                     <History className="h-3.5 w-3.5 text-gray-400" />
                     Historial de actividad
-                    <span className="text-[10px] font-normal text-gray-400 dark:text-slate-500">
+                    <span className="text-xs font-normal text-gray-400 dark:text-slate-500">
                       · {dispatch.activity.length} eventos
                     </span>
                   </span>
@@ -873,14 +950,14 @@ export function DispatchDetailSheet({
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-start justify-between gap-x-2">
-                            <p className="text-[10px] font-medium text-gray-800 dark:text-slate-200">
+                            <p className="text-xs font-medium text-gray-800 dark:text-slate-200">
                               {entry.title}
                             </p>
-                            <span className="whitespace-nowrap text-[9px] text-gray-400 dark:text-slate-500">
+                            <span className="whitespace-nowrap text-xs text-gray-400 dark:text-slate-500">
                               {entry.at}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                          <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                             {entry.description}
                           </p>
                         </div>
@@ -899,14 +976,14 @@ export function DispatchDetailSheet({
                     variant="outline"
                     size="sm"
                     onClick={() => onOpenChange(false)}
-                    className="h-8 text-xs"
+                    className="h-9 text-sm"
                   >
                     Cerrar
                   </Button>
                   <Button
                     size="sm"
                     onClick={() => onReprogram?.(dispatch)}
-                    className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
                   >
                     Programar entrega
                   </Button>
@@ -919,42 +996,30 @@ export function DispatchDetailSheet({
                     variant="outline"
                     size="sm"
                     onClick={() => onReprogram?.(dispatch)}
-                    className="h-8 text-xs"
+                    className="h-9 text-sm"
                   >
                     Reprogramar
                   </Button>
                   <Button
+                    variant="outline"
                     size="sm"
                     onClick={() => onViewRoute?.(dispatch)}
-                    className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    className="h-9 text-sm"
                   >
                     Ver ruta
                   </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-8 w-8"
-                        aria-label="Más acciones"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onClick={() => {
-                          markReadyForPickup(dispatch.id);
-                          toast.success(
-                            'Despacho marcado como por recoger.'
-                          );
-                        }}
-                      >
-                        <Clock className="mr-2 h-4 w-4" />
-                        Marcar como por recoger
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      markReadyForPickup(dispatch.id);
+                      toast.success(
+                        'Despacho marcado como por recoger.'
+                      );
+                    }}
+                    className="h-9 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                  >
+                    Marcar por recoger
+                  </Button>
                 </>
               )}
 
@@ -968,7 +1033,7 @@ export function DispatchDetailSheet({
                         description: `${dispatch.orderCode} · ${dispatch.orderNumber}`,
                       })
                     }
-                    className="h-8 text-xs"
+                    className="h-9 text-sm"
                   >
                     Ver orden de preparación
                   </Button>
@@ -980,7 +1045,7 @@ export function DispatchDetailSheet({
                       );
                       setReceptionMode(true);
                     }}
-                    className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
                   >
                     Confirmar entrega al transportista
                   </Button>
@@ -998,7 +1063,7 @@ export function DispatchDetailSheet({
                           'Selecciona los productos afectados antes de confirmar.',
                       })
                     }
-                    className="h-8 text-xs"
+                    className="h-9 text-sm"
                   >
                     Reportar diferencia
                   </Button>
@@ -1009,7 +1074,7 @@ export function DispatchDetailSheet({
                       setReceptionMode(false);
                       toast.success('Recepción confirmada correctamente.');
                     }}
-                    className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
                   >
                     Confirmar recepción
                   </Button>
@@ -1022,7 +1087,7 @@ export function DispatchDetailSheet({
                     variant="outline"
                     size="sm"
                     onClick={() => onReprogram?.(dispatch)}
-                    className="h-8 text-xs"
+                    className="h-9 text-sm"
                   >
                     Reprogramar
                   </Button>
@@ -1030,14 +1095,14 @@ export function DispatchDetailSheet({
                     variant="outline"
                     size="sm"
                     onClick={() => onReportIncident?.(dispatch)}
-                    className="h-8 text-xs"
+                    className="h-9 text-sm"
                   >
                     Reportar incidencia
                   </Button>
                   <Button
                     size="sm"
                     onClick={() => onConfirmDelivery?.(dispatch)}
-                    className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
                   >
                     Confirmar entrega
                   </Button>
@@ -1054,14 +1119,14 @@ export function DispatchDetailSheet({
                         description: `${dispatch.code} · ${dispatch.orderNumber}`,
                       })
                     }
-                    className="h-8 text-xs"
+                    className="h-9 text-sm"
                   >
                     Ver comprobante de entrega
                   </Button>
                   <Button
                     size="sm"
                     onClick={() => onOpenChange(false)}
-                    className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
                   >
                     Cerrar
                   </Button>
@@ -1073,24 +1138,17 @@ export function DispatchDetailSheet({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() =>
-                      toast('Incidencia', {
-                        description: `${dispatch.code} · ${dispatch.clientName}`,
-                      })
-                    }
-                    className="h-8 text-xs"
+                    onClick={() => onOpenChange(false)}
+                    className="h-9 text-sm"
                   >
-                    Ver incidencia
+                    Cerrar
                   </Button>
                   <Button
                     size="sm"
                     onClick={() =>
-                      toast('Gestión de incidencia', {
-                        description:
-                          'El módulo de gestión de incidencias se implementará en la siguiente fase.',
-                      })
+                      router.push('/operations/logistics/incidents')
                     }
-                    className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    className="h-9 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
                   >
                     Gestionar incidencia
                   </Button>

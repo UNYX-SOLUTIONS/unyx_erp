@@ -1,5 +1,3 @@
-// frontend/src/features/logistics/components/control-center/ControlCenterFilters.tsx
-
 'use client';
 
 import {
@@ -48,9 +46,9 @@ export function ControlCenterFilters({
   onViewModeChange,
 }: Props) {
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-      <label className="relative inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-        <CalendarDays className="h-3.5 w-3.5 text-gray-400" />
+    <div className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 sm:flex-row sm:flex-wrap sm:items-center">
+      <label className="relative inline-flex h-10 w-full cursor-pointer items-center gap-2 rounded-md border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:w-auto">
+        <CalendarDays className="h-4 w-4 text-gray-400" />
         {formatShortDate(date)}
         <input
           type="date"
@@ -61,12 +59,13 @@ export function ControlCenterFilters({
         />
       </label>
 
-      <div className="relative">
-        <Store className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+      <div className="relative w-full sm:w-auto">
+        <Store className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         <select
           value={warehouse}
           onChange={(event) => onWarehouseChange(event.target.value)}
-          className="h-9 min-w-[170px] appearance-none rounded-md border border-gray-200 bg-white pl-8 pr-7 text-xs font-medium text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          aria-label="Bodega"
+          className="h-10 w-full appearance-none rounded-md border border-gray-200 bg-white pl-9 pr-8 text-sm font-medium text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:min-w-[170px]"
         >
           {warehouses.map((item) => (
             <option key={item.code} value={item.code}>
@@ -76,12 +75,13 @@ export function ControlCenterFilters({
         </select>
       </div>
 
-      <div className="relative">
-        <Truck className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+      <div className="relative w-full sm:w-auto">
+        <Truck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         <select
           value={team}
           onChange={(event) => onTeamChange(event.target.value)}
-          className="h-9 min-w-[190px] appearance-none rounded-md border border-gray-200 bg-white pl-8 pr-7 text-xs font-medium text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          aria-label="Equipo de entrega"
+          className="h-10 w-full appearance-none rounded-md border border-gray-200 bg-white pl-9 pr-8 text-sm font-medium text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:min-w-[190px]"
         >
           <option value="all">Todos los equipos</option>
           {teamOptions.map((option) => (
@@ -92,51 +92,51 @@ export function ControlCenterFilters({
         </select>
       </div>
 
-      <div className="relative min-w-[240px] flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+      <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         <input
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder="Buscar por cliente, PED, OP u OD..."
-          className="h-9 w-full rounded-md border border-gray-200 bg-white pl-8 pr-8 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          className="h-10 w-full rounded-md border border-gray-200 bg-white pl-9 pr-9 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
         />
         {search && (
           <button
             type="button"
             onClick={() => onSearchChange('')}
             aria-label="Limpiar búsqueda"
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800"
           >
-            <X className="h-3 w-3" />
+            <X className="h-4 w-4" />
           </button>
         )}
       </div>
 
-      <div className="inline-flex rounded-md border border-gray-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
+      <div className="inline-flex w-full rounded-md border border-gray-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900 sm:ml-auto sm:w-auto">
         <button
           type="button"
           onClick={() => onViewModeChange('map')}
           className={cn(
-            'inline-flex h-8 items-center gap-1.5 rounded px-3 text-xs font-medium transition-colors',
+            'inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded px-3 text-sm font-medium transition-colors sm:flex-none',
             viewMode === 'map'
               ? 'bg-blue-600 text-white'
               : 'text-gray-600 hover:bg-gray-50 dark:text-slate-300 dark:hover:bg-slate-800'
           )}
         >
-          <Map className="h-3.5 w-3.5" />
+          <Map className="h-4 w-4" />
           Mapa
         </button>
         <button
           type="button"
           onClick={() => onViewModeChange('list')}
           className={cn(
-            'inline-flex h-8 items-center gap-1.5 rounded px-3 text-xs font-medium transition-colors',
+            'inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded px-3 text-sm font-medium transition-colors sm:flex-none',
             viewMode === 'list'
               ? 'bg-blue-600 text-white'
               : 'text-gray-600 hover:bg-gray-50 dark:text-slate-300 dark:hover:bg-slate-800'
           )}
         >
-          <List className="h-3.5 w-3.5" />
+          <List className="h-4 w-4" />
           Lista
         </button>
       </div>

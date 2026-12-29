@@ -21,6 +21,7 @@ interface Props {
   routes: LogisticsRoute[];
   activeTab: PanelTab;
   selectedDispatchId?: string | null;
+  focusRoute?: { routeId: string; nonce: number } | null;
   onSelectDispatch: (dispatch: Dispatch) => void;
 }
 
@@ -29,12 +30,14 @@ function ControlCenterSvgMap({
   routes,
   activeTab,
   selectedDispatchId,
+  focusRoute,
   onSelectDispatch,
 }: Props) {
   const [zoom, setZoom] = useState(1);
+  const focusedRouteId = focusRoute?.routeId ?? null;
 
   return (
-    <div className="relative h-full min-h-[560px] overflow-hidden rounded-lg border border-gray-200 bg-[#f8fafc] dark:border-slate-700">
+    <div className="relative h-full min-h-[320px] overflow-hidden rounded-lg border border-gray-200 bg-[#f8fafc] dark:border-slate-700">
       <div
         className="absolute inset-0 origin-center transition-transform duration-200"
         style={{ transform: `scale(${zoom})` }}
@@ -101,13 +104,15 @@ function ControlCenterSvgMap({
 
           {routes.map((route) => {
             const outdated = Boolean(route.locationOutdatedAgo);
+            const focused = focusedRouteId === route.id;
+            const dimmed = Boolean(focusedRouteId) && !focused;
             return (
-              <g key={route.id}>
+              <g key={route.id} opacity={dimmed ? 0.3 : 1}>
                 <path
                   d={route.mapPath}
                   fill="none"
                   stroke="#ffffff"
-                  strokeWidth="4"
+                  strokeWidth={focused ? '5.5' : '4'}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
@@ -115,8 +120,14 @@ function ControlCenterSvgMap({
                 <path
                   d={route.mapPath}
                   fill="none"
-                  stroke={outdated ? '#64748b' : '#2563eb'}
-                  strokeWidth="2.4"
+                  stroke={
+                    focused
+                      ? '#1d4ed8'
+                      : outdated
+                        ? '#64748b'
+                        : '#2563eb'
+                  }
+                  strokeWidth={focused ? '3.4' : '2.4'}
                   strokeDasharray={outdated ? '5 5' : undefined}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -127,17 +138,27 @@ function ControlCenterSvgMap({
           })}
         </svg>
 
-        <span className="pointer-events-none absolute left-[5%] top-[34%] text-[10px] font-medium text-gray-500">
+        <div className="pointer-events-none absolute left-3 top-3 z-30 flex flex-wrap items-center gap-2">
+          <span className="rounded-md border border-gray-200 bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-gray-700 shadow-sm backdrop-blur">
+            {dispatches.length}{' '}
+            {dispatches.length === 1 ? 'despacho' : 'despachos'}
+          </span>
+          <span className="rounded-md border border-gray-200 bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-gray-700 shadow-sm backdrop-blur">
+            {routes.length} {routes.length === 1 ? 'ruta' : 'rutas'}
+          </span>
+        </div>
+
+        <span className="pointer-events-none absolute left-[5%] top-[34%] text-xs font-medium text-gray-500">
           Los Ceibos
         </span>
-        <span className="pointer-events-none absolute left-[34%] top-[38%] text-[10px] font-medium text-gray-500">
+        <span className="pointer-events-none absolute left-[34%] top-[38%] text-xs font-medium text-gray-500">
           Urdesa
         </span>
-        <span className="pointer-events-none absolute left-[62%] top-[90%] whitespace-nowrap text-[10px] font-medium text-gray-500">
+        <span className="pointer-events-none absolute left-[62%] top-[90%] whitespace-nowrap text-xs font-medium text-gray-500">
           Guayaquil Centro / Sur
         </span>
         <span
-          className="pointer-events-none absolute left-[89%] top-[55%] whitespace-nowrap text-[10px] font-medium text-blue-400"
+          className="pointer-events-none absolute left-[89%] top-[55%] whitespace-nowrap text-xs font-medium text-blue-400"
           style={{ transform: 'translate(-50%, -50%) rotate(90deg)' }}
         >
           Río Guayas
@@ -151,7 +172,7 @@ function ControlCenterSvgMap({
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-900 text-white shadow-lg ring-2 ring-white">
               <Store className="h-4 w-4" />
             </span>
-            <span className="mt-1 rounded bg-slate-900 px-1.5 py-0.5 text-[8px] font-semibold text-white shadow">
+            <span className="mt-1 rounded bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white shadow">
               Bodega GYE
             </span>
           </div>
@@ -170,7 +191,7 @@ function ControlCenterSvgMap({
             >
               <span
                 className={cn(
-                  'inline-flex items-center gap-1 whitespace-nowrap rounded-md border bg-white px-2 py-1 text-[9px] font-semibold shadow-sm',
+                  'inline-flex items-center gap-1 whitespace-nowrap rounded-md border bg-white px-2 py-1 text-xs font-semibold shadow-sm',
                   outdated
                     ? 'border-amber-300 text-amber-700'
                     : 'border-gray-200 text-gray-700'
@@ -194,7 +215,7 @@ function ControlCenterSvgMap({
             .map((dispatch) => (
               <div
                 key={`${dispatch.id}-label`}
-                className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-[calc(100%+14px)] whitespace-nowrap rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[8px] font-medium text-gray-700 shadow-sm"
+                className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-[calc(100%+16px)] whitespace-nowrap rounded-md border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-700 shadow-sm"
                 style={{
                   left: `${dispatch.mapPosition.x}%`,
                   top: `${dispatch.mapPosition.y}%`,
@@ -215,7 +236,7 @@ function ControlCenterSvgMap({
               onClick={() => onSelectDispatch(dispatch)}
               aria-label={`${dispatch.clientName} · ${dispatch.code}`}
               className={cn(
-                'absolute z-10 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white shadow-md transition-transform hover:scale-110',
+                'absolute z-10 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white shadow-md transition-transform hover:scale-110',
                 spec.className,
                 selected && 'ring-2 ring-blue-300 ring-offset-1'
               )}
@@ -225,11 +246,11 @@ function ControlCenterSvgMap({
               }}
             >
               {spec.label ? (
-                <span className="text-[10px] font-bold leading-none text-white">
+                <span className="text-xs font-bold leading-none text-white">
                   {spec.label}
                 </span>
               ) : Icon ? (
-                <Icon className="h-3 w-3 text-white" />
+                <Icon className="h-3.5 w-3.5 text-white" />
               ) : null}
             </button>
           );
@@ -241,29 +262,29 @@ function ControlCenterSvgMap({
           type="button"
           onClick={() => setZoom((value) => Math.min(1.75, value + 0.25))}
           aria-label="Acercar mapa"
-          className="flex h-8 w-8 items-center justify-center border-b border-gray-200 text-gray-600 hover:bg-gray-50"
+          className="flex h-10 w-10 items-center justify-center border-b border-gray-200 text-gray-600 hover:bg-gray-50"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-5 w-5" />
         </button>
         <button
           type="button"
           onClick={() => setZoom((value) => Math.max(1, value - 0.25))}
           aria-label="Alejar mapa"
-          className="flex h-8 w-8 items-center justify-center border-b border-gray-200 text-gray-600 hover:bg-gray-50"
+          className="flex h-10 w-10 items-center justify-center border-b border-gray-200 text-gray-600 hover:bg-gray-50"
         >
-          <Minus className="h-4 w-4" />
+          <Minus className="h-5 w-5" />
         </button>
         <button
           type="button"
           onClick={() => setZoom(1)}
           aria-label="Centrar mapa"
-          className="flex h-8 w-8 items-center justify-center text-gray-600 hover:bg-gray-50"
+          className="flex h-10 w-10 items-center justify-center text-gray-600 hover:bg-gray-50"
         >
-          <LocateFixed className="h-4 w-4" />
+          <LocateFixed className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="absolute bottom-3 left-1/2 z-30 flex max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-md border border-gray-200 bg-white/95 px-3 py-2 text-[8px] font-medium text-gray-600 shadow-sm backdrop-blur">
+      <div className="absolute bottom-3 left-1/2 z-30 flex max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-md border border-gray-200 bg-white/95 px-3.5 py-2 text-xs font-medium text-gray-600 shadow-sm backdrop-blur">
         {MAP_LEGEND.map((item) => (
           <span
             key={item.label}
@@ -284,7 +305,7 @@ const ControlCenterMapbox = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full min-h-[560px] items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-xs text-gray-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+      <div className="flex h-full min-h-[320px] items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-sm text-gray-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
         Cargando mapa...
       </div>
     ),

@@ -68,7 +68,7 @@ function StepIndicator({ step }: { step: Step }) {
           <li key={item.value} className="flex flex-1 items-center gap-1.5">
             <span
               className={cn(
-                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold',
+                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
                 done && 'bg-emerald-500 text-white',
                 active && 'bg-blue-600 text-white',
                 !done &&
@@ -80,7 +80,7 @@ function StepIndicator({ step }: { step: Step }) {
             </span>
             <span
               className={cn(
-                'text-[11px] font-medium',
+                'text-sm font-medium',
                 active
                   ? 'text-blue-700 dark:text-blue-300'
                   : done
@@ -109,7 +109,7 @@ function StepIndicator({ step }: { step: Step }) {
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
       {children}
     </p>
   );
@@ -285,20 +285,20 @@ export function ReportIncidentSheet({
 
   const renderSummaryHeader = () => (
     <div className="border-b border-gray-100 pb-3 dark:border-slate-800">
-      <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
+      <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
         {dispatch.clientName}
       </p>
-      <p className="mt-1 text-[10px] text-gray-600 dark:text-slate-300">
+      <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
         {zoneCityLabel(dispatch)} · {dispatch.addressLine}
       </p>
-      <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+      <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
         Referencia: {dispatch.addressReference}
       </p>
-      <p className="mt-1.5 text-[10px] text-gray-600 dark:text-slate-300">
+      <p className="mt-1.5 text-xs text-gray-600 dark:text-slate-300">
         Fecha: {formatLongDate(dispatch.date)} · Horario previsto:{' '}
         {timeWindowLabel(dispatch.timeWindow)}
       </p>
-      <p className="mt-0.5 text-[10px] text-gray-600 dark:text-slate-300">
+      <p className="mt-0.5 text-xs text-gray-600 dark:text-slate-300">
         Responsable: {dispatch.teamName ?? 'Sin asignar'} —{' '}
         {dispatch.vehicleName ?? 'Sin vehículo'}
         {route ? ` · ${route.name} — ${route.code}` : ''}
@@ -328,12 +328,12 @@ export function ReportIncidentSheet({
               <Package className="h-4 w-4" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold text-gray-900 dark:text-slate-100">
+              <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                 {product.name}
               </p>
               <p
                 className={cn(
-                  'text-[9px]',
+                  'text-xs',
                   mode === 'whole'
                     ? 'text-red-600 dark:text-red-400'
                     : 'text-gray-500 dark:text-slate-400'
@@ -365,7 +365,7 @@ export function ReportIncidentSheet({
                     ),
                   }))
                 }
-                className="h-7 w-14 shrink-0 rounded-md border border-gray-200 bg-white px-2 text-center text-xs text-gray-800 outline-none focus:border-blue-500 disabled:bg-gray-50 disabled:text-gray-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:disabled:bg-slate-800/60"
+                className="h-7 w-14 shrink-0 rounded-md border border-gray-200 bg-white px-2 text-center text-sm text-gray-800 outline-none focus:border-blue-500 disabled:bg-gray-50 disabled:text-gray-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:disabled:bg-slate-800/60"
               />
             )}
           </div>
@@ -378,14 +378,14 @@ export function ReportIncidentSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
       >
         <SheetHeader className="border-b border-gray-100 px-5 py-4 dark:border-slate-800">
           <div className="flex items-center gap-2 pr-6">
-            <SheetTitle className="text-base">Reportar incidencia</SheetTitle>
+            <SheetTitle className="text-xl">Reportar incidencia</SheetTitle>
             <DispatchStatusBadge status="IN_ROUTE" />
           </div>
-          <SheetDescription className="text-[10px]">
+          <SheetDescription className="text-xs">
             {dispatch.code} · {dispatch.orderNumber} · {dispatch.orderCode}
           </SheetDescription>
         </SheetHeader>
@@ -400,14 +400,14 @@ export function ReportIncidentSheet({
               <div className="space-y-3">
                 <SectionLabel>Información de la incidencia</SectionLabel>
                 <div>
-                  <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                  <p className="mb-1 text-xs font-medium text-gray-600 dark:text-slate-300">
                     Motivo de la incidencia
                     <span className="ml-0.5 text-red-500">*</span>
                   </p>
                   <select
                     value={motive}
                     onChange={(event) => setMotive(event.target.value)}
-                    className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
                     <option value="">Seleccionar motivo de la incidencia</option>
                     {INCIDENT_MOTIVES.map((item) => (
@@ -418,7 +418,7 @@ export function ReportIncidentSheet({
                   </select>
                 </div>
                 <div>
-                  <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                  <p className="mb-1 text-xs font-medium text-gray-600 dark:text-slate-300">
                     Descripción de lo ocurrido
                     <span className="ml-0.5 text-red-500">*</span>
                   </p>
@@ -427,7 +427,7 @@ export function ReportIncidentSheet({
                     onChange={(event) => setDescription(event.target.value)}
                     rows={3}
                     placeholder="Describe brevemente el inconveniente presentado durante la entrega..."
-                    className="w-full resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="w-full resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   />
                 </div>
               </div>
@@ -437,7 +437,7 @@ export function ReportIncidentSheet({
                   <div>
                     <SectionLabel>Mercadería del despacho</SectionLabel>
                     {renderProductRows('plain')}
-                    <p className="mt-1 text-right text-[10px] text-gray-500 dark:text-slate-400">
+                    <p className="mt-1 text-right text-xs text-gray-500 dark:text-slate-400">
                       {dispatch.products.length}{' '}
                       {dispatch.products.length === 1
                         ? 'variante'
@@ -445,7 +445,7 @@ export function ReportIncidentSheet({
                       · {unitLabel(totalUnits)}.
                     </p>
                   </div>
-                  <p className="flex items-start gap-2 rounded-md border border-gray-200 bg-gray-50/70 px-3 py-2 text-[10px] text-gray-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+                  <p className="flex items-start gap-2 rounded-md border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     La incidencia será registrada en el expediente del despacho
                     para su posterior gestión. La fecha, hora y responsable se
@@ -456,7 +456,7 @@ export function ReportIncidentSheet({
 
               {motive && (
                 <>
-                  <p className="flex items-center gap-1.5 text-[10px] text-gray-500 dark:text-slate-400">
+                  <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-slate-400">
                     <Info className="h-3.5 w-3.5" />
                     {affectsWhole
                       ? 'Esta incidencia afecta a la totalidad del despacho.'
@@ -469,7 +469,7 @@ export function ReportIncidentSheet({
                       affectsWhole ? 'whole' : 'selectable'
                     )}
                     {affectsWhole && (
-                      <p className="mt-1 text-right text-[10px] text-gray-500 dark:text-slate-400">
+                      <p className="mt-1 text-right text-xs text-gray-500 dark:text-slate-400">
                         {dispatch.products.length}{' '}
                         {dispatch.products.length === 1
                           ? 'variante'
@@ -483,26 +483,26 @@ export function ReportIncidentSheet({
                     {affectsWhole ? (
                       <>
                         <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                          <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                          <p className="text-xs text-gray-400 dark:text-slate-500">
                             Total esperado
                           </p>
-                          <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                          <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                             {unitLabel(totalUnits)}
                           </p>
                         </div>
                         <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                          <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                          <p className="text-xs text-gray-400 dark:text-slate-500">
                             Total entregado
                           </p>
-                          <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                          <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                             0 unidades
                           </p>
                         </div>
                         <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                          <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                          <p className="text-xs text-gray-400 dark:text-slate-500">
                             No entregado
                           </p>
-                          <p className="mt-0.5 text-xs font-semibold text-red-600 dark:text-red-400">
+                          <p className="mt-0.5 text-sm font-semibold text-red-600 dark:text-red-400">
                             {unitLabel(totalUnits)}
                           </p>
                         </div>
@@ -510,26 +510,26 @@ export function ReportIncidentSheet({
                     ) : (
                       <>
                         <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                          <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                          <p className="text-xs text-gray-400 dark:text-slate-500">
                             Bajo custodia
                           </p>
-                          <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                          <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                             {unitLabel(totalUnits)}
                           </p>
                         </div>
                         <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                          <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                          <p className="text-xs text-gray-400 dark:text-slate-500">
                             Sin afectación
                           </p>
-                          <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                          <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                             {unitLabel(unaffectedUnits)}
                           </p>
                         </div>
                         <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                          <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                          <p className="text-xs text-gray-400 dark:text-slate-500">
                             Afectadas
                           </p>
-                          <p className="mt-0.5 text-xs font-semibold text-red-600 dark:text-red-400">
+                          <p className="mt-0.5 text-sm font-semibold text-red-600 dark:text-red-400">
                             {unitLabel(affectedTotal)}
                           </p>
                         </div>
@@ -538,7 +538,7 @@ export function ReportIncidentSheet({
                   </div>
 
                   {affectsWhole ? (
-                    <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                    <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>
                         No se ha realizado la entrega. Las {totalUnits}{' '}
@@ -548,7 +548,7 @@ export function ReportIncidentSheet({
                       </span>
                     </p>
                   ) : affectedTotal > 0 ? (
-                    <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                    <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>
                         Se reportará una incidencia por {unitLabel(affectedTotal)}{' '}
@@ -576,7 +576,7 @@ export function ReportIncidentSheet({
 
               <div>
                 <SectionLabel>Resumen de la incidencia</SectionLabel>
-                <div className="mt-1.5 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2.5 text-[10px] dark:border-slate-700 dark:bg-slate-800/40">
+                <div className="mt-1.5 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2.5 text-xs dark:border-slate-700 dark:bg-slate-800/40">
                   <p className="text-gray-600 dark:text-slate-300">
                     <span className="text-gray-400 dark:text-slate-500">
                       Motivo:
@@ -611,10 +611,10 @@ export function ReportIncidentSheet({
                         <Package className="h-4 w-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-semibold text-gray-900 dark:text-slate-100">
+                        <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                           {product.name}
                         </p>
-                        <p className="text-[9px] font-medium text-red-600 dark:text-red-400">
+                        <p className="text-xs font-medium text-red-600 dark:text-red-400">
                           {product.sku} · {affected} de {product.quantity}{' '}
                           unidades afectadas.
                         </p>
@@ -628,26 +628,26 @@ export function ReportIncidentSheet({
                 {affectsWhole ? (
                   <>
                     <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                      <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                      <p className="text-xs text-gray-400 dark:text-slate-500">
                         Total esperado
                       </p>
-                      <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                      <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                         {unitLabel(totalUnits)}
                       </p>
                     </div>
                     <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                      <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                      <p className="text-xs text-gray-400 dark:text-slate-500">
                         Total entregado
                       </p>
-                      <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                      <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                         0 unidades
                       </p>
                     </div>
                     <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                      <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                      <p className="text-xs text-gray-400 dark:text-slate-500">
                         No entregado
                       </p>
-                      <p className="mt-0.5 text-xs font-semibold text-red-600 dark:text-red-400">
+                      <p className="mt-0.5 text-sm font-semibold text-red-600 dark:text-red-400">
                         {unitLabel(totalUnits)}
                       </p>
                     </div>
@@ -655,26 +655,26 @@ export function ReportIncidentSheet({
                 ) : (
                   <>
                     <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                      <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                      <p className="text-xs text-gray-400 dark:text-slate-500">
                         Bajo custodia
                       </p>
-                      <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                      <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                         {unitLabel(totalUnits)}
                       </p>
                     </div>
                     <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                      <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                      <p className="text-xs text-gray-400 dark:text-slate-500">
                         Sin afectación
                       </p>
-                      <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                      <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                         {unitLabel(unaffectedUnits)}
                       </p>
                     </div>
                     <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                      <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                      <p className="text-xs text-gray-400 dark:text-slate-500">
                         Afectadas
                       </p>
-                      <p className="mt-0.5 text-xs font-semibold text-red-600 dark:text-red-400">
+                      <p className="mt-0.5 text-sm font-semibold text-red-600 dark:text-red-400">
                         {unitLabel(affectedTotal)}
                       </p>
                     </div>
@@ -683,11 +683,11 @@ export function ReportIncidentSheet({
               </div>
 
               <div>
-                <p className="text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                <p className="text-xs font-medium text-gray-600 dark:text-slate-300">
                   Evidencias fotográficas
                   <span className="ml-0.5 text-red-500">*</span>
                 </p>
-                <p className="mt-0.5 text-[9px] text-gray-400 dark:text-slate-500">
+                <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">
                   Registre fotografías que permitan documentar la incidencia.
                 </p>
                 <div className="mt-2 grid grid-cols-3 gap-2">
@@ -718,7 +718,7 @@ export function ReportIncidentSheet({
                           <X className="h-3 w-3" />
                         </button>
                       </div>
-                      <p className="mt-1 text-center text-[8px] text-gray-400 dark:text-slate-500">
+                      <p className="mt-1 text-center text-xs text-gray-400 dark:text-slate-500">
                         {photo.time}
                       </p>
                     </div>
@@ -727,7 +727,7 @@ export function ReportIncidentSheet({
                     type="button"
                     onClick={handleAddPhoto}
                     disabled={photos.length >= 4}
-                    className="flex h-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-gray-300 text-[10px] font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800/50"
+                    className="flex h-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-gray-300 text-xs font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800/50"
                   >
                     <Camera className="h-4 w-4" />
                     Agregar foto
@@ -735,7 +735,7 @@ export function ReportIncidentSheet({
                 </div>
               </div>
 
-              <div className="rounded-md border border-gray-200 px-3 py-2.5 text-[10px] dark:border-slate-700">
+              <div className="rounded-md border border-gray-200 px-3 py-2.5 text-xs dark:border-slate-700">
                 <SectionLabel>Custodia de mercadería</SectionLabel>
                 <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
                   <p className="text-gray-600 dark:text-slate-300">
@@ -777,12 +777,12 @@ export function ReportIncidentSheet({
                     0 unidades
                   </p>
                 </div>
-                <p className="mt-2 text-[9px] text-gray-500 dark:text-slate-400">
+                <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">
                   La mercadería continúa bajo custodia del equipo de entrega.
                 </p>
               </div>
 
-              <div className="rounded-md border border-gray-200 px-3 py-2.5 text-[10px] dark:border-slate-700">
+              <div className="rounded-md border border-gray-200 px-3 py-2.5 text-xs dark:border-slate-700">
                 <SectionLabel>Información del registro</SectionLabel>
                 <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
                   <p className="text-gray-600 dark:text-slate-300">
@@ -814,7 +814,7 @@ export function ReportIncidentSheet({
             variant="outline"
             size="sm"
             onClick={handleBack}
-            className="h-8 text-xs"
+            className="h-9 text-sm"
           >
             {step === 1 ? 'Cancelar' : 'Anterior'}
           </Button>
@@ -828,7 +828,7 @@ export function ReportIncidentSheet({
                 handleConfirm();
               }
             }}
-            className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 disabled:opacity-50 dark:text-slate-100"
+            className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 disabled:opacity-50 dark:text-slate-100"
           >
             {step === 1 ? 'Continuar' : 'Registrar incidencia'}
           </Button>

@@ -90,7 +90,7 @@ const CUSTODY_OPTIONS: Array<{
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
       {children}
     </p>
   );
@@ -106,7 +106,7 @@ function StepIndicator({ step }: { step: Step }) {
           <li key={item.value} className="flex flex-1 items-center gap-1.5">
             <span
               className={cn(
-                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold',
+                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
                 done && 'bg-emerald-500 text-white',
                 active && 'bg-blue-600 text-white',
                 !done &&
@@ -118,7 +118,7 @@ function StepIndicator({ step }: { step: Step }) {
             </span>
             <span
               className={cn(
-                'text-[11px] font-medium',
+                'text-sm font-medium',
                 active
                   ? 'text-blue-700 dark:text-blue-300'
                   : done
@@ -434,18 +434,18 @@ export function RescheduleDeliverySheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
       >
         {dispatch && (
           <>
             <SheetHeader className="border-b border-gray-100 px-5 py-4 dark:border-slate-800">
               <div className="flex items-center gap-2 pr-6">
-                <SheetTitle className="text-base">
+                <SheetTitle className="text-xl">
                   Reprogramar entrega
                 </SheetTitle>
                 <DispatchStatusBadge status={dispatch.status} />
               </div>
-              <SheetDescription className="text-[10px]">
+              <SheetDescription className="text-xs">
                 {dispatch.code} · {dispatch.orderNumber} · {dispatch.orderCode}
               </SheetDescription>
             </SheetHeader>
@@ -456,14 +456,14 @@ export function RescheduleDeliverySheet({
               {step === 1 && (
                 <div className="space-y-4">
                   <div className="rounded-lg border border-gray-200 bg-gray-50/60 p-3 dark:border-slate-700 dark:bg-slate-800/40">
-                    <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
+                    <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                       {dispatch.clientName}
                     </p>
-                    <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                       {dispatch.zone}, {dispatch.warehouseCity} ·{' '}
                       {dispatch.units} unidades
                     </p>
-                    <p className="mt-1 text-[10px] text-gray-600 dark:text-slate-300">
+                    <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
                       Fecha actual: {formatLongDate(dispatch.date)} · Horario:{' '}
                       {timeWindowLabel(dispatch.timeWindow)}
                     </p>
@@ -482,7 +482,7 @@ export function RescheduleDeliverySheet({
                           <label
                             key={option}
                             className={cn(
-                              'flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-[11px] transition-colors',
+                              'flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-sm transition-colors',
                               checked
                                 ? 'border-blue-500 bg-blue-50/40 dark:border-blue-500 dark:bg-blue-500/10'
                                 : 'border-gray-200 hover:border-blue-300 dark:border-slate-700 dark:hover:border-blue-500/50'
@@ -507,7 +507,7 @@ export function RescheduleDeliverySheet({
                   <div>
                     <label
                       htmlFor="reschedule-reason-description"
-                      className="text-[10px] font-medium text-gray-600 dark:text-slate-300"
+                      className="text-xs font-medium text-gray-600 dark:text-slate-300"
                     >
                       Descripción del motivo
                     </label>
@@ -519,9 +519,9 @@ export function RescheduleDeliverySheet({
                       }
                       rows={3}
                       placeholder="Describe brevemente el motivo de la reprogramación..."
-                      className="mt-1 w-full resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="mt-1 w-full resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     />
-                    <p className="mt-1 text-[10px] text-gray-500 dark:text-slate-400">
+                    <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
                       Obligatorio para registrar la trazabilidad de la
                       reprogramación.
                     </p>
@@ -533,17 +533,17 @@ export function RescheduleDeliverySheet({
                 <div className="space-y-4">
                   <div className="rounded-lg border border-gray-200 bg-gray-50/60 p-3 dark:border-slate-700 dark:bg-slate-800/40">
                     <SectionLabel>Programación actual</SectionLabel>
-                    <p className="mt-1 text-xs font-semibold text-gray-900 dark:text-slate-100">
+                    <p className="mt-1 text-sm font-semibold text-gray-900 dark:text-slate-100">
                       {formatLongDate(dispatch.date)}
                     </p>
-                    <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                       Horario previsto: {timeWindowLabel(dispatch.timeWindow)}
                     </p>
                   </div>
 
                   <div>
                     <SectionLabel>Nueva fecha y horario</SectionLabel>
-                    <label className="mt-2 block text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                    <label className="mt-2 block text-xs font-medium text-gray-600 dark:text-slate-300">
                       Nueva fecha de entrega
                     </label>
                     <input
@@ -552,11 +552,11 @@ export function RescheduleDeliverySheet({
                       onChange={(event) =>
                         handleDateChange(event.target.value)
                       }
-                      className="mt-1 h-8 w-full rounded-md border border-gray-200 bg-white px-3 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="mt-1 h-8 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     />
                     <div className="mt-2 grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                        <label className="block text-xs font-medium text-gray-600 dark:text-slate-300">
                           Hora desde
                         </label>
                         <div className="relative mt-1">
@@ -566,13 +566,13 @@ export function RescheduleDeliverySheet({
                             onChange={(event) =>
                               setTimeFrom(event.target.value)
                             }
-                            className="h-8 w-full rounded-md border border-gray-200 bg-white pl-3 pr-8 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            className="h-8 w-full rounded-md border border-gray-200 bg-white pl-3 pr-8 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                           />
                           <Clock className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-gray-400" />
                         </div>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                        <label className="block text-xs font-medium text-gray-600 dark:text-slate-300">
                           Hora hasta
                         </label>
                         <div className="relative mt-1">
@@ -580,21 +580,21 @@ export function RescheduleDeliverySheet({
                             type="time"
                             value={timeTo}
                             onChange={(event) => setTimeTo(event.target.value)}
-                            className="h-8 w-full rounded-md border border-gray-200 bg-white pl-3 pr-8 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            className="h-8 w-full rounded-md border border-gray-200 bg-white pl-3 pr-8 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                           />
                           <Clock className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-gray-400" />
                         </div>
                       </div>
                     </div>
                     {invalidTimeRange && (
-                      <p className="mt-1 text-[10px] font-medium text-red-600 dark:text-red-400">
+                      <p className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">
                         La hora hasta debe ser mayor a la hora desde.
                       </p>
                     )}
                   </div>
 
                   {newDate && (
-                    <p className="rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-[10px] text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+                    <p className="rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-xs text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
                       Nueva programación: {formatDateWithWeekday(newDate)} de{' '}
                       {timeFrom || '—'} a {timeTo || '—'}.
                     </p>
@@ -606,7 +606,7 @@ export function RescheduleDeliverySheet({
                 <div className="space-y-4">
                   <div className="rounded-lg border border-blue-100 bg-blue-50/40 p-3 dark:border-blue-500/30 dark:bg-blue-500/10">
                     <SectionLabel>Resumen de la reprogramación</SectionLabel>
-                    <dl className="mt-2 space-y-1.5 text-[10px]">
+                    <dl className="mt-2 space-y-1.5 text-xs">
                       <div className="flex items-start justify-between gap-3">
                         <dt className="text-gray-500 dark:text-slate-400">
                           Fecha
@@ -667,7 +667,7 @@ export function RescheduleDeliverySheet({
                             <label
                               key={option.value}
                               className={cn(
-                                'flex cursor-pointer items-start gap-2 rounded-md border p-2.5 text-[11px] transition-colors',
+                                'flex cursor-pointer items-start gap-2 rounded-md border p-2.5 text-sm transition-colors',
                                 checked
                                   ? 'border-blue-500 bg-blue-50/40 dark:border-blue-500 dark:bg-blue-500/10'
                                   : 'border-gray-200 hover:border-blue-300 dark:border-slate-700 dark:hover:border-blue-500/50'
@@ -687,7 +687,7 @@ export function RescheduleDeliverySheet({
                                 <span className="block font-medium text-gray-800 dark:text-slate-200">
                                   {option.title}
                                 </span>
-                                <span className="mt-0.5 block text-[10px] text-gray-500 dark:text-slate-400">
+                                <span className="mt-0.5 block text-xs text-gray-500 dark:text-slate-400">
                                   {option.description}
                                 </span>
                               </span>
@@ -696,7 +696,7 @@ export function RescheduleDeliverySheet({
                         })}
                       </div>
                       {transferInvalid && (
-                        <p className="mt-1.5 flex items-start gap-1.5 text-[10px] font-medium text-red-600 dark:text-red-400">
+                        <p className="mt-1.5 flex items-start gap-1.5 text-xs font-medium text-red-600 dark:text-red-400">
                           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                           Selecciona un equipo diferente al actual para
                           transferir la custodia.
@@ -710,7 +710,7 @@ export function RescheduleDeliverySheet({
 
                     {routeMode !== 'unassigned' ? (
                       <div className="mt-2">
-                        <label className="block text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                        <label className="block text-xs font-medium text-gray-600 dark:text-slate-300">
                           {isInRoute && custodyOption === 'keep'
                             ? 'Equipo que conserva la custodia'
                             : isInRoute && custodyOption === 'transfer'
@@ -723,7 +723,7 @@ export function RescheduleDeliverySheet({
                           onChange={(event) =>
                             handleTeamChange(event.target.value)
                           }
-                          className="mt-1 h-8 w-full rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-700 outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:disabled:bg-slate-800"
+                          className="mt-1 h-8 w-full rounded-md border border-gray-200 bg-white px-2 text-sm text-gray-700 outline-none focus:border-blue-500 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:disabled:bg-slate-800"
                         >
                           <option value="">Selecciona un equipo...</option>
                           {assignableTeams.map((team) => (
@@ -733,20 +733,20 @@ export function RescheduleDeliverySheet({
                           ))}
                         </select>
                         {isInRoute && custodyOption === 'keep' && (
-                          <p className="mt-1 text-[10px] text-gray-500 dark:text-slate-400">
+                          <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
                             Se mantiene el equipo actual para conservar la
                             custodia de la mercadería.
                           </p>
                         )}
                         {isInRoute && custodyOption === 'transfer' && (
-                          <p className="mt-1 text-[10px] text-gray-500 dark:text-slate-400">
+                          <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
                             El nuevo equipo asumirá la custodia y la entrega en
                             la fecha reprogramada.
                           </p>
                         )}
                       </div>
                     ) : (
-                      <p className="mt-2 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2 text-[10px] text-gray-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+                      <p className="mt-2 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2 text-xs text-gray-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
                         El despacho quedará sin equipo ni ruta asignados para la
                         nueva fecha.
                       </p>
@@ -759,7 +759,7 @@ export function RescheduleDeliverySheet({
                     >
                       <label
                         className={cn(
-                          'flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-[11px]',
+                          'flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-sm',
                           routeMode === 'existing'
                             ? 'border-blue-500 bg-blue-50/40 dark:border-blue-500 dark:bg-blue-500/10'
                             : 'border-gray-200 dark:border-slate-700'
@@ -784,7 +784,7 @@ export function RescheduleDeliverySheet({
                             onChange={(event) =>
                               handleRouteChange(event.target.value)
                             }
-                            className="h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            className="h-9 w-full rounded-md border border-gray-200 bg-white px-2 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                           >
                             <option value="">Selecciona una ruta...</option>
                             {availableRoutes.map((route) => (
@@ -797,18 +797,18 @@ export function RescheduleDeliverySheet({
                             ))}
                           </select>
                           {selectedRoute ? (
-                            <p className="text-[10px] text-gray-500 dark:text-slate-400">
+                            <p className="text-xs text-gray-500 dark:text-slate-400">
                               {selectedRoute.driverName} ·{' '}
                               {selectedRoute.vehicleName} ·{' '}
                               {selectedRoute.totalStops} entregas asignadas
                             </p>
                           ) : availableRoutes.length === 0 ? (
-                            <p className="text-[10px] text-amber-600 dark:text-amber-300">
+                            <p className="text-xs text-amber-600 dark:text-amber-300">
                               No hay rutas activas disponibles para la fecha y
                               equipo seleccionados.
                             </p>
                           ) : (
-                            <p className="text-[10px] text-gray-500 dark:text-slate-400">
+                            <p className="text-xs text-gray-500 dark:text-slate-400">
                               Selecciona una ruta para la nueva programación.
                             </p>
                           )}
@@ -817,7 +817,7 @@ export function RescheduleDeliverySheet({
 
                       <label
                         className={cn(
-                          'flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-[11px]',
+                          'flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-sm',
                           routeMode === 'individual'
                             ? 'border-blue-500 bg-blue-50/40 dark:border-blue-500 dark:bg-blue-500/10'
                             : 'border-gray-200 dark:border-slate-700'
@@ -838,7 +838,7 @@ export function RescheduleDeliverySheet({
                       {allowUnassigned && (
                         <label
                           className={cn(
-                            'flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-[11px]',
+                            'flex cursor-pointer items-center gap-2 rounded-md border p-2.5 text-sm',
                             routeMode === 'unassigned'
                               ? 'border-blue-500 bg-blue-50/40 dark:border-blue-500 dark:bg-blue-500/10'
                               : 'border-gray-200 dark:border-slate-700'
@@ -861,7 +861,7 @@ export function RescheduleDeliverySheet({
                     </div>
 
                     {routeMode === 'individual' && (
-                      <p className="mt-1.5 text-[10px] text-gray-500 dark:text-slate-400">
+                      <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">
                         Se creará una ruta dedicada para esta orden en la nueva
                         fecha.
                       </p>
@@ -869,7 +869,7 @@ export function RescheduleDeliverySheet({
                     {routeMode === 'existing' &&
                       !selectedRoute &&
                       availableRoutes.length > 0 && (
-                        <p className="mt-1.5 text-[10px] text-amber-600 dark:text-amber-300">
+                        <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-300">
                           Debes seleccionar una ruta para continuar.
                         </p>
                       )}
@@ -883,7 +883,7 @@ export function RescheduleDeliverySheet({
                 variant="outline"
                 size="sm"
                 onClick={handleBack}
-                className="h-8 text-xs"
+                className="h-9 text-sm"
               >
                 {step === 1 ? 'Cancelar' : 'Anterior'}
               </Button>
@@ -891,7 +891,7 @@ export function RescheduleDeliverySheet({
                 size="sm"
                 disabled={!canContinue}
                 onClick={handleNext}
-                className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 disabled:opacity-50 dark:text-slate-100"
+                className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 disabled:opacity-50 dark:text-slate-100"
               >
                 {step === 3 ? 'Confirmar reprogramación' : 'Continuar'}
               </Button>
