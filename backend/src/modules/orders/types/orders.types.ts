@@ -5,13 +5,56 @@ import type {
   archiveOrderSchema,
   createOrderSchema,
   listOrdersQuerySchema,
+  updateOrderPaymentsSchema,
   updateOrderStatusSchema,
 } from '../dto/orders.dto';
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+export type UpdateOrderPaymentsInput = z.infer<typeof updateOrderPaymentsSchema>;
 export type ArchiveOrderInput = z.infer<typeof archiveOrderSchema>;
+
+export type OrderPaymentMethodDto =
+  | 'TRANSFERENCIA'
+  | 'DEPOSITO'
+  | 'EFECTIVO'
+  | 'TARJETA'
+  | 'CHEQUE'
+  | '';
+
+export type OrderPaymentStatusDto =
+  | 'REGISTERED'
+  | 'PENDING_VALIDATION'
+  | 'VALIDATED'
+  | 'REJECTED';
+
+export interface OrderPaymentRecordDto {
+  id: string;
+  number: number;
+  amount: number;
+  date: string;
+  method: OrderPaymentMethodDto;
+  reference: string;
+  notes: string;
+  fileName: string | null;
+  fileSize: number | null;
+  fileType: string | null;
+  status: OrderPaymentStatusDto;
+  rejectionReason: string | null;
+  rejectedAt: string | null;
+  rejectedBy: string | null;
+  correctionReason: string | null;
+  createdAt: string;
+}
+
+export interface OrderPaymentsSummaryDto {
+  count: number;
+  total: number;
+  approvedCount: number;
+  approvedTotal: number;
+  hasRegisteredPayments: boolean;
+}
 
 export interface OrderCustomerDto {
   id: string | null;
@@ -93,6 +136,28 @@ export interface OrderStatusHistoryDto {
   createdAt: string;
 }
 
+export interface OrderPickingSummaryDto {
+  id: string;
+  code: string;
+  status: 'PENDING' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
+  authorizedUnits: number;
+  preparedUnits: number;
+  deliveryDate: string;
+  toBeArranged: boolean;
+  authorizedAt: string;
+  responsibleName: string | null;
+  warehouseCode: string | null;
+}
+
+export interface OrderTrackingSummaryDto {
+  pickingOrdersCount: number;
+  authorizedUnits: number;
+  preparedUnits: number;
+  progressPercent: number;
+  pickingStatus: 'NONE' | 'PENDING' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
+  pickingOrders: OrderPickingSummaryDto[];
+}
+
 export interface OrderSummaryDto {
   id: string;
   number: string;
@@ -112,6 +177,8 @@ export interface OrderSummaryDto {
   createdAt: string;
   updatedAt: string;
   archivedAt: string | null;
+  tracking?: OrderTrackingSummaryDto;
+  paymentsSummary?: OrderPaymentsSummaryDto;
 }
 
 export interface OrderDetailDto extends OrderSummaryDto {
@@ -122,6 +189,7 @@ export interface OrderDetailDto extends OrderSummaryDto {
   items: OrderItemDto[];
   totals: OrderTotalsDto;
   statusHistory: OrderStatusHistoryDto[];
+  payments?: OrderPaymentRecordDto[];
   notes: string | null;
   kommoSyncedAt: string | null;
   createdById: string | null;

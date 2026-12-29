@@ -22,16 +22,20 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { kommoLeadUrl } from '@/config/integrations';
+import { useControlCenterStore } from '@/features/logistics/stores/control-center-store';
+import type { Dispatch } from '@/features/logistics/types/logistics.types';
 import { cn } from '@/lib/utils';
 import { usePermission } from '@/hooks/usePermission';
 import { useArchiveOrder } from '../hooks/useOrders';
 import type { OrderSummaryDto } from '../types/order-api.types';
-import { ORDER_STATUS_META, type OrderStatus } from '../types/order.types';
+import type { OrderStatus } from '../types/order.types';
 import { getOrderErrorMessage } from '../utils/errors';
 import { formatOrderListDate, formatOrderMoney } from '../utils/format';
+import { resolveOrderTracking } from '../utils/order-tracking';
 import { OrderArchiveDialog } from './OrderArchiveDialog';
 import { OrderCancelDialog } from './OrderCancelDialog';
 import { OrderStatusBadge } from './OrderStatusBadge';
+import { OrderWorkflowStatusBadge } from './detail/OrderWorkflowStatusBadge';
 
 interface Props {
   orders: OrderSummaryDto[];
@@ -83,26 +87,52 @@ function ResponsibleCell({ name }: { name: string | null }) {
   );
 }
 
-function OrderListStatus({ status }: { status: OrderStatus }) {
-  const meta = ORDER_STATUS_META[status];
+function OrderListStatus({
+  order,
+  dispatches,
+}: {
+  order: OrderSummaryDto;
+  dispatches: Dispatch[];
+}) {
+  const tracking = resolveOrderTracking(order, dispatches);
 
   return (
-    <div className="min-w-[130px]">
+    <div className="min-w-[155px]">
       <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
-        {meta.group}
+        {tracking.group}
       </p>
-      <OrderStatusBadge status={status} className="mt-1" />
-      {meta.progress !== undefined && (
-        <div className="mt-1.5 flex items-center gap-1.5">
-          <div className="h-1 w-full max-w-[90px] overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
-            <div
-              className="h-full rounded-full bg-blue-500"
-              style={{ width: `${meta.progress}%` }}
-            />
+      {tracking.stage === 'PAYMENT_PROCESSING' ? (
+        <div className="mt-1">
+          <OrderWorkflowStatusBadge stage={tracking.stage} />
+        </div>
+      ) : (
+        <OrderStatusBadge
+          status={tracking.status}
+          detail={tracking.detail}
+          className="mt-1"
+        />
+      )}
+      {tracking.progressPercent !== undefined && (
+        <div className="mt-1.5 space-y-0.5">
+          <div className="flex items-center gap-1.5">
+            <div className="h-1 w-full max-w-[96px] overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
+              <div
+                className={cn(
+                  'h-full rounded-full transition-all',
+                  tracking.progressPercent >= 100 ? 'bg-emerald-500' : 'bg-blue-500'
+                )}
+                style={{ width: `${Math.min(100, Math.max(0, tracking.progressPercent))}%` }}
+              />
+            </div>
+            <span className="text-[10px] font-medium text-gray-500 dark:text-slate-400">
+              {tracking.progressPercent}%
+            </span>
           </div>
-          <span className="text-[10px] font-medium text-gray-500 dark:text-slate-400">
-            {meta.progress}%
-          </span>
+          {tracking.progressCaption && (
+            <p className="text-[10px] text-gray-400 dark:text-slate-500">
+              {tracking.progressCaption}
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -111,6 +141,7 @@ function OrderListStatus({ status }: { status: OrderStatus }) {
 
 export function OrdersTable({ orders, isLoading, onView, emptyMessage }: Props) {
   const { can } = usePermission();
+  const dispatches = useControlCenterStore((state) => state.dispatches);
   const archiveMutation = useArchiveOrder();
   const [archiveTarget, setArchiveTarget] = useState<OrderSummaryDto | null>(null);
   const [cancelTarget, setCancelTarget] = useState<OrderSummaryDto | null>(null);
@@ -225,7 +256,7 @@ export function OrdersTable({ orders, isLoading, onView, emptyMessage }: Props) 
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  <OrderListStatus status={order.status} />
+                  <OrderListStatus order={order} dispatches={dispatches} />
                 </td>
                 <td className="px-4 py-3 text-right">
                   <DropdownMenu>

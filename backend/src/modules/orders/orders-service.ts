@@ -1,9 +1,11 @@
 import { StatusCodes } from 'http-status-codes';
 import {
   OrderDeliveryModality,
+  OrderPaymentStatus,
   Prisma,
   type Order,
   type OrderItem,
+  type OrderPayment,
   type OrderStatusHistory,
 } from '@prisma/client';
 import type { AltosaOrderValidationItem } from '../../integrations/altosa/altosa-order-types';
@@ -31,8 +33,14 @@ import type {
   OrderDetailDto,
   OrderItemDto,
   OrderListResult,
+  OrderPaymentMethodDto,
+  OrderPaymentRecordDto,
+  OrderPaymentsSummaryDto,
+  OrderPickingSummaryDto,
   OrderStatusHistoryDto,
   OrderSummaryDto,
+  OrderTrackingSummaryDto,
+  UpdateOrderPaymentsInput,
   UpdateOrderStatusInput,
 } from './types/orders.types';
 
@@ -85,10 +93,42 @@ type OrderItemWithVariant = OrderItem & {
   } | null;
 };
 
-type OrderSummaryRecord = Order & { _count: { items: number } };
+const orderPickingInclude = {
+  where: { deletedAt: null },
+  orderBy: { authorizedAt: 'asc' as const },
+  select: {
+    id: true,
+    code: true,
+    status: true,
+    authorizedUnits: true,
+    preparedUnits: true,
+    deliveryDate: true,
+    toBeArranged: true,
+    authorizedAt: true,
+    responsibleName: true,
+    warehouse: { select: { code: true } },
+    assignedTo: { select: { firstName: true, lastName: true, email: true } },
+    items: { select: { qtyPicked: true } },
+  },
+};
+
+const orderPaymentsInclude = {
+  where: { deletedAt: null },
+  orderBy: [{ number: 'asc' as const }, { createdAt: 'asc' as const }],
+};
+
+type PickingSummaryRow = Prisma.PickingOrderGetPayload<typeof orderPickingInclude>;
+
+type OrderSummaryRecord = Order & {
+  _count: { items: number };
+  pickingOrders: PickingSummaryRow[];
+  payments: OrderPayment[];
+};
 type OrderDetailRecord = Order & {
   items: OrderItemWithVariant[];
   statusHistory: OrderStatusHistory[];
+  pickingOrders: PickingSummaryRow[];
+  payments: OrderPayment[];
 };
 
 function formatOrderNumber(sequence: number): string {
@@ -288,7 +328,148 @@ function toOrderStatusHistoryDto(entry: OrderStatusHistory): OrderStatusHistoryD
   };
 }
 
-function toOrderSummaryDto(order: Order, itemCount: number): OrderSummaryDto {
+function buildOrderTrackingSummary(
+  pickingRows: PickingSummaryRow[]
+): OrderTrackingSummaryDto {
+  const statusMap: Record<string, OrderPickingSummaryDto['status']> = {
+    PENDING: 'PENDING',
+    IN_PROGRESS: 'IN_PROGRESS',
+    IN_TRANSFER: 'IN_TRANSFER',
+    READY: 'READY',
+    COMPLETED: 'READY',
+    CANCELLED: 'PENDING',
+  };
+
+  const pickingOrders: OrderPickingSummaryDto[] = pickingRows.map((po) => {
+    const itemsPrepared = po.items.reduce(
+      (sum, item) => sum + Math.max(0, Number(item.qtyPicked)),
+      0
+    );
+    const preparedUnits =
+      itemsPrepared > 0 ? Math.trunc(itemsPrepared) : Math.max(0, po.preparedUnits);
+    const responsibleName = po.assignedTo
+      ? `${po.assignedTo.firstName} ${po.assignedTo.lastName}`.trim() || po.assignedTo.email
+      : po.responsibleName ?? null;
+
+    return {
+      id: po.id,
+      code: po.code ?? `#OP-${po.id.slice(-5)}`,
+      status: statusMap[po.status] ?? 'PENDING',
+      authorizedUnits: Math.max(0, po.authorizedUnits),
+      preparedUnits,
+      deliveryDate: po.deliveryDate ?? '',
+      toBeArranged: po.toBeArranged,
+      authorizedAt: po.authorizedAt.toISOString(),
+      responsibleName,
+      warehouseCode: po.warehouse?.code ?? null,
+    };
+  });
+
+  const authorizedUnits = pickingOrders.reduce((sum, po) => sum + po.authorizedUnits, 0);
+  const preparedUnits = pickingOrders.reduce((sum, po) => sum + po.preparedUnits, 0);
+  const progressPercent =
+    authorizedUnits > 0
+      ? Math.min(100, Math.round((preparedUnits / authorizedUnits) * 100))
+      : 0;
+
+  let pickingStatus: OrderTrackingSummaryDto['pickingStatus'] = 'NONE';
+  if (pickingOrders.length > 0) {
+    if (pickingOrders.every((po) => po.status === 'READY')) {
+      pickingStatus = 'READY';
+    } else if (pickingOrders.some((po) => po.status === 'IN_TRANSFER')) {
+      pickingStatus = 'IN_TRANSFER';
+    } else if (
+      pickingOrders.some((po) => po.status === 'IN_PROGRESS') ||
+      preparedUnits > 0
+    ) {
+      pickingStatus = 'IN_PROGRESS';
+    } else {
+      pickingStatus = 'PENDING';
+    }
+  }
+
+  return {
+    pickingOrdersCount: pickingOrders.length,
+    authorizedUnits,
+    preparedUnits,
+    progressPercent,
+    pickingStatus,
+    pickingOrders,
+  };
+}
+
+const VALID_PAYMENT_METHODS = new Set<OrderPaymentMethodDto>([
+  'TRANSFERENCIA',
+  'DEPOSITO',
+  'EFECTIVO',
+  'TARJETA',
+  'CHEQUE',
+  '',
+]);
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function parseOptionalDate(value: string | null | undefined): Date | null {
+  if (!value) {
+    return null;
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function toOrderPaymentDto(payment: OrderPayment): OrderPaymentRecordDto {
+  const methodRaw = payment.method.trim();
+  const method: OrderPaymentMethodDto = VALID_PAYMENT_METHODS.has(
+    methodRaw as OrderPaymentMethodDto
+  )
+    ? (methodRaw as OrderPaymentMethodDto)
+    : '';
+
+  return {
+    id: payment.id,
+    number: payment.number,
+    amount: roundMoney(Number(payment.amount)),
+    date: payment.paymentDate,
+    method,
+    reference: payment.reference,
+    notes: payment.notes,
+    fileName: payment.fileName,
+    fileSize: payment.fileSize,
+    fileType: payment.fileType,
+    status: payment.status,
+    rejectionReason: payment.rejectionReason,
+    rejectedAt: payment.rejectedAt ? payment.rejectedAt.toISOString() : null,
+    rejectedBy: payment.rejectedBy,
+    correctionReason: payment.correctionReason,
+    createdAt: payment.createdAt.toISOString(),
+  };
+}
+
+export function summarizeOrderPayments(
+  payments: Array<{ amount: number | Prisma.Decimal; status: string }>
+): OrderPaymentsSummaryDto {
+  const registered = payments.filter((p) => Number(p.amount) > 0 && p.status !== 'REJECTED');
+  const approved = payments.filter((p) => Number(p.amount) > 0 && p.status === 'VALIDATED');
+  const total = roundMoney(registered.reduce((sum, p) => sum + Number(p.amount), 0));
+  const approvedTotal = roundMoney(approved.reduce((sum, p) => sum + Number(p.amount), 0));
+
+  return {
+    count: registered.length,
+    total,
+    approvedCount: approved.length,
+    approvedTotal,
+    hasRegisteredPayments: registered.length > 0,
+  };
+}
+
+function toOrderSummaryDto(
+  order: Order,
+  itemCount: number,
+  pickingOrders: PickingSummaryRow[] = [],
+  payments: OrderPayment[] = []
+): OrderSummaryDto {
   return {
     id: order.id,
     number: order.number,
@@ -308,12 +489,14 @@ function toOrderSummaryDto(order: Order, itemCount: number): OrderSummaryDto {
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
     archivedAt: order.archivedAt ? order.archivedAt.toISOString() : null,
+    tracking: buildOrderTrackingSummary(pickingOrders),
+    paymentsSummary: summarizeOrderPayments(payments),
   };
 }
 
 function toOrderDetailDto(order: OrderDetailRecord): OrderDetailDto {
   return {
-    ...toOrderSummaryDto(order, order.items.length),
+    ...toOrderSummaryDto(order, order.items.length, order.pickingOrders, order.payments),
     customer: {
       id: order.customerId,
       name: order.customerName,
@@ -351,6 +534,7 @@ function toOrderDetailDto(order: OrderDetailRecord): OrderDetailDto {
       total: Number(order.total),
     },
     statusHistory: order.statusHistory.map(toOrderStatusHistoryDto),
+    payments: order.payments.map(toOrderPaymentDto),
     notes: order.notes,
     kommoSyncedAt: order.kommoSyncedAt ? order.kommoSyncedAt.toISOString() : null,
     createdById: order.createdById,
@@ -684,13 +868,17 @@ export async function listOrders(
       orderBy: { createdAt: 'desc' },
       skip,
       take,
-      include: { _count: { select: { items: true } } },
+      include: {
+        _count: { select: { items: true } },
+        pickingOrders: orderPickingInclude,
+        payments: orderPaymentsInclude,
+      },
     }),
   ]);
 
   return {
     items: orders.map((order: OrderSummaryRecord) =>
-      toOrderSummaryDto(order, order._count.items)
+      toOrderSummaryDto(order, order._count.items, order.pickingOrders, order.payments)
     ),
     meta: buildPaginationMeta(total, { skip, take, page, limit }),
   };
@@ -740,6 +928,129 @@ export async function setOrderArchived(
   return getOrderById(actor, order.id);
 }
 
+export async function updateOrderPayments(
+  actor: AuthUser,
+  idOrNumber: string,
+  input: UpdateOrderPaymentsInput
+): Promise<OrderDetailDto> {
+  const identifier = idOrNumber.replace(/^#/, '').trim();
+
+  const order = await prisma.order.findFirst({
+    where: {
+      companyId: actor.companyId,
+      deletedAt: null,
+      OR: [{ id: identifier }, { number: identifier.toUpperCase() }],
+    },
+    select: {
+      id: true,
+      number: true,
+      status: true,
+      archivedAt: true,
+    },
+  });
+
+  if (!order) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Pedido no encontrado', 'ORDER_NOT_FOUND');
+  }
+
+  if (order.archivedAt) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'No se pueden modificar los abonos de un pedido archivado',
+      'ORDER_ARCHIVED'
+    );
+  }
+
+  if (order.status === 'CANCELLED') {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'No se pueden modificar los abonos de un pedido cancelado',
+      'ORDER_CANCELLED'
+    );
+  }
+
+  const savedPayments = await prisma.$transaction(async (tx) => {
+    const existingRows = await tx.orderPayment.findMany({
+      where: { companyId: actor.companyId, orderId: order.id },
+      select: { id: true },
+    });
+    const existingIds = new Set(existingRows.map((row) => row.id));
+    const incomingIds = input.payments.map((payment) => payment.id);
+
+    await tx.orderPayment.deleteMany({
+      where: {
+        companyId: actor.companyId,
+        orderId: order.id,
+        ...(incomingIds.length > 0 ? { id: { notIn: incomingIds } } : {}),
+      },
+    });
+
+    for (const payment of input.payments) {
+      const paymentData = {
+        number: payment.number,
+        amount: new Prisma.Decimal(roundMoney(payment.amount)),
+        paymentDate: payment.date,
+        method: payment.method,
+        reference: payment.reference,
+        notes: payment.notes,
+        fileName: payment.fileName ?? null,
+        fileSize: payment.fileSize ?? null,
+        fileType: payment.fileType ?? null,
+        status: payment.status as OrderPaymentStatus,
+        rejectionReason: payment.rejectionReason ?? null,
+        rejectedAt: parseOptionalDate(payment.rejectedAt),
+        rejectedBy: payment.rejectedBy ?? null,
+        correctionReason: payment.correctionReason ?? null,
+      };
+
+      if (existingIds.has(payment.id)) {
+        await tx.orderPayment.update({
+          where: { id: payment.id },
+          data: paymentData,
+        });
+      } else {
+        const collision = await tx.orderPayment.findUnique({
+          where: { id: payment.id },
+          select: { id: true },
+        });
+        await tx.orderPayment.create({
+          data: {
+            ...(collision ? {} : { id: payment.id }),
+            companyId: actor.companyId,
+            orderId: order.id,
+            createdById: actor.id,
+            ...paymentData,
+            createdAt: parseOptionalDate(payment.createdAt) ?? new Date(),
+          },
+        });
+      }
+    }
+
+    return tx.orderPayment.findMany({
+      where: { companyId: actor.companyId, orderId: order.id, deletedAt: null },
+      select: { amount: true, status: true },
+    });
+  });
+
+  const summary = summarizeOrderPayments(savedPayments);
+
+  await writeAudit({
+    companyId: actor.companyId,
+    userId: actor.id,
+    action: 'order.payments.update',
+    entity: 'Order',
+    entityId: order.id,
+    newValues: {
+      paymentsCount: savedPayments.length,
+      registeredCount: summary.count,
+      registeredTotal: summary.total,
+      approvedTotal: summary.approvedTotal,
+    },
+  });
+
+  return getOrderById(actor, order.id);
+}
+
 export async function getOrderById(actor: AuthUser, idOrNumber: string): Promise<OrderDetailDto> {
   const identifier = idOrNumber.replace(/^#/, '').trim();
 
@@ -762,6 +1073,8 @@ export async function getOrderById(actor: AuthUser, idOrNumber: string): Promise
         },
       },
       statusHistory: { orderBy: { createdAt: 'desc' } },
+      pickingOrders: orderPickingInclude,
+      payments: orderPaymentsInclude,
     },
   });
 

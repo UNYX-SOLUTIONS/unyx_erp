@@ -4,14 +4,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Archive, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { useControlCenterStore } from '@/features/logistics/stores/control-center-store';
+import { warehouseOpsApi } from '@/features/warehouse/api/warehouse-ops-api';
 import { usePermission } from '@/hooks/usePermission';
-import { useOrder, useUpdateOrderStatus } from '../hooks/useOrders';
+import { ORDER_QUERY_KEYS, useOrder, useUpdateOrderStatus } from '../hooks/useOrders';
 import { useOrderNegotiation } from '../hooks/useOrderNegotiation';
 import { useOrderReservedWorkflow } from '../hooks/useOrderReservedWorkflow';
 import { getOrderErrorMessage } from '../utils/errors';
+import { resolveOrderTracking } from '../utils/order-tracking';
 import { OrderActivityBar } from '../components/detail/OrderActivityBar';
 import { OrderAuthorizationSheet } from '../components/detail/OrderAuthorizationSheet';
 import { OrderDetailHeader } from '../components/detail/OrderDetailHeader';
@@ -51,7 +55,9 @@ function DetailSkeleton() {
 }
 
 function OrderDetailContent({ order }: { order: OrderDetailDto }) {
+  const queryClient = useQueryClient();
   const { can } = usePermission();
+  const dispatches = useControlCenterStore((state) => state.dispatches);
   const canUpdate = can('orders.update');
   const isArchived = Boolean(order.archivedAt);
   const isNegotiation = order.status === 'DRAFT' || order.status === 'NEGOTIATION';
@@ -74,16 +80,15 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
     !isArchived &&
     order.status === 'RESERVED' &&
     workflow.stage === 'PREPARATION';
-  const effectiveStage: OrderWorkflowStage = isLocalPreparation
-    ? 'PICKING'
-    : isLocalPayment
-      ? 'PAYMENT_PROCESSING'
-      : order.status;
+  const tracking = resolveOrderTracking(order, dispatches);
+  const effectiveStage: OrderWorkflowStage = isArchived
+    ? order.status
+    : tracking.stage;
   const reservedStage: ReservedWorkflowStage | undefined = isLocalPreparation
     ? 'PREPARATION'
     : isLocalPayment
       ? 'PAYMENT_PROCESSING'
-      : order.status === 'RESERVED' && !isArchived
+      : order.status === 'RESERVED' && !isArchived && effectiveStage === 'RESERVED'
         ? 'RESERVED'
         : undefined;
 
@@ -114,7 +119,12 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
   }, [canEdit, order.id, order.status, startNegotiation]);
 
   const steps = buildOrderProgressSteps(effectiveStage, order.statusHistory, {
-    paymentCompleted: isLocalPreparation,
+    paymentCompleted:
+      isLocalPreparation ||
+      effectiveStage === 'PICKING' ||
+      effectiveStage === 'DISPATCHED' ||
+      effectiveStage === 'IN_TRANSIT' ||
+      effectiveStage === 'DELIVERED',
   });
   const activity = buildOrderActivity(order.statusHistory);
   const showStatusActions =
@@ -200,6 +210,61 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
     workflow.authorizePreparation(input);
     setAuthorizationSheetOpen(false);
     toast.success('Preparación autorizada. El pedido pasa a preparación.');
+
+    const nextNumber = workflow.authorizations.length + 1;
+    const orderSuffix = order.number.slice(-3);
+    const opCode = `#OP-${orderSuffix}-${String(nextNumber).padStart(2, '0')}`;
+
+    void warehouseOpsApi
+      .syncPickingOrders([
+        {
+          id: `${order.number}-${nextNumber}`,
+          code: opCode,
+          orderNumber: order.number,
+          customerName: order.customer.name,
+          authorizedUnits: input.authorizedUnits,
+          authorizedValue: input.authorizedValue,
+          deliveryDate: input.deliveryDate,
+          toBeArranged: input.toBeArranged,
+          authorizedAt: new Date().toISOString(),
+          items: input.items.map((item) => ({
+            itemId: item.itemId,
+            productName: item.productName,
+            variantSku: item.variantSku,
+            authorizedQuantity: item.authorizedQuantity,
+            unitPrice: item.unitPrice,
+          })),
+          status: 'PENDING',
+          preparedUnits: 0,
+          responsibleId: null,
+          responsibleName: null,
+          warehouseId: null,
+          warehouseCode: null,
+        },
+      ])
+      .then(() => {
+        void queryClient.invalidateQueries({ queryKey: ORDER_QUERY_KEYS.all });
+      })
+      .catch(() => {
+        // Si falla la sincronización inmediata, el módulo de picking la reintentará desde sessionStorage
+      });
+
+    if (order.status === 'RESERVED') {
+      startNegotiation.mutate(
+        {
+          status: 'PICKING',
+          comment: `Preparación autorizada (${opCode}).`,
+        },
+        {
+          onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: ORDER_QUERY_KEYS.all });
+          },
+          onError: () => {
+            // La UI mantiene el avance desde el tracking local si el backend rechaza la transición
+          },
+        }
+      );
+    }
   };
 
   return (

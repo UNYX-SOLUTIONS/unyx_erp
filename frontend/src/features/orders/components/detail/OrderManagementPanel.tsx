@@ -84,11 +84,22 @@ export function OrderManagementPanel({
   const effectiveReservedStage =
     workflowStage ?? (order.status === 'RESERVED' ? 'RESERVED' : undefined);
   const isPreparationStage = effectiveReservedStage === 'PREPARATION';
+  const showPreparationCard =
+    isPreparationStage ||
+    (!canEdit &&
+      (order.status === 'PICKING' || order.status === 'DISPATCHED') &&
+      ((order.tracking?.pickingOrdersCount ?? 0) > 0 || authorizations.length > 0));
   const showReservation =
     !canEdit &&
     (effectiveReservedStage === 'RESERVED' ||
       effectiveReservedStage === 'PAYMENT_PROCESSING' ||
       effectiveReservedStage === 'PREPARATION');
+  const showPaymentsCard =
+    showReservation ||
+    (!canEdit &&
+      (order.status === 'PICKING' ||
+        order.status === 'DISPATCHED' ||
+        payments.length > 0));
   const showPaymentValidation = effectiveReservedStage === 'PAYMENT_PROCESSING';
 
   useEffect(() => {
@@ -138,11 +149,11 @@ export function OrderManagementPanel({
       </div>
 
       <div className="space-y-2">
-        {isPreparationStage && (
+        {showPreparationCard && (
           <OrderPreparationCard order={order} authorizations={authorizations} />
         )}
 
-        {showReservation && (
+        {showPaymentsCard && (
           <OrderPaymentsCard
             order={order}
             payments={payments}

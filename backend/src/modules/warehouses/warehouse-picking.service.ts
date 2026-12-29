@@ -2,6 +2,9 @@ import type { PickingOrderStatus, Prisma } from '@prisma/client';
 import { StatusCodes } from 'http-status-codes';
 import { prisma } from '../../config/database';
 import { ApiError } from '../../utils/api-error';
+import { summarizeOrderPayments } from '../orders/orders-service';
+
+const PICKING_ELIGIBLE_ORDER_STATUSES = new Set(['PICKING', 'DISPATCHED']);
 
 export interface PickingOrderItemDto {
   id: string;
@@ -40,11 +43,39 @@ export interface PickingOrderDto {
   warehouseName: string | null;
   warehouseCity: string | null;
   notes: string | null;
+  orderStatus?: string | null;
+  paymentsCount: number;
+  paymentsTotal: number;
+  deliveryAddress?: string | null;
+  deliveryCity?: string | null;
+  deliverySector?: string | null;
+  customerPhone?: string | null;
+  deliveryTimeWindow?: string | null;
 }
 
 const pickingInclude = {
   warehouse: { select: { id: true, code: true, name: true, city: true } },
   assignedTo: { select: { id: true, firstName: true, lastName: true, email: true } },
+  order: {
+    select: {
+      id: true,
+      number: true,
+      status: true,
+      deletedAt: true,
+      archivedAt: true,
+      deliveryAddress: true,
+      deliveryCity: true,
+      deliverySector: true,
+      customerPhone: true,
+      receiverPhone: true,
+      preferredTimeFrom: true,
+      preferredTimeTo: true,
+      payments: {
+        where: { deletedAt: null },
+        select: { amount: true, status: true },
+      },
+    },
+  },
   items: {
     include: {
       location: { select: { id: true, code: true, zone: true, rack: true, level: true } },
@@ -64,9 +95,33 @@ const STATUS_MAP: Record<string, PickingOrderDto['status']> = {
   CANCELLED: 'PENDING',
 };
 
+interface PickingOrderResolvedMeta {
+  orderStatus: string | null;
+  paymentsCount: number;
+  paymentsTotal: number;
+  deliveryAddress: string | null;
+  deliveryCity: string | null;
+  deliverySector: string | null;
+  customerPhone: string | null;
+  deliveryTimeWindow: string | null;
+}
+
+function buildDeliveryTimeWindow(
+  from: string | null | undefined,
+  to: string | null | undefined
+): string | null {
+  const start = (from ?? '').trim();
+  const end = (to ?? '').trim();
+  if (start && end) {
+    return `${start}-${end}`;
+  }
+  return null;
+}
+
 async function hydratePickingDtos(
   companyId: string,
-  records: PickingRecord[]
+  records: PickingRecord[],
+  metaByPickingId?: Map<string, PickingOrderResolvedMeta>
 ): Promise<PickingOrderDto[]> {
   if (records.length === 0) {
     return [];
@@ -157,6 +212,10 @@ async function hydratePickingDtos(
         record.assignedTo.email
       : record.responsibleName;
 
+    const resolvedMeta = metaByPickingId?.get(record.id);
+    const effectiveOrderStatus = resolvedMeta?.orderStatus ?? record.order?.status ?? null;
+    const isOrderDispatched = effectiveOrderStatus === 'DISPATCHED';
+
     const items: PickingOrderItemDto[] = record.items.map((item) => {
       const skuKey = (item.variantSku ?? '').trim().toUpperCase();
       const suggested =
@@ -176,7 +235,7 @@ async function hydratePickingDtos(
         variantSku: item.variantSku ?? '',
         imageUrl: variantMeta?.imageUrl ?? null,
         authorizedQuantity: Number(item.qtyToPick),
-        preparedQuantity: Number(item.qtyPicked),
+        preparedQuantity: isOrderDispatched ? Number(item.qtyToPick) : Number(item.qtyPicked),
         missingQuantity: Number(item.qtyMissing),
         unitPrice: Number(item.unitPrice),
         locationId: item.locationId ?? suggested?.id ?? null,
@@ -185,6 +244,9 @@ async function hydratePickingDtos(
     });
 
     const sumPrepared = items.reduce((sum, item) => sum + Math.max(0, item.preparedQuantity), 0);
+    const fallbackSummary = record.order
+      ? summarizeOrderPayments(record.order.payments)
+      : null;
 
     return {
       id: record.id,
@@ -197,8 +259,12 @@ async function hydratePickingDtos(
       toBeArranged: record.toBeArranged,
       authorizedAt: record.authorizedAt.toISOString(),
       items,
-      status: STATUS_MAP[record.status] ?? 'PENDING',
-      preparedUnits: sumPrepared > 0 ? Math.trunc(sumPrepared) : record.preparedUnits,
+      status: isOrderDispatched ? 'READY' : STATUS_MAP[record.status] ?? 'PENDING',
+      preparedUnits: isOrderDispatched
+        ? record.authorizedUnits
+        : sumPrepared > 0
+          ? Math.trunc(sumPrepared)
+          : record.preparedUnits,
       responsibleId: record.assignedToId,
       responsibleName: assignedName ?? null,
       warehouseId: record.warehouseId,
@@ -206,6 +272,25 @@ async function hydratePickingDtos(
       warehouseName: record.warehouse?.name ?? null,
       warehouseCity: record.warehouse?.city ?? null,
       notes: record.notes ?? null,
+      orderStatus: effectiveOrderStatus,
+      paymentsCount: resolvedMeta?.paymentsCount ?? fallbackSummary?.count ?? 0,
+      paymentsTotal: resolvedMeta?.paymentsTotal ?? fallbackSummary?.total ?? 0,
+      deliveryAddress:
+        resolvedMeta?.deliveryAddress ?? record.order?.deliveryAddress ?? null,
+      deliveryCity: resolvedMeta?.deliveryCity ?? record.order?.deliveryCity ?? null,
+      deliverySector:
+        resolvedMeta?.deliverySector ?? record.order?.deliverySector ?? null,
+      customerPhone:
+        resolvedMeta?.customerPhone ??
+        record.order?.receiverPhone ??
+        record.order?.customerPhone ??
+        null,
+      deliveryTimeWindow:
+        resolvedMeta?.deliveryTimeWindow ??
+        buildDeliveryTimeWindow(
+          record.order?.preferredTimeFrom,
+          record.order?.preferredTimeTo
+        ),
     };
   });
 }
@@ -231,13 +316,262 @@ async function findPickingRecord(companyId: string, idOrCode: string): Promise<P
   });
 }
 
+async function ensurePickingOrdersForEligibleOrders(actor: AuthUser): Promise<void> {
+  const companyId = actor.companyId;
+  const candidateOrders = await prisma.order.findMany({
+    where: {
+      companyId,
+      deletedAt: null,
+      archivedAt: null,
+      status: { in: ['PICKING', 'DISPATCHED'] },
+    },
+    select: {
+      id: true,
+      number: true,
+      status: true,
+      customerName: true,
+      total: true,
+      preferredDate: true,
+      payments: {
+        where: { deletedAt: null },
+        select: { amount: true, status: true },
+      },
+      items: {
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          id: true,
+          productName: true,
+          variantSku: true,
+          quantity: true,
+          unitPrice: true,
+        },
+      },
+      pickingOrders: {
+        where: { deletedAt: null },
+        select: { id: true, status: true, authorizedUnits: true },
+      },
+    },
+  });
+
+  const eligibleWithPayments = candidateOrders.filter(
+    (order) => summarizeOrderPayments(order.payments).hasRegisteredPayments
+  );
+
+  const missingOrders = eligibleWithPayments.filter((order) => order.pickingOrders.length === 0);
+
+  const pickingOrdersToComplete = eligibleWithPayments
+    .filter((order) => order.status === 'DISPATCHED')
+    .flatMap((order) =>
+      order.pickingOrders.filter((po) => po.status !== 'READY' && po.status !== 'COMPLETED')
+    );
+
+  if (pickingOrdersToComplete.length > 0) {
+    await prisma.$transaction(async (tx) => {
+      for (const po of pickingOrdersToComplete) {
+        const items = await tx.pickingItem.findMany({
+          where: { pickingOrderId: po.id },
+          select: { id: true, qtyToPick: true },
+        });
+        for (const item of items) {
+          await tx.pickingItem.update({
+            where: { id: item.id },
+            data: { qtyPicked: item.qtyToPick },
+          });
+        }
+        await tx.pickingOrder.update({
+          where: { id: po.id },
+          data: {
+            status: 'READY',
+            preparedUnits: po.authorizedUnits,
+          },
+        });
+      }
+    });
+  }
+
+  if (missingOrders.length === 0) {
+    return;
+  }
+
+  const [defaultWarehouse, existingCodesRows] = await Promise.all([
+    prisma.warehouse.findFirst({
+      where: {
+        branch: { companyId },
+        deletedAt: null,
+        isActive: true,
+      },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      select: { id: true },
+    }),
+    prisma.pickingOrder.findMany({
+      where: { companyId, code: { not: null } },
+      select: { code: true },
+    }),
+  ]);
+
+  const usedCodes = new Set(
+    existingCodesRows
+      .map((row) => row.code)
+      .filter((code): code is string => typeof code === 'string' && code.length > 0)
+  );
+
+  for (const order of missingOrders) {
+    const suffix = order.number.slice(-3);
+    let seq = 1;
+    let code = `#OP-${suffix}-${String(seq).padStart(2, '0')}`;
+    while (usedCodes.has(code)) {
+      seq += 1;
+      code = `#OP-${suffix}-${String(seq).padStart(2, '0')}`;
+    }
+    usedCodes.add(code);
+
+    const authorizedUnits = Math.max(
+      0,
+      Math.trunc(order.items.reduce((sum, item) => sum + Number(item.quantity), 0))
+    );
+    const isDispatched = order.status === 'DISPATCHED';
+
+    await prisma.pickingOrder.create({
+      data: {
+        companyId,
+        orderId: order.id,
+        warehouseId: defaultWarehouse?.id ?? null,
+        createdById: actor.id,
+        code,
+        orderNumber: order.number,
+        customerName: order.customerName,
+        authorizedUnits,
+        authorizedValue: Number(order.total),
+        preparedUnits: isDispatched ? authorizedUnits : 0,
+        deliveryDate: order.preferredDate ? order.preferredDate.toISOString().slice(0, 10) : '',
+        toBeArranged: !order.preferredDate,
+        authorizedAt: new Date(),
+        status: isDispatched ? 'READY' : 'PENDING',
+        items: {
+          create: order.items.map((item) => ({
+            orderItemId: item.id,
+            productName: item.productName,
+            variantSku: item.variantSku,
+            qtyToPick: item.quantity,
+            qtyPicked: isDispatched ? item.quantity : 0,
+            unitPrice: item.unitPrice,
+          })),
+        },
+      },
+    });
+  }
+}
+
 export async function listPickingOrders(actor: AuthUser): Promise<PickingOrderDto[]> {
+  await ensurePickingOrdersForEligibleOrders(actor);
+
   const rows = await prisma.pickingOrder.findMany({
     where: { companyId: actor.companyId, deletedAt: null },
     orderBy: { authorizedAt: 'desc' },
     include: pickingInclude,
   });
-  return hydratePickingDtos(actor.companyId, rows);
+
+  const unlinkedOrderNumbers = Array.from(
+    new Set(
+      rows
+        .filter((row) => !row.order && row.orderNumber)
+        .map((row) => row.orderNumber!.replace(/^#/, '').trim().toUpperCase())
+        .filter(Boolean)
+    )
+  );
+
+  const fallbackOrdersByNumber = new Map<
+    string,
+    {
+      id: string;
+      number: string;
+      status: string;
+      deletedAt: Date | null;
+      archivedAt: Date | null;
+      deliveryAddress: string | null;
+      deliveryCity: string | null;
+      deliverySector: string | null;
+      customerPhone: string | null;
+      receiverPhone: string | null;
+      preferredTimeFrom: string | null;
+      preferredTimeTo: string | null;
+      payments: Array<{ amount: Prisma.Decimal; status: string }>;
+    }
+  >();
+
+  if (unlinkedOrderNumbers.length > 0) {
+    const matchedOrders = await prisma.order.findMany({
+      where: {
+        companyId: actor.companyId,
+        deletedAt: null,
+        number: { in: unlinkedOrderNumbers },
+      },
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        deletedAt: true,
+        archivedAt: true,
+        deliveryAddress: true,
+        deliveryCity: true,
+        deliverySector: true,
+        customerPhone: true,
+        receiverPhone: true,
+        preferredTimeFrom: true,
+        preferredTimeTo: true,
+        payments: {
+          where: { deletedAt: null },
+          select: { amount: true, status: true },
+        },
+      },
+    });
+    for (const order of matchedOrders) {
+      fallbackOrdersByNumber.set(order.number.toUpperCase(), order);
+    }
+  }
+
+  const eligibleRows: PickingRecord[] = [];
+  const metaByPickingId = new Map<string, PickingOrderResolvedMeta>();
+
+  for (const row of rows) {
+    const normalizedNumber = row.orderNumber
+      ? row.orderNumber.replace(/^#/, '').trim().toUpperCase()
+      : '';
+    const parentOrder =
+      row.order ?? (normalizedNumber ? fallbackOrdersByNumber.get(normalizedNumber) ?? null : null);
+
+    if (!parentOrder) {
+      continue;
+    }
+    if (parentOrder.deletedAt !== null || parentOrder.archivedAt !== null) {
+      continue;
+    }
+    if (!PICKING_ELIGIBLE_ORDER_STATUSES.has(parentOrder.status)) {
+      continue;
+    }
+
+    const paymentSummary = summarizeOrderPayments(parentOrder.payments);
+    if (!paymentSummary.hasRegisteredPayments) {
+      continue;
+    }
+
+    eligibleRows.push(row);
+    metaByPickingId.set(row.id, {
+      orderStatus: parentOrder.status,
+      paymentsCount: paymentSummary.count,
+      paymentsTotal: paymentSummary.total,
+      deliveryAddress: parentOrder.deliveryAddress ?? null,
+      deliveryCity: parentOrder.deliveryCity ?? null,
+      deliverySector: parentOrder.deliverySector ?? null,
+      customerPhone: parentOrder.receiverPhone ?? parentOrder.customerPhone ?? null,
+      deliveryTimeWindow: buildDeliveryTimeWindow(
+        parentOrder.preferredTimeFrom,
+        parentOrder.preferredTimeTo
+      ),
+    });
+  }
+
+  return hydratePickingDtos(actor.companyId, eligibleRows, metaByPickingId);
 }
 
 export async function getPickingOrderById(
@@ -263,6 +597,82 @@ export async function getPickingOrderById(
   return dto;
 }
 
+async function syncParentOrderStatusFromPicking(
+  companyId: string,
+  orderId: string | null,
+  actorId: string | null,
+  note: string
+): Promise<void> {
+  if (!orderId) {
+    return;
+  }
+
+  const [order, pickingOrders] = await Promise.all([
+    prisma.order.findFirst({
+      where: { id: orderId, companyId, deletedAt: null },
+      select: { id: true, status: true },
+    }),
+    prisma.pickingOrder.findMany({
+      where: { companyId, orderId, deletedAt: null },
+      select: { id: true, status: true },
+    }),
+  ]);
+
+  if (!order || pickingOrders.length === 0) {
+    return;
+  }
+
+  if (
+    order.status === 'CANCELLED' ||
+    order.status === 'DELIVERED' ||
+    order.status === 'IN_TRANSIT'
+  ) {
+    return;
+  }
+
+  const allReady = pickingOrders.every(
+    (po) => po.status === 'READY' || po.status === 'COMPLETED'
+  );
+
+  let targetStatus: 'PICKING' | 'DISPATCHED' | null = null;
+  if (allReady && (order.status === 'RESERVED' || order.status === 'PICKING')) {
+    targetStatus = 'DISPATCHED';
+  } else if (!allReady && order.status === 'RESERVED') {
+    targetStatus = 'PICKING';
+  }
+
+  if (!targetStatus || targetStatus === order.status) {
+    return;
+  }
+
+  const actorUser = actorId
+    ? await prisma.user.findUnique({
+        where: { id: actorId },
+        select: { firstName: true, lastName: true },
+      })
+    : null;
+  const changedByName = actorUser
+    ? `${actorUser.firstName} ${actorUser.lastName}`.trim() || null
+    : null;
+
+  await prisma.$transaction([
+    prisma.order.update({
+      where: { id: order.id },
+      data: { status: targetStatus },
+    }),
+    prisma.orderStatusHistory.create({
+      data: {
+        orderId: order.id,
+        fromStatus: order.status,
+        toStatus: targetStatus,
+        changedById: actorId,
+        changedByName,
+        note,
+      },
+    }),
+  ]);
+}
+
 export async function syncPickingOrders(
   actor: AuthUser,
   orders: Array<{
@@ -286,13 +696,17 @@ export async function syncPickingOrders(
   }>
 ): Promise<PickingOrderDto[]> {
   const companyId = actor.companyId;
+  const touchedOrderIds = new Set<string>();
 
   for (const input of orders) {
     const existing = await prisma.pickingOrder.findFirst({
       where: { companyId, code: input.code, deletedAt: null },
-      select: { id: true },
+      select: { id: true, orderId: true },
     });
-    if (existing) continue;
+    if (existing) {
+      if (existing.orderId) touchedOrderIds.add(existing.orderId);
+      continue;
+    }
 
     let warehouseId: string | null = input.warehouseId ?? null;
     if (!warehouseId && input.warehouseCode) {
@@ -333,6 +747,19 @@ export async function syncPickingOrders(
         },
       },
     });
+
+    if (order?.id) {
+      touchedOrderIds.add(order.id);
+    }
+  }
+
+  for (const orderId of touchedOrderIds) {
+    await syncParentOrderStatusFromPicking(
+      companyId,
+      orderId,
+      actor.id,
+      'Estado actualizado automáticamente desde orden de preparación (picking).'
+    );
   }
 
   return listPickingOrders(actor);
@@ -396,6 +823,17 @@ export async function assignPickingResponsible(
     data,
     include: pickingInclude,
   });
+
+  if (current.orderId) {
+    await syncParentOrderStatusFromPicking(
+      companyId,
+      current.orderId,
+      actor.id,
+      input.status === 'READY'
+        ? `Preparación finalizada (${current.code ?? current.id}). Listo para despacho.`
+        : `Orden de preparación actualizada (${current.code ?? current.id}).`
+    );
+  }
 
   const [dto] = await hydratePickingDtos(companyId, [updated]);
   return dto!;
@@ -507,6 +945,15 @@ export async function updatePickingItem(
       },
     });
   });
+
+  if (order.orderId) {
+    await syncParentOrderStatusFromPicking(
+      companyId,
+      order.orderId,
+      actor.id,
+      `Avance de preparación actualizado (${order.code ?? order.id}).`
+    );
+  }
 
   return getPickingOrderById(actor, order.id);
 }

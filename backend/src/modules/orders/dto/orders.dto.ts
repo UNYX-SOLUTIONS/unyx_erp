@@ -142,6 +142,46 @@ export const updateOrderStatusSchema = z.object({
   acceptPriceChanges: z.boolean().optional().default(false),
 });
 
+export const orderPaymentMethodSchema = z.enum([
+  'TRANSFERENCIA',
+  'DEPOSITO',
+  'EFECTIVO',
+  'TARJETA',
+  'CHEQUE',
+  '',
+]);
+
+export const orderPaymentStatusSchema = z.enum([
+  'REGISTERED',
+  'PENDING_VALIDATION',
+  'VALIDATED',
+  'REJECTED',
+]);
+
+export const orderPaymentSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  number: z.coerce.number().int().positive(),
+  amount: z.coerce.number().min(0).max(100_000_000),
+  date: z.string().trim().max(40).default(''),
+  method: orderPaymentMethodSchema.default(''),
+  reference: z.string().trim().max(200).default(''),
+  notes: z.string().trim().max(2000).default(''),
+  fileName: z.string().trim().max(300).nullable().optional().default(null),
+  fileSize: z.coerce.number().min(0).nullable().optional().default(null),
+  fileType: z.string().trim().max(120).nullable().optional().default(null),
+  previewDataUrl: z.string().max(1000).nullable().optional(),
+  status: orderPaymentStatusSchema.default('REGISTERED'),
+  rejectionReason: z.string().trim().max(1000).nullable().optional().default(null),
+  rejectedAt: z.string().trim().max(60).nullable().optional().default(null),
+  rejectedBy: z.string().trim().max(200).nullable().optional().default(null),
+  correctionReason: z.string().trim().max(1000).nullable().optional().default(null),
+  createdAt: z.string().trim().max(60).optional(),
+});
+
+export const updateOrderPaymentsSchema = z.object({
+  payments: z.array(orderPaymentSchema).max(100),
+});
+
 export const archiveOrderSchema = z.object({
   archived: z.boolean().default(true),
 });
