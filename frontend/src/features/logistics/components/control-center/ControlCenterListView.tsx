@@ -78,7 +78,7 @@ export function ControlCenterListView({
               type="button"
               onClick={() => onStatusFilterChange(tab.value)}
               className={cn(
-                '-mb-px border-b-2 px-3 py-2 text-[11px] font-medium transition-colors',
+                '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors',
                 active
                   ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300'
                   : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200'
@@ -90,7 +90,92 @@ export function ControlCenterListView({
         })}
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="divide-y divide-gray-100 md:hidden dark:divide-slate-800">
+        {rows.length === 0 ? (
+          <p className="px-4 py-10 text-center text-sm text-gray-500 dark:text-slate-400">
+            No hay despachos para los filtros seleccionados.
+          </p>
+        ) : (
+          rows.map((dispatch) => (
+            <div
+              key={dispatch.id}
+              onClick={() => onSelectDispatch(dispatch)}
+              className="cursor-pointer p-4 transition-colors hover:bg-gray-50 dark:hover:bg-slate-800/50"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">
+                    {dispatch.code}
+                  </p>
+                  <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">
+                    {dispatch.orderNumber}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <DispatchStatusBadge status={dispatch.status} />
+                  {dispatch.delayMinutes ? (
+                    <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-300">
+                      Atrasado {dispatch.delayMinutes} min
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-slate-100">
+                {dispatch.clientName}
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
+                {dispatch.zone} · {dispatch.warehouseCode} ·{' '}
+                {dispatch.units} unidades
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-gray-600 dark:text-slate-300">
+                <p>
+                  <span className="text-gray-400 dark:text-slate-500">
+                    Horario:{' '}
+                  </span>
+                  {dispatch.timeWindow ?? 'Por definir'}
+                </p>
+                <p
+                  className={
+                    dispatch.estimatedArrival
+                      ? 'font-semibold text-blue-600 dark:text-blue-400'
+                      : 'text-gray-400 dark:text-slate-500'
+                  }
+                >
+                  <span className="text-gray-400 dark:text-slate-500">
+                    Llegada:{' '}
+                  </span>
+                  {dispatch.estimatedArrival ?? '—'}
+                </p>
+                <p className="col-span-2">
+                  <span className="text-gray-400 dark:text-slate-500">
+                    Equipo:{' '}
+                  </span>
+                  {dispatch.teamName
+                    ? `${dispatch.teamName} · ${dispatch.vehicleName}`
+                    : 'Sin asignar'}
+                </p>
+              </div>
+              {dispatch.status === 'TO_SCHEDULE' && (
+                <div className="mt-3 flex justify-end">
+                  <Button
+                    size="sm"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onScheduleDispatch(dispatch);
+                    }}
+                    className="h-9 gap-1.5 bg-blue-600 px-3 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                  >
+                    <CalendarPlus className="h-4 w-4" />
+                    Programar entrega
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full min-w-[1050px]">
           <thead className="bg-gray-50 dark:bg-slate-800/50">
             <tr>
@@ -107,7 +192,7 @@ export function ControlCenterListView({
                 <th
                   key={`${header}-${index}`}
                   className={cn(
-                    'px-4 py-2.5 text-[9px] font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400',
+                    'px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400',
                     index === 4 ? 'text-right' : 'text-left'
                   )}
                 >
@@ -121,7 +206,7 @@ export function ControlCenterListView({
               <tr>
                 <td
                   colSpan={8}
-                  className="px-4 py-12 text-center text-xs text-gray-500 dark:text-slate-400"
+                  className="px-4 py-12 text-center text-sm text-gray-500 dark:text-slate-400"
                 >
                   No hay despachos para los filtros seleccionados.
                 </td>
@@ -134,27 +219,27 @@ export function ControlCenterListView({
                   className="cursor-pointer border-t border-gray-100 transition-colors hover:bg-gray-50 dark:border-slate-800 dark:hover:bg-slate-800/50"
                 >
                   <td className="px-4 py-3 align-top">
-                    <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                    <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">
                       {dispatch.code}
                     </p>
-                    <p className="mt-0.5 text-[10px] text-gray-400 dark:text-slate-500">
+                    <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">
                       {dispatch.orderNumber}
                     </p>
                   </td>
                   <td className="px-4 py-3 align-top">
-                    <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
+                    <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                       {dispatch.clientName}
                     </p>
-                    <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                       {dispatch.zone} · {dispatch.warehouseCode}
                     </p>
                   </td>
-                  <td className="px-4 py-3 align-top text-xs text-gray-700 dark:text-slate-300">
+                  <td className="px-4 py-3 align-top text-sm text-gray-700 dark:text-slate-300">
                     {dispatch.timeWindow ?? 'Por definir'}
                   </td>
                   <td
                     className={cn(
-                      'px-4 py-3 align-top text-xs',
+                      'px-4 py-3 align-top text-sm',
                       dispatch.estimatedArrival
                         ? 'font-semibold text-blue-600 dark:text-blue-400'
                         : 'text-gray-400 dark:text-slate-500'
@@ -162,13 +247,13 @@ export function ControlCenterListView({
                   >
                     {dispatch.estimatedArrival ?? '—'}
                   </td>
-                  <td className="px-4 py-3 text-right align-top text-xs text-gray-700 dark:text-slate-300">
+                  <td className="px-4 py-3 text-right align-top text-sm text-gray-700 dark:text-slate-300">
                     {dispatch.units}
                   </td>
                   <td className="px-4 py-3 align-top">
                     <DispatchStatusBadge status={dispatch.status} />
                     {dispatch.delayMinutes ? (
-                      <p className="mt-1 text-[10px] font-medium text-amber-600 dark:text-amber-300">
+                      <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-300">
                         Atrasado {dispatch.delayMinutes} min
                       </p>
                     ) : null}
@@ -176,15 +261,15 @@ export function ControlCenterListView({
                   <td className="px-4 py-3 align-top">
                     {dispatch.teamName ? (
                       <>
-                        <p className="text-xs text-gray-700 dark:text-slate-300">
+                        <p className="text-sm text-gray-700 dark:text-slate-300">
                           {dispatch.teamName}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                        <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                           {dispatch.vehicleName}
                         </p>
                       </>
                     ) : (
-                      <p className="text-xs text-gray-400 dark:text-slate-500">
+                      <p className="text-sm text-gray-400 dark:text-slate-500">
                         Sin asignar
                       </p>
                     )}
@@ -246,7 +331,7 @@ export function ControlCenterListView({
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 py-3 text-[10px] text-gray-500 dark:border-slate-700 dark:text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 py-3 text-xs text-gray-500 dark:border-slate-700 dark:text-slate-400">
         <span>
           Mostrando {from}-{to} de {total} despachos
         </span>
@@ -256,7 +341,7 @@ export function ControlCenterListView({
             size="sm"
             onClick={() => setPageIndex(Math.max(0, safePage - 1))}
             disabled={safePage <= 0}
-            className="h-7 text-[10px]"
+            className="h-9 text-sm"
           >
             Anterior
           </Button>
@@ -268,7 +353,7 @@ export function ControlCenterListView({
             size="sm"
             onClick={() => setPageIndex(Math.min(totalPages - 1, safePage + 1))}
             disabled={safePage >= totalPages - 1}
-            className="h-7 text-[10px]"
+            className="h-9 text-sm"
           >
             Siguiente
           </Button>

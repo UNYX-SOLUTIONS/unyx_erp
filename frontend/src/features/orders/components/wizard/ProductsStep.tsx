@@ -487,8 +487,8 @@ export function ProductsStep({
           }
         }}
       >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1.5rem)] flex-col gap-4 overflow-hidden sm:w-full sm:max-w-2xl">
+          <DialogHeader className="shrink-0 pr-6">
             <DialogTitle>Agregar producto</DialogTitle>
             <DialogDescription>
               Selecciona las variantes y las bodegas de origen.
@@ -497,6 +497,7 @@ export function ProductsStep({
 
           {dialogProduct && (
             <>
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
               <div className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
                 <ProductThumb
                   imageUrl={
@@ -522,7 +523,7 @@ export function ProductsStep({
                 <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
                   Variantes del producto
                 </p>
-                <div className="max-h-[400px] space-y-2 overflow-y-auto pr-1">
+                <div className="space-y-2">
                   {dialogProduct.variants.map((variant) => {
                     const stock = getStockMeta(variant.stock);
                     const expanded = expandedVariantId === variant.id;
@@ -729,8 +730,9 @@ export function ProductsStep({
                 El stock y precio se validan nuevamente contra Altosa al confirmar el
                 pedido.
               </p>
+              </div>
 
-              <DialogFooter className="gap-2 sm:space-x-0">
+              <DialogFooter className="shrink-0 gap-2 sm:space-x-0">
                 <Button variant="ghost" onClick={closeVariantDialog}>
                   Cancelar
                 </Button>

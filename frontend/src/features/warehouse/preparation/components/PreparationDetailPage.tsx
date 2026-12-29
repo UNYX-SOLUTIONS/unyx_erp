@@ -539,7 +539,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
       const realLocations = breakdown.filter((row) => row.isRealLocation);
       if (realLocations.length > 1) {
         return {
-          label: `${realLocations.length} ubicaciones`,
+          label: `${realLocations.length} Secciones`,
           isMulti: true,
           isEmpty: false,
         };
@@ -1356,7 +1356,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => setLocationsTarget(item)}>
                                 <MapPin className="mr-2 h-4 w-4 text-gray-500" />
-                                Consultar ubicaciones
+                                Consultar Secciones
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => openIncidentDialog(item)}>
                                 <AlertTriangle className="mr-2 h-4 w-4 text-gray-500" />
@@ -1594,7 +1594,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
       >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Ubicaciones disponibles</DialogTitle>
+            <DialogTitle>Secciones disponibles</DialogTitle>
             <DialogDescription>
               {locationsTarget
                 ? `${locationsTarget.productName} (${locationsTarget.variantSku})`
@@ -1607,7 +1607,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
             if (matches.length === 0) {
               return (
                 <div className="rounded-lg border border-dashed border-gray-200 px-4 py-8 text-center text-xs text-gray-500 dark:border-slate-700 dark:text-slate-400">
-                  No se encontraron ubicaciones físicas con existencias para este SKU.
+                  No se encontraron Secciones físicas con existencias para este SKU.
                 </div>
               );
             }

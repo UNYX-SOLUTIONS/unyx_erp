@@ -188,21 +188,21 @@ export function SignatureCaptureDialog({
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="text-base">Firma del receptor</DialogTitle>
-          <DialogDescription className="text-xs">
+          <DialogDescription className="text-sm">
             {dispatch.code} · {dispatch.orderNumber}
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
+            <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
               {dispatch.clientName}
             </p>
-            <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
               Al firmar, confirma la recepción de las cantidades indicadas
             </p>
           </div>
-          <p className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-300">
+          <p className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-300">
             <CheckCircle2 className="h-3 w-3" />
             {deliveredUnits} de {totalUnits} unidades entregadas
           </p>
@@ -223,7 +223,7 @@ export function SignatureCaptureDialog({
             </span>
           )}
           <span className="pointer-events-none absolute bottom-9 left-8 right-8 border-t border-dashed border-gray-300" />
-          <span className="pointer-events-none absolute bottom-3 left-0 right-0 text-center text-[9px] text-gray-400">
+          <span className="pointer-events-none absolute bottom-3 left-0 right-0 text-center text-xs text-gray-400">
             Firma del receptor
           </span>
         </div>
@@ -232,7 +232,7 @@ export function SignatureCaptureDialog({
           type="button"
           onClick={clearSignature}
           disabled={!hasDrawn}
-          className="inline-flex w-fit items-center gap-1 text-[10px] font-medium text-gray-600 hover:underline disabled:opacity-40 dark:text-slate-300"
+          className="inline-flex w-fit items-center gap-1 text-xs font-medium text-gray-600 hover:underline disabled:opacity-40 dark:text-slate-300"
         >
           <RotateCcw className="h-3 w-3" />
           Limpiar firma

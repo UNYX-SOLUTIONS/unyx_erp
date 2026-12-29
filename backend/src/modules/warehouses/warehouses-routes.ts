@@ -63,7 +63,7 @@ warehousesRoutes.get(
   opsController.getContificoProductStock
 );
 
-// ==================== UBICACIONES DE BODEGA ====================
+// ==================== Secciones DE BODEGA ====================
 warehousesRoutes.get(
   '/locations',
   requirePermission('warehouses.read'),

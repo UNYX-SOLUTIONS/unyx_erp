@@ -16,7 +16,7 @@ function actor(req: Request): AuthUser {
   return req.user;
 }
 
-// ==================== UBICACIONES ====================
+// ==================== Secciones ====================
 export const listLocations = asyncHandler(async (req: Request, res: Response) => {
   const data = await locationsService.listLocations(actor(req));
   sendSuccess(res, data);

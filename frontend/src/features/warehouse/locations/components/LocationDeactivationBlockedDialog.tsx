@@ -48,19 +48,19 @@ export function LocationDeactivationBlockedDialog({
             <DialogTitle className="text-base">
               No se puede desactivar la ubicación
             </DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-sm">
               Ubicación {location.code}
             </DialogDescription>
           </div>
         </DialogHeader>
 
         <div className="space-y-4">
-          <p className="text-xs text-gray-700 dark:text-slate-300">
+          <p className="text-sm text-gray-700 dark:text-slate-300">
             La ubicación contiene existencias asociadas que impiden su
             desactivación.
           </p>
 
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2.5 text-[10px] dark:border-slate-700 dark:bg-slate-800/40">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2.5 text-xs dark:border-slate-700 dark:bg-slate-800/40">
             <div>
               <p className="text-gray-400 dark:text-slate-500">Bodega</p>
               <p className="mt-0.5 font-medium text-gray-800 dark:text-slate-200">
@@ -111,7 +111,7 @@ export function LocationDeactivationBlockedDialog({
           </div>
 
           <ul className="space-y-1.5">
-            <li className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-slate-300">
+            <li className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
               {totals.physical > 0 ? (
                 <XCircle className="h-3.5 w-3.5 shrink-0 text-red-500" />
               ) : (
@@ -123,7 +123,7 @@ export function LocationDeactivationBlockedDialog({
                   )} unidades físicas.`
                 : 'Sin existencias físicas.'}
             </li>
-            <li className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-slate-300">
+            <li className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
               {totals.reserved > 0 ? (
                 <XCircle className="h-3.5 w-3.5 shrink-0 text-red-500" />
               ) : (
@@ -135,13 +135,13 @@ export function LocationDeactivationBlockedDialog({
                   )} unidades reservadas.`
                 : 'Sin unidades reservadas.'}
             </li>
-            <li className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-slate-300">
+            <li className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
               Sin operaciones pendientes.
             </li>
           </ul>
 
-          <p className="flex items-start gap-2 rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-[10px] text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+          <p className="flex items-start gap-2 rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-xs text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             Para desactivar esta ubicación, primero deberá gestionar las
             reservas y trasladar todas las existencias a otra ubicación activa

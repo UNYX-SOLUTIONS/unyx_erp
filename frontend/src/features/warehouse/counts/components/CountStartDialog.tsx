@@ -47,7 +47,7 @@ export function CountStartDialog({
         </DialogHeader>
 
         <p className="text-xs text-gray-700 dark:text-slate-300">
-          ¿Está seguro de iniciar el conteo físico de las ubicaciones
+          ¿Está seguro de iniciar el conteo físico de las Secciones
           seleccionadas?
         </p>
 
@@ -65,9 +65,9 @@ export function CountStartDialog({
             </p>
           </div>
           <div>
-            <p className="text-gray-400 dark:text-slate-500">Ubicaciones</p>
+            <p className="text-gray-400 dark:text-slate-500">Secciones</p>
             <p className="mt-0.5 font-medium text-gray-800 dark:text-slate-200">
-              {count.estimatedLocations} ubicaciones
+              {count.estimatedLocations} Secciones
             </p>
           </div>
           <div>
@@ -104,7 +104,7 @@ export function CountStartDialog({
         <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
-            Los movimientos físicos de las ubicaciones seleccionadas estarán
+            Los movimientos físicos de las Secciones seleccionadas estarán
             temporalmente restringidos durante el conteo.
           </span>
         </div>

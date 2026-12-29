@@ -156,7 +156,7 @@ export function ManageLocationsDialog({
     setNote('');
     setRows([]);
     void fetchLocations(true).catch(() => {
-      toast.error('No se pudieron cargar las ubicaciones de bodega.');
+      toast.error('No se pudieron cargar las Secciones de bodega.');
     });
   }, [fetchLocations, initialWarehouseId, open, variant?.id]);
 
@@ -272,7 +272,7 @@ export function ManageLocationsDialog({
       (candidate) => !usedLocationIds.has(candidate.id)
     );
     if (!location) {
-      toast.error('No hay más ubicaciones activas disponibles en esta bodega.');
+      toast.error('No hay más Secciones activas disponibles en esta bodega.');
       return;
     }
     setRows((current) => [
@@ -334,7 +334,7 @@ export function ManageLocationsDialog({
       toast.error(
         getApiErrorMessage(
           error,
-          'No se pudo guardar la distribución de ubicaciones.'
+          'No se pudo guardar la distribución de Secciones.'
         )
       );
     } finally {
@@ -357,7 +357,7 @@ export function ManageLocationsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Gestionar ubicaciones</DialogTitle>
+          <DialogTitle>Gestionar Secciones</DialogTitle>
           <DialogDescription>
             Distribuye las existencias físicas de esta variante dentro de la
             bodega.
@@ -448,7 +448,7 @@ export function ManageLocationsDialog({
               Distribución física
             </p>
             <p className="text-[10px] text-gray-500 dark:text-slate-400">
-              Selecciona las ubicaciones y asigna las cantidades
+              Selecciona las Secciones y asigna las cantidades
               correspondientes.
             </p>
 
@@ -479,16 +479,16 @@ export function ManageLocationsDialog({
                         className="px-3 py-6 text-center text-[10px] text-gray-500 dark:text-slate-400"
                       >
                         {locationsLoading && !locationsLoaded ? (
-                          'Cargando ubicaciones de la bodega...'
+                          'Cargando Secciones de la bodega...'
                         ) : activeLocations.length === 0 ? (
                           <span>
-                            Esta bodega no tiene ubicaciones activas.{' '}
+                            Esta bodega no tiene Secciones activas.{' '}
                             <button
                               type="button"
                               onClick={goToLocations}
                               className="font-medium text-blue-600 hover:underline dark:text-blue-400"
                             >
-                              Crear ubicaciones
+                              Crear Secciones
                             </button>
                           </span>
                         ) : physicalStock === 0 ? (
@@ -667,7 +667,7 @@ export function ManageLocationsDialog({
 
           <p className="flex items-start gap-2 text-[10px] text-gray-400 dark:text-slate-500">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            La distribución de ubicaciones es administrada por el ERP sobre el
+            La distribución de Secciones es administrada por el ERP sobre el
             stock registrado.
           </p>
         </div>

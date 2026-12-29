@@ -151,7 +151,7 @@ export function AssignProductLocationDialog({
     setVariantId(preferredVariant);
     setNote('');
     void fetchLocations(true).catch(() => {
-      toast.error('No se pudieron cargar las ubicaciones de bodega.');
+      toast.error('No se pudieron cargar las Secciones de bodega.');
     });
   }, [fetchLocations, initialVariantId, normalizedVariants, open]);
 
@@ -359,7 +359,7 @@ export function AssignProductLocationDialog({
             {locationsLoading ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Cargando ubicaciones...
+                Cargando Secciones...
               </div>
             ) : !selectedWarehouse ? (
               <p className="text-xs text-muted-foreground">
@@ -367,13 +367,13 @@ export function AssignProductLocationDialog({
               </p>
             ) : activeLocations.length === 0 ? (
               <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
-                Esta bodega no tiene ubicaciones activas.{' '}
+                Esta bodega no tiene Secciones activas.{' '}
                 <Link
                   href={`/operations/warehouse/locations?bodega=${encodeURIComponent(selectedWarehouse.code)}`}
                   onClick={() => onOpenChange(false)}
                   className="font-semibold text-blue-600 underline dark:text-blue-400"
                 >
-                  Crear ubicaciones en {selectedWarehouse.code}
+                  Crear Secciones en {selectedWarehouse.code}
                 </Link>
               </div>
             ) : (
@@ -413,7 +413,7 @@ export function AssignProductLocationDialog({
             {otherLocationsAssignedQty > 0 && selectedWarehouse && (
               <p className="text-xs text-muted-foreground">
                 Ya hay {numberFormatter.format(otherLocationsAssignedQty)} uds asignadas
-                en otras ubicaciones de {selectedWarehouse.code} (se conservarán).
+                en otras Secciones de {selectedWarehouse.code} (se conservarán).
               </p>
             )}
           </div>

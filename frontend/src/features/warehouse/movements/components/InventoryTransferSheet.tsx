@@ -353,7 +353,7 @@ export function InventoryTransferSheet({
           <SheetHeader className="border-b border-gray-100 dark:border-slate-800">
             <SheetTitle>Reubicar unidades</SheetTitle>
             <SheetDescription>
-              Traslada productos entre ubicaciones físicas de una misma bodega.
+              Traslada productos entre Secciones físicas de una misma bodega.
             </SheetDescription>
           </SheetHeader>
 
@@ -640,11 +640,11 @@ export function InventoryTransferSheet({
 
                 <div className="space-y-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-                    Ubicaciones
+                    Secciones
                   </p>
                   {warehouseLocations.length < 2 ? (
                     <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-                      Esta bodega necesita al menos 2 ubicaciones activas registradas
+                      Esta bodega necesita al menos 2 Secciones activas registradas
                       en base de datos para realizar una reubicación.
                     </p>
                   ) : positiveLocations.length === 0 ? (
@@ -851,7 +851,7 @@ export function InventoryTransferSheet({
 
                 <section>
                   <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
-                    Impacto en las ubicaciones
+                    Impacto en las Secciones
                   </p>
                   <div className="overflow-hidden rounded-md border border-gray-200 dark:border-slate-700">
                     <table className="w-full text-[10px]">
@@ -906,7 +906,7 @@ export function InventoryTransferSheet({
                         ))}
                         <tr className="border-t border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800/60">
                           <td className="px-3 py-2 font-semibold text-gray-900 dark:text-slate-100">
-                            Total de ambas ubicaciones
+                            Total de ambas Secciones
                           </td>
                           <td className="px-3 py-2 text-right text-gray-600 dark:text-slate-300">
                             {numberFormatter.format(originPhysical + destinationPhysical)}

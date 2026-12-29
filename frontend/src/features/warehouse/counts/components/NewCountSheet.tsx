@@ -73,7 +73,7 @@ const TYPE_OPTIONS: Array<{
     value: 'LOCATION',
     label: 'Por ubicación',
     description:
-      'Verificación de los productos almacenados en una o varias ubicaciones específicas.',
+      'Verificación de los productos almacenados en una o varias Secciones específicas.',
     icon: MapPin,
   },
   {
@@ -625,7 +625,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                     <SectionLabel>Resumen estimado del alcance</SectionLabel>
                     <div className="grid grid-cols-3 gap-2">
                       <StatBox
-                        label="Ubicaciones"
+                        label="Secciones"
                         value={estimates.locations}
                       />
                       <StatBox
@@ -668,7 +668,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
 
               {type === 'LOCATION' && (
                 <>
-                  <SectionLabel>Seleccionar ubicaciones</SectionLabel>
+                  <SectionLabel>Seleccionar Secciones</SectionLabel>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-[200px] flex-1">
@@ -713,7 +713,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                       onChange={toggleAllFiltered}
                       className="h-3.5 w-3.5 rounded border-gray-300 accent-blue-600"
                     />
-                    Seleccionar todas las ubicaciones filtradas
+                    Seleccionar todas las Secciones filtradas
                   </label>
 
                   <div className="overflow-hidden rounded-md border border-gray-200 dark:border-slate-700">
@@ -739,7 +739,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                               colSpan={4}
                               className="px-3 py-6 text-center text-gray-500 dark:text-slate-400"
                             >
-                              No se encontraron ubicaciones.
+                              No se encontraron Secciones.
                             </td>
                           </tr>
                         ) : (
@@ -787,7 +787,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                     </table>
                     <div className="flex items-center justify-between border-t border-gray-200 bg-gray-50/60 px-3 py-2 text-[10px] text-gray-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
                       <span>
-                        Ubicaciones seleccionadas:{' '}
+                        Secciones seleccionadas:{' '}
                         {selectedLocationCodes.length}
                       </span>
                       <span>
@@ -799,7 +799,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
 
                   <InfoNote>
                     Se verificarán todos los productos almacenados en las
-                    ubicaciones seleccionadas, independientemente de su
+                    Secciones seleccionadas, independientemente de su
                     disponibilidad comercial.
                   </InfoNote>
                 </>
@@ -860,7 +860,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                                 </p>
                                 <p className="text-[9px] text-gray-500 dark:text-slate-400">
                                   SKU: {variant.sku} ·{' '}
-                                  {variant.locations} ubicaciones
+                                  {variant.locations} Secciones
                                 </p>
                               </div>
                               {selected ? (
@@ -906,7 +906,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                               SKU: {variant.sku}
                             </p>
                             <p className="mt-1 text-[10px] text-gray-500 dark:text-slate-400">
-                              Ubicaciones registradas: {variant.locations}
+                              Secciones registradas: {variant.locations}
                             </p>
                           </div>
                           <button
@@ -945,7 +945,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
 
                   <InfoNote>
                     Se verificarán las variantes seleccionadas en todas sus
-                    ubicaciones dentro de la bodega {warehouse.city} —{' '}
+                    Secciones dentro de la bodega {warehouse.city} —{' '}
                     {warehouse.code}.
                   </InfoNote>
                 </>
@@ -999,7 +999,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-[10px] text-gray-600 dark:text-slate-300">
                     <span>
-                      Ubicaciones seleccionadas: {selectedLocations.length}
+                      Secciones seleccionadas: {selectedLocations.length}
                     </span>
                     <span>
                       Registros de conteo estimados:{' '}
@@ -1072,7 +1072,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
                             SKU
                           </th>
                           <th className="px-3 py-2 text-right font-medium">
-                            Ubicaciones registradas
+                            Secciones registradas
                           </th>
                         </tr>
                       </thead>
@@ -1108,7 +1108,7 @@ export function NewCountSheet({ open, onOpenChange }: Props) {
               {type === 'GENERAL' && (
                 <div className="space-y-2">
                   <div className="grid grid-cols-3 gap-2">
-                    <StatBox label="Ubicaciones" value={estimates.locations} />
+                    <StatBox label="Secciones" value={estimates.locations} />
                     <StatBox
                       label="Variantes de productos"
                       value={estimates.variants}

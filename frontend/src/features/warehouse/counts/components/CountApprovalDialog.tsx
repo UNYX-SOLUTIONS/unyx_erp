@@ -129,7 +129,7 @@ export function CountApprovalDialog({
             </div>
             <div>
               <p className="text-gray-400 dark:text-slate-500">
-                Ubicaciones verificadas
+                Secciones verificadas
               </p>
               <p className="mt-0.5 font-medium text-gray-800 dark:text-slate-200">
                 {completedLocations} de {locations.length}

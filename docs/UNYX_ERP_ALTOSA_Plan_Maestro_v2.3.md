@@ -158,7 +158,7 @@ Dependencias: PRY-01.\
 Criterio de aceptación: Mapa físico aprobado.
 
 -   [ ] LEV-01.01 --- Confirmar sedes y bodegas.
--   [ ] LEV-01.02 --- Definir nomenclatura de ubicaciones.
+-   [ ] LEV-01.02 --- Definir nomenclatura de Secciones.
 -   [ ] LEV-01.03 --- Validar responsables por sede.
 
 **LEV-02 · Origen comercial**
@@ -371,13 +371,13 @@ Criterio de aceptación: Mínimo privilegio verificado.
 -   [ ] CORE-04.05 --- Configurar permisos de asesor, Gerencia, Bodega y Logística; impedir autorizaciones y emisiones no permitidas en backend.
 
 
-**CORE-05 · C-03 Ubicaciones**
+**CORE-05 · C-03 Secciones**
 
 Dependencias: CORE-03.\
 Criterio de aceptación: Estructura disponible para inventario.
 
 -   [ ] CORE-05.01 --- Crear configuración de bodegas por sede.
--   [ ] CORE-05.02 --- Gestionar ubicaciones y estados.
+-   [ ] CORE-05.02 --- Gestionar Secciones y estados.
 -   [ ] CORE-05.03 --- Validar referencias existentes.
 
 **CORE-06 · C-04 Parámetros**
@@ -650,7 +650,7 @@ Criterio de aceptación: Cola refleja pedidos habilitados.
 Dependencias: BOD-03, LEV-04.\
 Criterio de aceptación: Picking finaliza según reglas aprobadas.
 
--   [ ] BOD-04.01 --- Mostrar cantidades y ubicaciones.
+-   [ ] BOD-04.01 --- Mostrar cantidades y Secciones.
 -   [ ] BOD-04.02 --- Registrar preparado y faltantes.
 -   [ ] BOD-04.03 --- Implementar pausa y finalización.
 -   [ ] BOD-04.04 --- Validar faltantes justificados.
@@ -695,7 +695,7 @@ Dependencias: BOD-07.\
 Criterio de aceptación: Transferencia válida y trazable.
 
 -   [ ] BOD-08.01 --- Crear formulario origen, destino y líneas.
--   [ ] BOD-08.02 --- Validar disponibilidad y ubicaciones.
+-   [ ] BOD-08.02 --- Validar disponibilidad y Secciones.
 -   [ ] BOD-08.03 --- Implementar borrador y confirmación.
 -   [ ] BOD-08.04 --- Probar concurrencia.
 -   [ ] BOD-08.05 --- Registrar guía de remisión al salir y guía de ingreso al recibir; soportar diferencias y conciliación.
@@ -722,13 +722,13 @@ Criterio de aceptación: Diferencias y ajustes auditados.
 -   [ ] BOD-10.04 --- Generar ajustes vinculados.
 -   [ ] BOD-10.05 --- Probar permisos y duplicidad.
 
-**BOD-11 · B-11 Ubicaciones**
+**BOD-11 · B-11 Secciones**
 
 Dependencias: CORE-05, BOD-01.\
-Criterio de aceptación: Ubicaciones coherentes con configuración.
+Criterio de aceptación: Secciones coherentes con configuración.
 
 -   [ ] BOD-11.01 --- Mostrar jerarquía física.
--   [ ] BOD-11.02 --- Crear y editar ubicaciones.
+-   [ ] BOD-11.02 --- Crear y editar Secciones.
 -   [ ] BOD-11.03 --- Consultar inventario asociado.
 -   [ ] BOD-11.04 --- Validar restricciones de cambios.
 
@@ -1066,7 +1066,7 @@ Dependencias: IMP-05.
 Criterio de aceptación: Presentación objetivo 15/12; aprobación formal posterior por correo, registrada separadamente.
 
 -   [ ] IMP-07.01 --- Preparar versión, alcance, manual y evidencia de pruebas de Bodega.
--   [ ] IMP-07.02 --- Demostrar inventario, picking, movimientos, transferencias, conteos y ubicaciones.
+-   [ ] IMP-07.02 --- Demostrar inventario, picking, movimientos, transferencias, conteos y Secciones.
 -   [ ] IMP-07.03 --- Enviar correo solicitando aprobación expresa del entregable.
 -   [ ] IMP-07.04 --- Registrar respuesta, observaciones y fecha; corregir y volver a presentar si aplica.
 -   [ ] IMP-07.05 --- Actualizar Notion y landing con estado real de entrega y aprobación.
@@ -1100,7 +1100,7 @@ Definición de listo: alcance, criterio, dependencia, datos de prueba, responsab
 
 -   Confirmar capacidad API de Contífico y reglas de reserva, liberación y salida; evitar dos sistemas escribiendo stock sin reconciliación.
 -   Confirmar campos y comportamiento del widget Kommo, identificación SKU, modificaciones y duplicados.
--   Confirmar sedes, ubicaciones, roles, picking, faltantes, conteos y evidencias.
+-   Confirmar sedes, Secciones, roles, picking, faltantes, conteos y evidencias.
 -   Confirmar reglas de incidencias, reprogramación, cancelación y entregas parciales; las entregas parciales se incorporan en v2.2 por definición operativa del usuario, sujetas a aprobación formal de ALTOSA.
 -   Confirmar tecnología existente, acceso a repositorios y credenciales, dominio y disponibilidad del embed oficial.
 -   Validar esfuerzo restante frente a la capacidad confirmada, fechas intermedias, responsables transversales, condiciones de soporte y criterios de piloto.

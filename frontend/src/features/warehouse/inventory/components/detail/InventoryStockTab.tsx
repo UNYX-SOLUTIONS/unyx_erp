@@ -244,7 +244,7 @@ export function InventoryStockTab({
           <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
             Distribución por bodega
           </h3>
-          {/* Botón de Gestionar ubicaciones (puedes mantenerlo, la imagen no lo muestra pero es útil) */}
+          {/* Botón de Gestionar Secciones (puedes mantenerlo, la imagen no lo muestra pero es útil) */}
           <button
             onClick={onManageDistribution}
             className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"
@@ -320,7 +320,7 @@ export function InventoryStockTab({
                       <td colSpan={5} className="px-4 py-3">
                         {locationsLoading && !locationsLoaded ? (
                           <p className="py-1 text-center text-[11px] text-slate-500 dark:text-slate-400">
-                            Cargando ubicaciones de la bodega...
+                            Cargando Secciones de la bodega...
                           </p>
                         ) : details.matchedLocations.length === 0 &&
                           details.unlocatedInWarehouse === 0 ? (

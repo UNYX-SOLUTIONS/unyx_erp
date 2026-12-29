@@ -1,20 +1,23 @@
-// frontend/src/features/warehouse/locations/components/LocationFormSheet.tsx
-
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Info, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
@@ -55,15 +58,9 @@ function pad2(value: string): string {
 }
 
 function zonePrefix(zone: string): string {
-  if (zone === 'Zona A') {
-    return 'A01';
-  }
-  if (zone === 'Zona B') {
-    return 'B01';
-  }
-  if (zone === 'Zona C') {
-    return 'C01';
-  }
+  if (zone === 'Zona A') return 'A01';
+  if (zone === 'Zona B') return 'B01';
+  if (zone === 'Zona C') return 'C01';
   return 'A01';
 }
 
@@ -98,35 +95,55 @@ function computeNextLevel(
   const inWarehouse = locations.filter(
     (location) => location.warehouseCode === warehouseCode
   );
-  if (type === 'RACK') {
-    const base = `${zonePrefix(zone)}-R${pad2(rack || '01')}-N`;
-    const levels = inWarehouse
+  const extractor = (base: string) =>
+    inWarehouse
       .filter((location) => location.code.startsWith(base))
       .map((location) => Number(location.code.slice(base.length)))
       .filter((value) => Number.isFinite(value));
-    return String(
-      (levels.length > 0 ? Math.max(...levels) : 0) + 1
-    ).padStart(2, '0');
+
+  if (type === 'RACK') {
+    const levels = extractor(`${zonePrefix(zone)}-R${pad2(rack || '01')}-N`);
+    return String((levels.length > 0 ? Math.max(...levels) : 0) + 1).padStart(
+      2,
+      '0'
+    );
   }
   if (type === 'FLOOR') {
-    const base = `${zonePrefix(zone)}-P`;
-    const levels = inWarehouse
-      .filter((location) => location.code.startsWith(base))
-      .map((location) => Number(location.code.slice(base.length)))
-      .filter((value) => Number.isFinite(value));
-    return String(
-      (levels.length > 0 ? Math.max(...levels) : 0) + 1
-    ).padStart(2, '0');
+    const levels = extractor(`${zonePrefix(zone)}-P`);
+    return String((levels.length > 0 ? Math.max(...levels) : 0) + 1).padStart(
+      2,
+      '0'
+    );
   }
-  const base = type === 'DISPATCH' ? 'DES-' : 'ND-';
-  const levels = inWarehouse
-    .filter((location) => location.code.startsWith(base))
-    .map((location) => Number(location.code.slice(base.length)))
-    .filter((value) => Number.isFinite(value));
-  return String(
-    (levels.length > 0 ? Math.max(...levels) : 0) + 1
-  ).padStart(2, '0');
+  const levels = extractor(type === 'DISPATCH' ? 'DES-' : 'ND-');
+  return String((levels.length > 0 ? Math.max(...levels) : 0) + 1).padStart(
+    2,
+    '0'
+  );
 }
+
+function FieldLabel({
+  htmlFor,
+  children,
+  required,
+}: {
+  htmlFor?: string;
+  children: ReactNode;
+  required?: boolean;
+}) {
+  return (
+    <label
+      htmlFor={htmlFor}
+      className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-slate-200"
+    >
+      {children}
+      {required && <span className="ml-0.5 text-red-500">*</span>}
+    </label>
+  );
+}
+
+const fieldClass =
+  'h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none transition-colors focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
 
 export function LocationFormSheet({
   open,
@@ -203,6 +220,19 @@ export function LocationFormSheet({
     setObservations('');
   }, [location, locations, mode, open, warehouseList]);
 
+  const zoneOptions = useMemo(() => {
+    const zones = new Set<string>(ZONES);
+    for (const candidate of locations) {
+      if (candidate.warehouseCode === warehouseCode && candidate.zone?.trim()) {
+        zones.add(candidate.zone.trim());
+      }
+    }
+    if (location?.zone?.trim()) {
+      zones.add(location.zone.trim());
+    }
+    return Array.from(zones);
+  }, [locations, location?.zone, warehouseCode]);
+
   const trimmedCode = code.trim().toUpperCase();
   const duplicate = locations.some(
     (candidate) =>
@@ -216,11 +246,7 @@ export function LocationFormSheet({
     (type !== 'RACK' || Boolean(rack.trim())) &&
     !duplicate;
   const levelLabel =
-    type === 'RACK'
-      ? 'Nivel'
-      : type === 'FLOOR'
-        ? 'Piso'
-        : 'Número';
+    type === 'RACK' ? 'Nivel' : type === 'FLOOR' ? 'Piso' : 'Número';
 
   const changeWarehouse = (nextWarehouse: string) => {
     setWarehouseCode(nextWarehouse);
@@ -345,180 +371,210 @@ export function LocationFormSheet({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader className="flex-row items-start gap-3 space-y-0 text-left">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-blue-100 bg-blue-50 text-blue-600 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
-            <MapPin className="h-4 w-4" />
-          </span>
-          <div>
-            <DialogTitle className="text-base">
-              {mode === 'edit' ? 'Editar ubicación' : 'Nueva ubicación'}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              {mode === 'edit'
-                ? 'Actualiza la información del espacio físico de almacenamiento.'
-                : 'Registra un espacio físico de almacenamiento.'}
-            </DialogDescription>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
+      >
+        <SheetHeader className="border-b border-gray-100 px-6 py-5 dark:border-slate-800">
+          <div className="flex items-center gap-3 pr-8">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+              <MapPin className="h-5 w-5" />
+            </span>
+            <div>
+              <SheetTitle className="text-xl">
+                {mode === 'edit' ? 'Editar ubicación' : 'Nueva ubicación'}
+              </SheetTitle>
+              <SheetDescription className="text-sm">
+                {mode === 'edit'
+                  ? 'Actualiza la información del espacio físico de almacenamiento.'
+                  : 'Registra un espacio físico de almacenamiento en tu bodega.'}
+              </SheetDescription>
+            </div>
           </div>
-        </DialogHeader>
+        </SheetHeader>
 
-        <div className="max-h-[68vh] space-y-4 overflow-y-auto pr-1">
-          <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-            Información de la ubicación
-          </p>
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-4 py-3 dark:border-blue-500/30 dark:bg-blue-500/10">
+            <div>
+              <p className="text-xs font-medium text-blue-700 dark:text-blue-300">
+                Código de la ubicación
+              </p>
+              <p className="mt-0.5 font-mono text-base font-semibold text-blue-900 dark:text-blue-100">
+                {trimmedCode || '—'}
+              </p>
+            </div>
+            <span className="rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs font-medium text-blue-700 dark:border-blue-500/30 dark:bg-slate-900 dark:text-blue-300">
+              {TYPE_OPTIONS.find((option) => option.value === type)?.label}
+            </span>
+          </div>
 
-          <div>
-            <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
-              Bodega<span className="ml-0.5 text-red-500">*</span>
+          <section className="space-y-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+              Ubicación física
             </p>
-            <select
-              value={warehouseCode}
-              onChange={(event) => changeWarehouse(event.target.value)}
-              className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            >
-              {warehouseList.map((warehouse) => (
-                <option key={warehouse.code} value={warehouse.code}>
-                  {warehouse.city} — {warehouse.code}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
-                Tipo de ubicación<span className="ml-0.5 text-red-500">*</span>
-              </p>
-              <select
-                value={type}
-                onChange={(event) =>
-                  changeType(event.target.value as LocationType)
-                }
-                className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              >
-                {TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
-                Zona<span className="ml-0.5 text-red-500">*</span>
-              </p>
-              <select
-                value={zone}
-                onChange={(event) => changeZone(event.target.value)}
-                className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              >
-                {ZONES.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            {type === 'RACK' && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
-                  Rack<span className="ml-0.5 text-red-500">*</span>
-                </p>
+                <FieldLabel htmlFor="location-warehouse" required>
+                  Bodega
+                </FieldLabel>
+                <select
+                  id="location-warehouse"
+                  value={warehouseCode}
+                  onChange={(event) => changeWarehouse(event.target.value)}
+                  className={fieldClass}
+                >
+                  {warehouseList.map((warehouse) => (
+                    <option key={warehouse.code} value={warehouse.code}>
+                      {warehouse.city} — {warehouse.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="location-type" required>
+                  Tipo de ubicación
+                </FieldLabel>
+                <select
+                  id="location-type"
+                  value={type}
+                  onChange={(event) =>
+                    changeType(event.target.value as LocationType)
+                  }
+                  className={fieldClass}
+                >
+                  {TYPE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="location-zone" required>
+                  Zona
+                </FieldLabel>
+                <select
+                  id="location-zone"
+                  value={zone}
+                  onChange={(event) => changeZone(event.target.value)}
+                  className={fieldClass}
+                >
+                  {zoneOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {type === 'RACK' && (
+                <div>
+                  <FieldLabel htmlFor="location-rack" required>
+                    Rack
+                  </FieldLabel>
+                  <Input
+                    id="location-rack"
+                    value={rack}
+                    onChange={(event) => changeRack(event.target.value)}
+                    className="h-10 text-sm"
+                    maxLength={4}
+                  />
+                </div>
+              )}
+              <div className={type === 'RACK' ? '' : 'sm:col-span-2'}>
+                <FieldLabel htmlFor="location-level" required>
+                  {levelLabel}
+                </FieldLabel>
                 <Input
-                  value={rack}
-                  onChange={(event) => changeRack(event.target.value)}
-                  className="h-9 text-xs"
+                  id="location-level"
+                  value={level}
+                  onChange={(event) => changeLevel(event.target.value)}
+                  className="h-10 text-sm"
                   maxLength={4}
                 />
               </div>
-            )}
-            <div className={type === 'RACK' ? '' : 'sm:col-span-2'}>
-              <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
-                {levelLabel}
-                <span className="ml-0.5 text-red-500">*</span>
-              </p>
+            </div>
+          </section>
+
+          <section className="space-y-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+              Identificación
+            </p>
+            <div>
+              <FieldLabel htmlFor="location-code" required>
+                Código de ubicación
+              </FieldLabel>
               <Input
-                value={level}
-                onChange={(event) => changeLevel(event.target.value)}
-                className="h-9 text-xs"
-                maxLength={4}
+                id="location-code"
+                value={code}
+                onChange={(event) => {
+                  setCode(event.target.value);
+                  setCodeTouched(true);
+                }}
+                className="h-10 font-mono text-sm"
+                maxLength={40}
+              />
+              <p
+                className={cn(
+                  'mt-1.5 text-xs',
+                  duplicate
+                    ? 'text-red-600 dark:text-red-400'
+                    : 'text-gray-500 dark:text-slate-400'
+                )}
+              >
+                {duplicate
+                  ? 'El código ya está registrado en esta bodega.'
+                  : 'Se genera automáticamente según la zona, rack y nivel. Puedes personalizarlo.'}
+              </p>
+            </div>
+            <div>
+              <FieldLabel htmlFor="location-name">
+                Nombre descriptivo (opcional)
+              </FieldLabel>
+              <Input
+                id="location-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Ej. Rack de sillas de oficina"
+                className="h-10 text-sm"
+                maxLength={120}
               />
             </div>
-          </div>
+            <div>
+              <FieldLabel htmlFor="location-observations">
+                Observaciones (opcional)
+              </FieldLabel>
+              <Textarea
+                id="location-observations"
+                value={observations}
+                onChange={(event) => setObservations(event.target.value)}
+                rows={3}
+                className="text-sm"
+                maxLength={500}
+              />
+            </div>
+          </section>
 
-          <div>
-            <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
-              Código de ubicación<span className="ml-0.5 text-red-500">*</span>
-            </p>
-            <Input
-              value={code}
-              onChange={(event) => {
-                setCode(event.target.value);
-                setCodeTouched(true);
-              }}
-              className="h-9 font-mono text-xs"
-              maxLength={40}
-            />
-            <p
-              className={cn(
-                'mt-1 text-[9px]',
-                duplicate
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-gray-500 dark:text-slate-400'
-              )}
-            >
-              {duplicate
-                ? 'El código ya está registrado en esta bodega.'
-                : 'El código debe ser único dentro de la bodega.'}
-            </p>
-          </div>
-
-          <div>
-            <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
-              Nombre descriptivo (opcional)
-            </p>
-            <Input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Ej. Rack de sillas de oficina"
-              className="h-9 text-xs"
-              maxLength={120}
-            />
-          </div>
-
-          <div>
-            <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
-              Observaciones (opcional)
-            </p>
-            <Textarea
-              value={observations}
-              onChange={(event) => setObservations(event.target.value)}
-              rows={2}
-              className="text-xs"
-              maxLength={500}
-            />
-          </div>
-
-          <p className="flex items-start gap-2 rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-[10px] text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <p className="flex items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50/70 px-4 py-3 text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
             {mode === 'edit'
               ? 'Los cambios actualizan únicamente la información de la ubicación. Las existencias no se modifican desde este formulario.'
               : 'La ubicación se creará en estado Activa y sin existencias. El inventario podrá asignarse mediante los movimientos correspondientes.'}
           </p>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        <div className="flex items-center justify-end gap-2 border-t border-gray-100 px-6 py-4 dark:border-slate-800">
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className="h-10 text-sm"
+          >
             Cancelar
           </Button>
           <Button
             onClick={() => void handleSubmit()}
             disabled={!canSubmit || submitting}
-            className="bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+            className="h-10 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
           >
             {submitting
               ? 'Guardando...'
@@ -526,8 +582,8 @@ export function LocationFormSheet({
                 ? 'Guardar cambios'
                 : 'Crear ubicación'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }

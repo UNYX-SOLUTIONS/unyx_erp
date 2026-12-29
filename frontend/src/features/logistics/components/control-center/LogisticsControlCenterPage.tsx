@@ -481,7 +481,7 @@ export function LogisticsControlCenterPage() {
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-4">
-      <nav className="flex flex-wrap items-center gap-1.5 text-xs text-gray-400 dark:text-slate-500">
+      <nav className="flex flex-wrap items-center gap-1.5 text-sm text-gray-400 dark:text-slate-500">
         <Link href="/" className="hover:text-gray-600 dark:hover:text-slate-300">
           Inicio
         </Link>
@@ -495,19 +495,20 @@ export function LogisticsControlCenterPage() {
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
+          <h1 className="text-3xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
             Centro de control logístico
           </h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
-            Planifica y monitorea los despachos y entregas.
+          <p className="mt-1 text-base text-gray-500 dark:text-slate-400">
+            Planifica, monitorea y controla los despachos y entregas en
+            tiempo real.
           </p>
         </div>
         <Button
           size="sm"
           onClick={() => openPrepareDelivery(null)}
-          className="h-9 gap-1.5 bg-blue-600 px-4 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+          className="h-10 gap-2 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
         >
-          <CalendarPlus className="h-3.5 w-3.5" />
+          <CalendarPlus className="h-4 w-4" />
           Programar entrega
         </Button>
       </div>
@@ -530,8 +531,8 @@ export function LogisticsControlCenterPage() {
       />
 
       {viewMode === 'map' ? (
-        <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <div className="h-[calc(100vh-310px)] min-h-[560px] max-h-[760px]">
+        <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]">
+          <div className="order-2 h-[420px] min-h-0 sm:h-[480px] lg:order-1 lg:h-[calc(100vh-320px)] lg:min-h-[560px] lg:max-h-[820px]">
             <ControlCenterSidePanel
               panelTab={panelTab}
               onPanelTabChange={setPanelTab}
@@ -541,20 +542,15 @@ export function LogisticsControlCenterPage() {
               focusRoute={focusRoute}
               onSelectDispatch={handleSelectDispatch}
               onScheduleDispatch={(dispatch) => openPrepareDelivery(dispatch)}
-              onCreateRoute={() =>
-                toast('Crear ruta', {
-                  description:
-                    'El asistente de creación de rutas se implementará en la siguiente fase.',
-                })
-              }
             />
           </div>
-          <div className="h-[calc(100vh-310px)] min-h-[560px] max-h-[760px]">
+          <div className="order-1 h-[320px] min-h-0 sm:h-[400px] lg:order-2 lg:h-[calc(100vh-320px)] lg:min-h-[560px] lg:max-h-[820px]">
             <ControlCenterMap
               dispatches={filteredDispatches}
               routes={filteredRoutes}
               activeTab={panelTab}
               selectedDispatchId={highlightedDispatchId}
+              focusRoute={focusRoute}
               onSelectDispatch={handleSelectDispatch}
             />
           </div>

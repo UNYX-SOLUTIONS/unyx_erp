@@ -328,7 +328,7 @@ export function CountExecutionPanel({
     <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
       <section>
         <p className="mb-2 text-[9px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-          Ubicaciones ({count.locations.length})
+          Secciones ({count.locations.length})
         </p>
         <div className="space-y-2">
           {count.locations.map((location) => {

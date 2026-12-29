@@ -59,18 +59,18 @@ export function LocationDeactivateDialog({
           </span>
           <div>
             <DialogTitle className="text-base">Desactivar ubicación</DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-sm">
               Ubicación {location.code}
             </DialogDescription>
           </div>
         </DialogHeader>
 
         <div className="max-h-[68vh] space-y-4 overflow-y-auto pr-1">
-          <p className="text-xs text-gray-700 dark:text-slate-300">
+          <p className="text-sm text-gray-700 dark:text-slate-300">
             ¿Está seguro de desactivar esta ubicación?
           </p>
 
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2.5 text-[10px] dark:border-slate-700 dark:bg-slate-800/40">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2.5 text-xs dark:border-slate-700 dark:bg-slate-800/40">
             <div>
               <p className="text-gray-400 dark:text-slate-500">Bodega</p>
               <p className="mt-0.5 font-medium text-gray-800 dark:text-slate-200">
@@ -109,7 +109,7 @@ export function LocationDeactivateDialog({
           </div>
 
           <ul className="space-y-1.5">
-            <li className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-slate-300">
+            <li className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
               {totals.physical === 0 ? (
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
               ) : (
@@ -121,7 +121,7 @@ export function LocationDeactivateDialog({
                     totals.physical
                   )} unidades físicas.`}
             </li>
-            <li className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-slate-300">
+            <li className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
               {totals.reserved === 0 ? (
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
               ) : (
@@ -133,14 +133,14 @@ export function LocationDeactivateDialog({
                     totals.reserved
                   )} unidades reservadas.`}
             </li>
-            <li className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-slate-300">
+            <li className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
               Sin operaciones pendientes.
             </li>
           </ul>
 
           <div>
-            <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
+            <p className="mb-1 text-xs font-medium text-gray-600 dark:text-slate-300">
               Motivo de desactivación
               <span className="ml-0.5 text-red-500">*</span>
             </p>
@@ -148,12 +148,12 @@ export function LocationDeactivateDialog({
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               rows={2}
-              className="text-xs"
+              className="text-sm"
               maxLength={500}
             />
           </div>
 
-          <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+          <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             La ubicación dejará de estar disponible para nuevas operaciones de
             inventario. Su información e historial se conservarán y podrá

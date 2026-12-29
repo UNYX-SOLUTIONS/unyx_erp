@@ -29,6 +29,7 @@ interface Props {
   routes: LogisticsRoute[];
   activeTab: PanelTab;
   selectedDispatchId?: string | null;
+  focusRoute?: { routeId: string; nonce: number } | null;
   onSelectDispatch: (dispatch: Dispatch) => void;
 }
 
@@ -57,13 +58,13 @@ function DispatchMarker({
       }}
       aria-label={`${dispatch.clientName} · ${dispatch.code}`}
       className={cn(
-        'flex h-6 w-6 items-center justify-center rounded-full border-2 border-white shadow-md transition-transform hover:scale-110',
+        'flex h-7 w-7 items-center justify-center rounded-full border-2 border-white shadow-md transition-transform hover:scale-110',
         spec.className,
         selected && 'ring-2 ring-blue-300 ring-offset-1'
       )}
     >
       {spec.label ? (
-        <span className="text-[10px] font-bold leading-none text-white">
+        <span className="text-xs font-bold leading-none text-white">
           {spec.label}
         </span>
       ) : Icon ? (
@@ -78,7 +79,7 @@ function RouteLabel({ route }: { route: LogisticsRoute }) {
   return (
     <span
       className={cn(
-        'pointer-events-none inline-flex items-center gap-1 whitespace-nowrap rounded-md border bg-white px-2 py-1 text-[9px] font-semibold shadow-sm',
+        'pointer-events-none inline-flex items-center gap-1 whitespace-nowrap rounded-md border bg-white px-2 py-1 text-xs font-semibold shadow-sm',
         outdated
           ? 'border-amber-300 text-amber-700'
           : 'border-gray-200 text-gray-700'
@@ -97,7 +98,7 @@ function RouteLabel({ route }: { route: LogisticsRoute }) {
 
 function UnassignedLabel({ dispatch }: { dispatch: Dispatch }) {
   return (
-    <span className="pointer-events-none whitespace-nowrap rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[8px] font-medium text-gray-700 shadow-sm">
+    <span className="pointer-events-none whitespace-nowrap rounded-md border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-700 shadow-sm">
       {dispatch.clientName} · {dispatch.zone}
     </span>
   );
@@ -109,14 +110,17 @@ function BodegaLabel() {
       <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-900 text-white shadow-lg ring-2 ring-white">
         <Store className="h-4 w-4" />
       </span>
-      <span className="mt-1 rounded bg-slate-900 px-1.5 py-0.5 text-[8px] font-semibold text-white shadow">
+      <span className="mt-1 rounded bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white shadow">
         Bodega GYE
       </span>
     </div>
   );
 }
 
-function buildRoutesGeoJson(routes: LogisticsRoute[]) {
+function buildRoutesGeoJson(
+  routes: LogisticsRoute[],
+  focusedRouteId?: string | null
+) {
   return {
     type: 'FeatureCollection' as const,
     features: routes
@@ -126,6 +130,7 @@ function buildRoutesGeoJson(routes: LogisticsRoute[]) {
         properties: {
           id: route.id,
           outdated: route.locationOutdatedAgo ? 1 : 0,
+          focused: focusedRouteId === route.id ? 1 : 0,
         },
         geometry: {
           type: 'LineString' as const,
@@ -142,6 +147,7 @@ export function ControlCenterMapbox({
   routes,
   activeTab,
   selectedDispatchId,
+  focusRoute,
   onSelectDispatch,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -149,8 +155,12 @@ export function ControlCenterMapbox({
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const routesRef = useRef(routes);
+  const focusRouteIdRef = useRef<string | null>(
+    focusRoute?.routeId ?? null
+  );
   const onSelectRef = useRef(onSelectDispatch);
   routesRef.current = routes;
+  focusRouteIdRef.current = focusRoute?.routeId ?? null;
   onSelectRef.current = onSelectDispatch;
 
   useEffect(() => {
@@ -192,7 +202,10 @@ export function ControlCenterMapbox({
     map.on('load', () => {
       map.addSource('logistics-routes', {
         type: 'geojson',
-        data: buildRoutesGeoJson(routesRef.current) as RouteGeoJSON,
+        data: buildRoutesGeoJson(
+          routesRef.current,
+          focusRouteIdRef.current
+        ) as RouteGeoJSON,
       });
       map.addLayer({
         id: 'logistics-routes-casing',
@@ -227,6 +240,18 @@ export function ControlCenterMapbox({
           'line-dasharray': [1.5, 1.5],
         },
       });
+      map.addLayer({
+        id: 'logistics-routes-focused',
+        type: 'line',
+        source: 'logistics-routes',
+        filter: ['==', ['get', 'focused'], 1] as never,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#1d4ed8',
+          'line-width': 6,
+          'line-opacity': 0.9,
+        },
+      });
       setLoaded(true);
     });
 
@@ -249,8 +274,13 @@ export function ControlCenterMapbox({
     const source = map.getSource('logistics-routes') as
       | GeoJSONSource
       | undefined;
-    source?.setData(buildRoutesGeoJson(routes) as RouteGeoJSON);
-  }, [loaded, routes]);
+    source?.setData(
+      buildRoutesGeoJson(
+        routes,
+        focusRoute?.routeId ?? null
+      ) as RouteGeoJSON
+    );
+  }, [focusRoute?.routeId, loaded, routes]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -332,46 +362,66 @@ export function ControlCenterMapbox({
     }
     const bounds = new mapboxgl.LngLatBounds();
     let hasPoint = false;
+    const focusedRoute = focusRoute
+      ? routes.find((route) => route.id === focusRoute.routeId) ?? null
+      : null;
 
-    bounds.extend(BODEGA_COORDINATES);
-    hasPoint = true;
-    for (const dispatch of dispatches) {
-      bounds.extend(dispatch.coordinates);
-      hasPoint = true;
-    }
-    for (const route of routes) {
-      for (const coordinate of route.pathCoordinates) {
+    if (focusedRoute && focusedRoute.pathCoordinates.length >= 2) {
+      for (const coordinate of focusedRoute.pathCoordinates) {
         bounds.extend(coordinate);
         hasPoint = true;
+      }
+    } else {
+      bounds.extend(BODEGA_COORDINATES);
+      hasPoint = true;
+      for (const dispatch of dispatches) {
+        bounds.extend(dispatch.coordinates);
+        hasPoint = true;
+      }
+      for (const route of routes) {
+        for (const coordinate of route.pathCoordinates) {
+          bounds.extend(coordinate);
+          hasPoint = true;
+        }
       }
     }
     if (!hasPoint) {
       return;
     }
     map.fitBounds(bounds, {
-      padding: { top: 48, bottom: 72, left: 48, right: 72 },
+      padding: { top: 60, bottom: 80, left: 48, right: 72 },
       maxZoom: 13.2,
       duration: 450,
     });
-  }, [dispatches, loaded, routes]);
+  }, [dispatches, focusRoute, loaded, routes]);
 
   return (
-    <div className="relative h-full min-h-[560px] overflow-hidden rounded-lg border border-gray-200 bg-slate-100 dark:border-slate-700">
+    <div className="relative h-full min-h-[320px] overflow-hidden rounded-lg border border-gray-200 bg-slate-100 dark:border-slate-700">
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
 
+      <div className="pointer-events-none absolute left-3 top-3 z-30 flex flex-wrap items-center gap-2">
+        <span className="rounded-md border border-gray-200 bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-gray-700 shadow-sm backdrop-blur">
+          {dispatches.length}{' '}
+          {dispatches.length === 1 ? 'despacho' : 'despachos'}
+        </span>
+        <span className="rounded-md border border-gray-200 bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-gray-700 shadow-sm backdrop-blur">
+          {routes.length} {routes.length === 1 ? 'ruta' : 'rutas'}
+        </span>
+      </div>
+
       {!loaded && !failed && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 text-xs text-gray-500">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 text-sm text-gray-500">
           Cargando mapa...
         </div>
       )}
 
       {failed && (
-        <div className="absolute left-1/2 top-3 z-30 -translate-x-1/2 whitespace-nowrap rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-[10px] text-amber-800 shadow-sm">
+        <div className="absolute left-1/2 top-3 z-30 -translate-x-1/2 whitespace-nowrap rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 shadow-sm">
           No se pudo cargar Mapbox. Verifica NEXT_PUBLIC_MAPBOX_TOKEN.
         </div>
       )}
 
-      <div className="absolute bottom-3 left-1/2 z-30 flex max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-md border border-gray-200 bg-white/95 px-3 py-2 text-[8px] font-medium text-gray-600 shadow-sm backdrop-blur">
+      <div className="absolute bottom-3 left-1/2 z-30 flex max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-md border border-gray-200 bg-white/95 px-3.5 py-2 text-xs font-medium text-gray-600 shadow-sm backdrop-blur">
         {MAP_LEGEND.map((item) => (
           <span
             key={item.label}

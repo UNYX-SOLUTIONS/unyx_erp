@@ -74,7 +74,7 @@ function StepIndicator({ step }: { step: Step }) {
           <li key={item.value} className="flex flex-1 items-center gap-1.5">
             <span
               className={cn(
-                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold',
+                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
                 done && 'bg-emerald-500 text-white',
                 active && 'bg-blue-600 text-white',
                 !done &&
@@ -86,7 +86,7 @@ function StepIndicator({ step }: { step: Step }) {
             </span>
             <span
               className={cn(
-                'text-[11px] font-medium',
+                'text-sm font-medium',
                 active
                   ? 'text-blue-700 dark:text-blue-300'
                   : done
@@ -115,7 +115,7 @@ function StepIndicator({ step }: { step: Step }) {
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
       {children}
     </p>
   );
@@ -282,14 +282,14 @@ export function ConfirmDeliverySheet({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side="right"
-          className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+          className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
         >
           <SheetHeader className="border-b border-gray-100 px-5 py-4 dark:border-slate-800">
             <div className="flex items-center gap-2 pr-6">
-              <SheetTitle className="text-base">Confirmar entrega</SheetTitle>
+              <SheetTitle className="text-xl">Confirmar entrega</SheetTitle>
               <DispatchStatusBadge status="IN_ROUTE" />
             </div>
-            <SheetDescription className="text-[10px]">
+            <SheetDescription className="text-xs">
               {dispatch.code} · {dispatch.orderNumber} · {dispatch.orderCode}
             </SheetDescription>
           </SheetHeader>
@@ -301,20 +301,20 @@ export function ConfirmDeliverySheet({
             {step === 1 && (
               <div className="space-y-4">
                 <div className="border-b border-gray-100 pb-3 dark:border-slate-800">
-                  <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
+                  <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                     {dispatch.clientName}
                   </p>
-                  <p className="mt-1 text-[10px] text-gray-600 dark:text-slate-300">
+                  <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
                     {zoneCityLabel(dispatch)} · {dispatch.addressLine}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                     Referencia: {dispatch.addressReference}
                   </p>
-                  <p className="mt-1.5 text-[10px] text-gray-600 dark:text-slate-300">
+                  <p className="mt-1.5 text-xs text-gray-600 dark:text-slate-300">
                     Fecha: {formatLongDate(dispatch.date)} · Horario previsto:{' '}
                     {timeWindowLabel(dispatch.timeWindow)}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-gray-600 dark:text-slate-300">
+                  <p className="mt-0.5 text-xs text-gray-600 dark:text-slate-300">
                     Responsable: {dispatch.teamName ?? 'Sin asignar'} —{' '}
                     {dispatch.vehicleName ?? 'Sin vehículo'}
                     {route ? ` · ${route.name} — ${route.code}` : ''}
@@ -338,15 +338,15 @@ export function ConfirmDeliverySheet({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="text-[11px] font-semibold text-gray-900 dark:text-slate-100">
+                                <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                                   {product.name}
                                 </p>
-                                <p className="text-[9px] text-gray-500 dark:text-slate-400">
+                                <p className="text-xs text-gray-500 dark:text-slate-400">
                                   {product.sku}
                                 </p>
                               </div>
                               <div className="shrink-0 text-right">
-                                <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                                <p className="text-xs text-gray-400 dark:text-slate-500">
                                   Entregado
                                 </p>
                                 <input
@@ -368,11 +368,11 @@ export function ConfirmDeliverySheet({
                                       ),
                                     }))
                                   }
-                                  className="mt-0.5 h-7 w-16 rounded-md border border-gray-200 bg-white px-2 text-center text-xs text-gray-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                  className="mt-0.5 h-7 w-16 rounded-md border border-gray-200 bg-white px-2 text-center text-sm text-gray-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                                 />
                                 <p
                                   className={cn(
-                                    'mt-0.5 text-[9px] font-medium',
+                                    'mt-0.5 text-xs font-medium',
                                     difference === 0
                                       ? 'text-gray-400 dark:text-slate-500'
                                       : 'text-red-600 dark:text-red-400'
@@ -387,7 +387,7 @@ export function ConfirmDeliverySheet({
                                 </p>
                               </div>
                             </div>
-                            <p className="mt-1 text-[10px] text-gray-500 dark:text-slate-400">
+                            <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
                               Esperado: {unitLabel(product.quantity)}
                             </p>
                           </div>
@@ -399,28 +399,28 @@ export function ConfirmDeliverySheet({
 
                 <div className="grid grid-cols-3 gap-2">
                   <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                    <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                    <p className="text-xs text-gray-400 dark:text-slate-500">
                       Total esperado
                     </p>
-                    <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                    <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                       {unitLabel(totalExpected)}
                     </p>
                   </div>
                   <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                    <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                    <p className="text-xs text-gray-400 dark:text-slate-500">
                       Total entregado
                     </p>
-                    <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-slate-200">
+                    <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
                       {unitLabel(totalDelivered)}
                     </p>
                   </div>
                   <div className="rounded-md border border-gray-100 bg-gray-50/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
-                    <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                    <p className="text-xs text-gray-400 dark:text-slate-500">
                       No entregado
                     </p>
                     <p
                       className={cn(
-                        'mt-0.5 text-xs font-semibold',
+                        'mt-0.5 text-sm font-semibold',
                         isPartial
                           ? 'text-red-600 dark:text-red-400'
                           : 'text-gray-500 dark:text-slate-400'
@@ -433,7 +433,7 @@ export function ConfirmDeliverySheet({
 
                 {isPartial && (
                   <div>
-                    <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                    <p className="mb-1 text-xs font-medium text-gray-600 dark:text-slate-300">
                       Motivo de la diferencia
                       <span className="ml-0.5 text-red-500">*</span>
                     </p>
@@ -442,7 +442,7 @@ export function ConfirmDeliverySheet({
                       onChange={(event) =>
                         setDifferenceReason(event.target.value)
                       }
-                      className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     >
                       <option value="">Selecciona un motivo...</option>
                       {DIFFERENCE_REASONS.map((reason) => (
@@ -455,7 +455,7 @@ export function ConfirmDeliverySheet({
                 )}
 
                 <div>
-                  <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                  <p className="mb-1 text-xs font-medium text-gray-600 dark:text-slate-300">
                     Observaciones
                   </p>
                   <textarea
@@ -463,17 +463,17 @@ export function ConfirmDeliverySheet({
                     onChange={(event) => setObservations(event.target.value)}
                     rows={2}
                     placeholder="Indica observaciones sobre la entrega (opcional)..."
-                    className="w-full resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="w-full resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   />
                 </div>
 
                 {isPartial && (
                   <>
                     <div>
-                      <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                      <p className="mb-1 text-xs font-medium text-gray-600 dark:text-slate-300">
                         Evidencia del producto afectado
                       </p>
-                      <label className="flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-gray-200 bg-white text-[10px] font-medium text-gray-600 hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                      <label className="flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-gray-200 bg-white text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
                         <Camera className="h-3.5 w-3.5" />
                         {differenceEvidenceName ??
                           'Adjuntar evidencia fotográfica'}
@@ -490,7 +490,7 @@ export function ConfirmDeliverySheet({
                         />
                       </label>
                     </div>
-                    <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                    <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>
                         Se registrará una incidencia por {unitLabel(missingUnits)}{' '}
@@ -509,29 +509,29 @@ export function ConfirmDeliverySheet({
             {step === 2 && (
               <div className="space-y-4">
                 <div className="border-b border-gray-100 pb-3 dark:border-slate-800">
-                  <p className="text-xs font-semibold text-gray-900 dark:text-slate-100">
+                  <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                     {dispatch.clientName}
                   </p>
-                  <p className="mt-1 text-[10px] text-gray-600 dark:text-slate-300">
+                  <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
                     {zoneCityLabel(dispatch)} · {dispatch.addressLine}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                     {dispatch.teamName ?? 'Sin asignar'} —{' '}
                     {dispatch.vehicleName ?? 'Sin vehículo'}
                     {route ? ` · ${route.name} — ${route.code}` : ''}
                   </p>
-                  <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-300">
+                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-300">
                     <CheckCircle2 className="h-3 w-3" />
                     {totalDelivered} de {totalExpected} unidades verificadas
                   </p>
                 </div>
 
                 <div>
-                  <p className="text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                  <p className="text-xs font-medium text-gray-600 dark:text-slate-300">
                     Evidencias fotográficas
                     <span className="ml-0.5 text-red-500">*</span>
                   </p>
-                  <p className="mt-0.5 text-[9px] text-gray-400 dark:text-slate-500">
+                  <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">
                     Registre fotografías de la mercadería entregada en el
                     destino
                   </p>
@@ -563,10 +563,10 @@ export function ConfirmDeliverySheet({
                             <X className="h-3 w-3" />
                           </button>
                         </div>
-                        <p className="mt-1 truncate text-[9px] font-medium text-gray-700 dark:text-slate-300">
+                        <p className="mt-1 truncate text-xs font-medium text-gray-700 dark:text-slate-300">
                           {photo.label}
                         </p>
-                        <p className="text-[8px] text-gray-400 dark:text-slate-500">
+                        <p className="text-xs text-gray-400 dark:text-slate-500">
                           {photo.time}
                         </p>
                       </div>
@@ -575,7 +575,7 @@ export function ConfirmDeliverySheet({
                       type="button"
                       onClick={handleAddPhoto}
                       disabled={photos.length >= 4}
-                      className="flex h-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-gray-300 text-[10px] font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800/50"
+                      className="flex h-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-gray-300 text-xs font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800/50"
                     >
                       <Camera className="h-4 w-4" />
                       Agregar foto
@@ -585,7 +585,7 @@ export function ConfirmDeliverySheet({
 
                 <div className="border-t border-gray-100 pt-3 dark:border-slate-800">
                   <SectionLabel>Datos del receptor</SectionLabel>
-                  <label className="mt-2 flex cursor-pointer items-start gap-2 text-[10px] text-gray-700 dark:text-slate-300">
+                  <label className="mt-2 flex cursor-pointer items-start gap-2 text-xs text-gray-700 dark:text-slate-300">
                     <input
                       type="checkbox"
                       checked={receivesClient}
@@ -602,7 +602,7 @@ export function ConfirmDeliverySheet({
                       Recibe el titular del pedido
                     </span>
                   </label>
-                  <p className="mb-1 mt-2 text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                  <p className="mb-1 mt-2 text-xs font-medium text-gray-600 dark:text-slate-300">
                     Nombre completo
                     <span className="ml-0.5 text-red-500">*</span>
                   </p>
@@ -610,15 +610,15 @@ export function ConfirmDeliverySheet({
                     value={receiverName}
                     onChange={(event) => setReceiverName(event.target.value)}
                     placeholder="Nombre de quien recibe"
-                    className="h-9 w-full rounded-md border border-gray-200 bg-white px-3 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="h-9 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   />
-                  <p className="mt-1 text-[9px] text-gray-400 dark:text-slate-500">
+                  <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
                     Si otra persona recibe la mercadería, desmarque esta opción
                   </p>
                 </div>
 
                 <div className="border-t border-gray-100 pt-3 dark:border-slate-800">
-                  <p className="text-[10px] font-medium text-gray-600 dark:text-slate-300">
+                  <p className="text-xs font-medium text-gray-600 dark:text-slate-300">
                     Firma del receptor
                     <span className="ml-0.5 text-red-500">*</span>
                   </p>
@@ -633,19 +633,19 @@ export function ConfirmDeliverySheet({
                       </div>
                       <div className="mt-2 flex items-start justify-between gap-2">
                         <div>
-                          <p className="text-[10px] font-semibold text-gray-800 dark:text-slate-200">
+                          <p className="text-xs font-semibold text-gray-800 dark:text-slate-200">
                             {receiverName}
                           </p>
-                          <p className="text-[9px] text-gray-400 dark:text-slate-500">
+                          <p className="text-xs text-gray-400 dark:text-slate-500">
                             {signedAtLabel}
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-300">
+                          <p className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-300">
                             <CheckCircle2 className="h-3 w-3" />
                             Firma registrada
                           </p>
-                          <div className="mt-1 flex justify-end gap-3 text-[10px] font-medium text-blue-600 dark:text-blue-400">
+                          <div className="mt-1 flex justify-end gap-3 text-xs font-medium text-blue-600 dark:text-blue-400">
                             <button
                               type="button"
                               onClick={() => setSignatureOpen(true)}
@@ -669,17 +669,17 @@ export function ConfirmDeliverySheet({
                       className="mt-2 flex h-24 w-full flex-col items-center justify-center gap-1 rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800/50"
                     >
                       <Pencil className="h-4 w-4" />
-                      <span className="text-[10px] font-semibold">
+                      <span className="text-xs font-semibold">
                         Capturar firma
                       </span>
-                      <span className="text-[9px] text-gray-400 dark:text-slate-500">
+                      <span className="text-xs text-gray-400 dark:text-slate-500">
                         Firmar directamente en el dispositivo
                       </span>
                     </button>
                   )}
                 </div>
 
-                <p className="flex items-start gap-2 text-[10px] text-gray-500 dark:text-slate-400">
+                <p className="flex items-start gap-2 text-xs text-gray-500 dark:text-slate-400">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   La fecha, hora y responsable de la entrega se registrarán
                   automáticamente
@@ -692,20 +692,20 @@ export function ConfirmDeliverySheet({
               <div className="space-y-4">
                 <div className="border-b border-gray-100 pb-3 dark:border-slate-800">
                   <SectionLabel>Información de entrega</SectionLabel>
-                  <p className="mt-1.5 text-xs font-semibold text-gray-900 dark:text-slate-100">
+                  <p className="mt-1.5 text-sm font-semibold text-gray-900 dark:text-slate-100">
                     {dispatch.clientName}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-gray-600 dark:text-slate-300">
+                  <p className="mt-0.5 text-xs text-gray-600 dark:text-slate-300">
                     {zoneCityLabel(dispatch)} · {dispatch.addressLine}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
                     Referencia: {dispatch.addressReference}
                   </p>
-                  <p className="mt-1 text-[10px] text-gray-600 dark:text-slate-300">
+                  <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
                     Fecha: {formatNumericDate(dispatch.date)} · Horario
                     previsto: {timeWindowLabel(dispatch.timeWindow)}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-gray-600 dark:text-slate-300">
+                  <p className="mt-0.5 text-xs text-gray-600 dark:text-slate-300">
                     Responsable: {dispatch.teamName ?? 'Sin asignar'} —{' '}
                     {dispatch.vehicleName ?? 'Sin vehículo'}
                     {route ? ` · ${route.name} — ${route.code}` : ''}
@@ -725,7 +725,7 @@ export function ConfirmDeliverySheet({
                     <div className="flex items-center justify-between gap-2">
                       <p
                         className={cn(
-                          'inline-flex items-center gap-1.5 text-[11px] font-semibold',
+                          'inline-flex items-center gap-1.5 text-sm font-semibold',
                           isPartial
                             ? 'text-amber-800 dark:text-amber-300'
                             : 'text-emerald-700 dark:text-emerald-300'
@@ -742,7 +742,7 @@ export function ConfirmDeliverySheet({
                       </p>
                       <span
                         className={cn(
-                          'text-[10px] font-semibold',
+                          'text-xs font-semibold',
                           isPartial
                             ? 'text-amber-700 dark:text-amber-300'
                             : 'text-emerald-700 dark:text-emerald-300'
@@ -751,7 +751,7 @@ export function ConfirmDeliverySheet({
                         {percentLabel}
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+                    <div className="mt-1 flex items-center justify-between gap-2 text-xs">
                       <span
                         className={cn(
                           isPartial
@@ -803,19 +803,19 @@ export function ConfirmDeliverySheet({
                             <Package className="h-3.5 w-3.5" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-[11px] font-semibold text-gray-900 dark:text-slate-100">
+                            <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">
                               {product.name}
                             </p>
-                            <p className="text-[9px] text-gray-500 dark:text-slate-400">
+                            <p className="text-xs text-gray-500 dark:text-slate-400">
                               {product.sku}
                             </p>
                           </div>
                           <div className="shrink-0 text-right">
-                            <p className="text-[10px] font-medium text-gray-700 dark:text-slate-300">
+                            <p className="text-xs font-medium text-gray-700 dark:text-slate-300">
                               {delivered} de {product.quantity} unidades
                             </p>
                             {missing > 0 && (
-                              <p className="mt-0.5 text-[9px] font-medium text-red-600 dark:text-red-400">
+                              <p className="mt-0.5 text-xs font-medium text-red-600 dark:text-red-400">
                                 {unitLabel(missing)} faltante
                                 {missing === 1 ? '' : 's'}
                               </p>
@@ -825,7 +825,7 @@ export function ConfirmDeliverySheet({
                       );
                     })}
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[10px]">
+                  <div className="mt-1.5 flex items-center justify-between text-xs">
                     <span className="font-semibold text-gray-800 dark:text-slate-200">
                       Total
                     </span>
@@ -842,7 +842,7 @@ export function ConfirmDeliverySheet({
                     <SectionLabel>Incidencia asociada</SectionLabel>
                     <div className="mt-2 rounded-md border border-gray-200 p-3 dark:border-slate-700">
                       <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1 space-y-1 text-[10px]">
+                        <div className="min-w-0 flex-1 space-y-1 text-xs">
                           <p className="text-gray-600 dark:text-slate-300">
                             <span className="text-gray-400 dark:text-slate-500">
                               Motivo:
@@ -900,7 +900,7 @@ export function ConfirmDeliverySheet({
                           } y firma del receptor.`,
                         })
                       }
-                      className="text-[10px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
                     >
                       Ver evidencias
                     </button>
@@ -936,13 +936,13 @@ export function ConfirmDeliverySheet({
                       )}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[10px] text-gray-500 dark:text-slate-400">
+                      <p className="text-xs text-gray-500 dark:text-slate-400">
                         Recibido por:{' '}
                         <span className="font-semibold text-gray-800 dark:text-slate-200">
                           {receiverName}
                         </span>
                       </p>
-                      <p className="mt-0.5 inline-flex items-center gap-1 text-[9px] font-medium text-emerald-600 dark:text-emerald-300">
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-300">
                         <CheckCircle2 className="h-3 w-3" />
                         Firma registrada
                       </p>
@@ -950,7 +950,7 @@ export function ConfirmDeliverySheet({
                     <button
                       type="button"
                       onClick={() => setSignatureOpen(true)}
-                      className="text-[10px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
                     >
                       Ver firma
                     </button>
@@ -959,13 +959,13 @@ export function ConfirmDeliverySheet({
 
                 <div className="border-t border-gray-100 pt-3 dark:border-slate-800">
                   <SectionLabel>Observaciones</SectionLabel>
-                  <p className="mt-1 text-[11px] text-gray-600 dark:text-slate-300">
+                  <p className="mt-1 text-sm text-gray-600 dark:text-slate-300">
                     {observations.trim() ||
                       'Sin observaciones adicionales.'}
                   </p>
                 </div>
 
-                <p className="flex items-start gap-2 rounded-md border border-gray-200 bg-gray-50/70 px-3 py-2 text-[10px] text-gray-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+                <p className="flex items-start gap-2 rounded-md border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   Al confirmar, se registrará la entrega, se actualizará el
                   estado del despacho y se conservarán las evidencias en su
@@ -980,7 +980,7 @@ export function ConfirmDeliverySheet({
               variant="outline"
               size="sm"
               onClick={handleBack}
-              className="h-8 text-xs"
+              className="h-9 text-sm"
             >
               Anterior
             </Button>
@@ -996,7 +996,7 @@ export function ConfirmDeliverySheet({
                   handleConfirm();
                 }
               }}
-              className="h-8 bg-blue-600 text-xs text-gray-50 hover:bg-blue-700 disabled:opacity-50 dark:text-slate-100"
+              className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 disabled:opacity-50 dark:text-slate-100"
             >
               {step === 3
                 ? isPartial

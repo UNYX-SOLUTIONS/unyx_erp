@@ -51,20 +51,20 @@ export function LocationReactivateDialog({
           </span>
           <div>
             <DialogTitle className="text-base">Reactivar ubicación</DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription className="text-sm">
               Ubicación {location.code}
             </DialogDescription>
           </div>
         </DialogHeader>
 
         <div className="space-y-4">
-          <p className="text-xs text-gray-700 dark:text-slate-300">
+          <p className="text-sm text-gray-700 dark:text-slate-300">
             ¿Está seguro de reactivar esta ubicación?
           </p>
 
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2.5 text-[10px] dark:border-slate-700 dark:bg-slate-800/40">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-gray-200 bg-gray-50/60 px-3 py-2.5 text-xs dark:border-slate-700 dark:bg-slate-800/40">
             <div>
-              <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
                 Bodega
               </p>
               <p className="mt-0.5 font-medium text-gray-800 dark:text-slate-200">
@@ -72,7 +72,7 @@ export function LocationReactivateDialog({
               </p>
             </div>
             <div>
-              <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
                 Zona
               </p>
               <p className="mt-0.5 font-medium text-gray-800 dark:text-slate-200">
@@ -80,7 +80,7 @@ export function LocationReactivateDialog({
               </p>
             </div>
             <div>
-              <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
                 Tipo de ubicación
               </p>
               <p className="mt-0.5 font-medium text-gray-800 dark:text-slate-200">
@@ -94,7 +94,7 @@ export function LocationReactivateDialog({
               </p>
             </div>
             <div>
-              <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
                 Estado actual
               </p>
               <span className="mt-0.5 inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2 py-0.5 font-medium text-gray-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
@@ -105,7 +105,7 @@ export function LocationReactivateDialog({
           </div>
 
           <div>
-            <p className="mb-1 text-[10px] font-medium text-gray-600 dark:text-slate-300">
+            <p className="mb-1 text-xs font-medium text-gray-600 dark:text-slate-300">
               Motivo de reactivación
               <span className="ml-0.5 text-red-500">*</span>
             </p>
@@ -113,12 +113,12 @@ export function LocationReactivateDialog({
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               rows={2}
-              className="text-xs"
+              className="text-sm"
               maxLength={500}
             />
           </div>
 
-          <p className="flex items-start gap-2 rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-[10px] text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+          <p className="flex items-start gap-2 rounded-md border border-blue-100 bg-blue-50/50 px-3 py-2 text-xs text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             La ubicación volverá a estar disponible para operaciones de
             inventario. Se conservará toda su información e historial de

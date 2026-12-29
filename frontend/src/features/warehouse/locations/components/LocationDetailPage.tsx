@@ -127,7 +127,7 @@ function StatBox({
 }) {
   return (
     <div className="rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+      <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
         {label}
       </p>
       <p
@@ -196,7 +196,7 @@ export function LocationDetailPage({ locationId }: Props) {
             className="mt-4 gap-1.5"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Volver a ubicaciones
+            Volver a Ubicaciones
           </Button>
         </div>
       </div>
@@ -356,7 +356,7 @@ export function LocationDetailPage({ locationId }: Props) {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <nav className="flex flex-wrap items-center gap-1.5 text-xs text-gray-400 dark:text-slate-500">
+      <nav className="flex flex-wrap items-center gap-1.5 text-sm text-gray-400 dark:text-slate-500">
         <Link href="/" className="hover:text-gray-600 dark:hover:text-slate-300">
           Inicio
         </Link>
@@ -452,9 +452,9 @@ export function LocationDetailPage({ locationId }: Props) {
         </div>
       </div>
 
-      <div className="grid overflow-hidden rounded-lg border border-gray-200 bg-white text-xs dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid overflow-hidden rounded-lg border border-gray-200 bg-white text-sm dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-3 xl:grid-cols-6">
         <div className="px-4 py-3">
-          <p className="text-[9px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
             Bodega
           </p>
           <p className="mt-1 font-medium text-gray-800 dark:text-slate-200">
@@ -462,7 +462,7 @@ export function LocationDetailPage({ locationId }: Props) {
           </p>
         </div>
         <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800 sm:border-t-0">
-          <p className="text-[9px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
             Zona
           </p>
           <p className="mt-1 font-medium text-gray-800 dark:text-slate-200">
@@ -470,7 +470,7 @@ export function LocationDetailPage({ locationId }: Props) {
           </p>
         </div>
         <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800 sm:border-t-0">
-          <p className="text-[9px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
             Tipo de ubicación
           </p>
           <p className="mt-1 font-medium text-gray-800 dark:text-slate-200">
@@ -478,7 +478,7 @@ export function LocationDetailPage({ locationId }: Props) {
           </p>
         </div>
         <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800 sm:border-t-0">
-          <p className="text-[9px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
             Rack
           </p>
           <p className="mt-1 font-medium text-gray-800 dark:text-slate-200">
@@ -486,7 +486,7 @@ export function LocationDetailPage({ locationId }: Props) {
           </p>
         </div>
         <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800 sm:border-t-0">
-          <p className="text-[9px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
             Nivel
           </p>
           <p className="mt-1 font-medium text-gray-800 dark:text-slate-200">
@@ -494,7 +494,7 @@ export function LocationDetailPage({ locationId }: Props) {
           </p>
         </div>
         <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-800 sm:border-t-0">
-          <p className="text-[9px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
+          <p className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
             Estado
           </p>
           <span className="mt-1 inline-flex items-center gap-1.5 font-medium text-gray-700 dark:text-slate-300">
@@ -523,10 +523,10 @@ export function LocationDetailPage({ locationId }: Props) {
         <div className="flex items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-gray-500 dark:text-slate-400" />
           <div>
-            <p className="text-xs font-semibold text-gray-800 dark:text-slate-200">
+            <p className="text-sm font-semibold text-gray-800 dark:text-slate-200">
               Ubicación inactiva.
             </p>
-            <p className="mt-0.5 text-[10px] text-gray-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
               Esta ubicación no está disponible para nuevas operaciones de
               inventario. Su información e historial se conservan.
             </p>
@@ -544,7 +544,7 @@ export function LocationDetailPage({ locationId }: Props) {
                 type="button"
                 onClick={() => setTab(item.value)}
                 className={cn(
-                  '-mb-px border-b-2 px-3 py-2 text-xs font-medium transition-colors',
+                  '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors',
                   isActive
                     ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300'
                     : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200'
@@ -565,7 +565,7 @@ export function LocationDetailPage({ locationId }: Props) {
               <p className="mt-3 text-sm font-semibold text-gray-800 dark:text-slate-200">
                 Sin existencias.
               </p>
-              <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
+              <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
                 No existen productos almacenados en esta ubicación.
               </p>
             </div>
@@ -578,7 +578,7 @@ export function LocationDetailPage({ locationId }: Props) {
                   value={productSearch}
                   onChange={(event) => setProductSearch(event.target.value)}
                   placeholder="Buscar por nombre de producto o SKU..."
-                  className="h-8 pl-8 pr-8 text-xs"
+                  className="h-8 pl-8 pr-8 text-sm"
                 />
                 {productSearch && (
                   <button
@@ -593,8 +593,8 @@ export function LocationDetailPage({ locationId }: Props) {
               </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-xs">
-                <thead className="bg-gray-50 text-[9px] uppercase tracking-wider text-gray-500 dark:bg-slate-800/60 dark:text-slate-400">
+              <table className="w-full min-w-[860px] text-sm">
+                <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500 dark:bg-slate-800/60 dark:text-slate-400">
                   <tr>
                     <th className="px-4 py-2 text-left font-medium">Producto</th>
                     <th className="px-4 py-2 text-right font-medium">
@@ -643,7 +643,7 @@ export function LocationDetailPage({ locationId }: Props) {
                               <p className="font-medium text-gray-800 dark:text-slate-200">
                                 {product.name}
                               </p>
-                              <p className="text-[9px] text-gray-500 dark:text-slate-400">
+                              <p className="text-xs text-gray-500 dark:text-slate-400">
                                 {product.sku}
                               </p>
                             </div>
@@ -669,7 +669,7 @@ export function LocationDetailPage({ locationId }: Props) {
                                 description: `${product.name} · SKU ${product.sku} · ${product.physical} físicas, ${product.reserved} reservadas, ${product.unavailable} no disponibles, ${product.available} disponibles.`,
                               })
                             }
-                            className="text-[10px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                            className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
                           >
                             Ver detalle
                           </button>
@@ -715,7 +715,7 @@ export function LocationDetailPage({ locationId }: Props) {
                     setMovementPage(0);
                   }}
                   placeholder="Buscar por producto, SKU o código de movimiento..."
-                  className="h-8 pl-8 pr-8 text-xs"
+                  className="h-8 pl-8 pr-8 text-sm"
                 />
                 {movementSearch && (
                   <button
@@ -737,7 +737,7 @@ export function LocationDetailPage({ locationId }: Props) {
                   setMovementType(event.target.value);
                   setMovementPage(0);
                 }}
-                className="h-8 rounded-md border border-gray-200 bg-white px-2 text-[10px] text-gray-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                className="h-8 rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
               >
                 <option value="all">Tipo de movimiento</option>
                 {movementTypes.map((type) => (
@@ -752,7 +752,7 @@ export function LocationDetailPage({ locationId }: Props) {
                   setMovementPeriod(event.target.value as 'all' | '7' | '30');
                   setMovementPage(0);
                 }}
-                className="h-8 rounded-md border border-gray-200 bg-white px-2 text-[10px] text-gray-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                className="h-8 rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
               >
                 <option value="all">Periodo</option>
                 <option value="7">Últimos 7 días</option>
@@ -760,8 +760,8 @@ export function LocationDetailPage({ locationId }: Props) {
               </select>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[920px] text-xs">
-                <thead className="bg-gray-50 text-[9px] uppercase tracking-wider text-gray-500 dark:bg-slate-800/60 dark:text-slate-400">
+              <table className="w-full min-w-[920px] text-sm">
+                <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500 dark:bg-slate-800/60 dark:text-slate-400">
                   <tr>
                     <th className="px-4 py-2 text-left font-medium">
                       Código de movimiento
@@ -819,7 +819,7 @@ export function LocationDetailPage({ locationId }: Props) {
                             <p className="font-medium text-gray-800 dark:text-slate-200">
                               {movement.productName}
                             </p>
-                            <p className="text-[9px] text-gray-500 dark:text-slate-400">
+                            <p className="text-xs text-gray-500 dark:text-slate-400">
                               {movement.sku}
                             </p>
                           </td>
@@ -845,7 +845,7 @@ export function LocationDetailPage({ locationId }: Props) {
                                   description: `${movement.code} · ${movement.type} · ${movement.productName} (${movement.sku}) · ${movementQuantityLabel(movement)} unidades · ${movement.responsible}.`,
                                 })
                               }
-                              className="text-[10px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                              className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
                             >
                               Ver movimiento
                             </button>
@@ -857,7 +857,7 @@ export function LocationDetailPage({ locationId }: Props) {
                 </tbody>
               </table>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 py-2.5 text-[10px] text-gray-500 dark:border-slate-700 dark:text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 py-2.5 text-xs text-gray-500 dark:border-slate-700 dark:text-slate-400">
               <span>
                 Mostrando {movementFrom}-{movementTo} de {movementTotal}{' '}
                 movimientos
@@ -870,7 +870,7 @@ export function LocationDetailPage({ locationId }: Props) {
                     setMovementPage((page) => Math.max(0, page - 1))
                   }
                   disabled={safeMovementPage <= 0}
-                  className="h-7 text-[10px]"
+                  className="h-7 text-xs"
                 >
                   Anterior
                 </Button>
@@ -883,7 +883,7 @@ export function LocationDetailPage({ locationId }: Props) {
                     )
                   }
                   disabled={safeMovementPage >= movementTotalPages - 1}
-                  className="h-7 text-[10px]"
+                  className="h-7 text-xs"
                 >
                   Siguiente
                 </Button>
@@ -898,7 +898,7 @@ export function LocationDetailPage({ locationId }: Props) {
               Historial de actividad
             </h2>
             {reversedActivity.length === 0 ? (
-              <p className="mt-3 text-xs text-gray-500 dark:text-slate-400">
+              <p className="mt-3 text-sm text-gray-500 dark:text-slate-400">
                 Aún no hay actividad registrada para esta ubicación.
               </p>
             ) : (
@@ -912,14 +912,14 @@ export function LocationDetailPage({ locationId }: Props) {
                       </span>
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <p className="text-[11px] font-semibold text-gray-800 dark:text-slate-200">
+                          <p className="text-sm font-semibold text-gray-800 dark:text-slate-200">
                             {entry.title}
                           </p>
-                          <p className="mt-0.5 text-[10px] text-gray-600 dark:text-slate-300">
+                          <p className="mt-0.5 text-xs text-gray-600 dark:text-slate-300">
                             {entry.description}
                           </p>
                         </div>
-                        <span className="whitespace-nowrap text-[10px] text-gray-400 dark:text-slate-500">
+                        <span className="whitespace-nowrap text-xs text-gray-400 dark:text-slate-500">
                           {formatActivityDate(entry.createdAt)}
                         </span>
                       </div>
@@ -937,9 +937,9 @@ export function LocationDetailPage({ locationId }: Props) {
           <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
             Información de desactivación
           </h2>
-          <div className="mt-3 grid gap-4 text-[10px] sm:grid-cols-3">
+          <div className="mt-3 grid gap-4 text-xs sm:grid-cols-3">
             <div>
-              <p className="text-[9px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
+              <p className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
                 Desactivado por
               </p>
               <p className="mt-1 font-medium text-gray-800 dark:text-slate-200">
@@ -947,7 +947,7 @@ export function LocationDetailPage({ locationId }: Props) {
               </p>
             </div>
             <div>
-              <p className="text-[9px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
+              <p className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
                 Fecha de desactivación
               </p>
               <p className="mt-1 font-medium text-gray-800 dark:text-slate-200">
@@ -955,7 +955,7 @@ export function LocationDetailPage({ locationId }: Props) {
               </p>
             </div>
             <div>
-              <p className="text-[9px] font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
+              <p className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-slate-500">
                 Motivo de desactivación
               </p>
               <p className="mt-1 font-medium text-gray-800 dark:text-slate-200">
@@ -970,7 +970,7 @@ export function LocationDetailPage({ locationId }: Props) {
         <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
           Observaciones
         </h2>
-        <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">
+        <p className="mt-2 text-sm text-gray-600 dark:text-slate-300">
           {location.observations.trim() || 'Sin observaciones registradas.'}
         </p>
       </section>

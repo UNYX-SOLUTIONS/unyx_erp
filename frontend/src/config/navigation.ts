@@ -69,7 +69,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { title: 'Movimientos', href: '/operations/warehouse/movements', icon: ArrowLeftRight },
           { title: 'Transferencias', href: '/operations/warehouse/transfers', icon: Truck },
           { title: 'Conteos', href: '/operations/warehouse/counts', icon: Calculator },
-          { title: 'Ubicaciones', href: '/operations/warehouse/locations', icon: MapPin },
+          { title: 'Secciones', href: '/operations/warehouse/locations', icon: MapPin },
         ],
       },
       {
@@ -94,7 +94,7 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: BookOpen,
         items: [
           { title: 'Resumen', href: '/ai/knowledge-base/summary', icon: FileText },
-          { title: 'Ubicaciones', href: '/ai/knowledge-base/locations', icon: MapPin },
+          { title: 'Secciones', href: '/ai/knowledge-base/locations', icon: MapPin },
           { title: 'Catálogos', href: '/ai/knowledge-base/catalogs', icon: Library },
           {
             title: 'Garantías',

@@ -75,7 +75,7 @@ export function InventoryHistoryTab({
         type: movement.type === 'LOCATION_UPDATE' ? 'LOCATION_UPDATE' : 'LOCATION_UPDATE',
         label:
           movement.type === 'LOCATION_UPDATE'
-            ? 'Distribución de ubicaciones actualizada'
+            ? 'Distribución de Secciones actualizada'
             : 'Movimiento de inventario',
         reference: movement.reference,
         quantity: movement.quantity,

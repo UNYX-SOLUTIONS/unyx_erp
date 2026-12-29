@@ -104,7 +104,7 @@ export const AI_KPIS: AiKpi[] = [
   },
   {
     id: 'locations',
-    label: 'Ubicaciones',
+    label: 'Secciones',
     value: 3,
     icon: MapPin,
     badge: 'Todas aprobadas',
@@ -135,8 +135,8 @@ export const SYNC_ITEMS: SyncItem[] = [
   {
     id: 'sync-locations',
     icon: MapPin,
-    label: 'Ubicaciones',
-    description: '3 ubicaciones activas',
+    label: 'Secciones',
+    description: '3 Secciones activas',
     status: 'synced',
   },
   {
