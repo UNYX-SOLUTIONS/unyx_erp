@@ -28,7 +28,7 @@ export function WarehouseLocationsPage() {
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-4">
-      <nav className="flex flex-wrap items-center gap-1.5 text-xs text-gray-400 dark:text-slate-500">
+      <nav className="flex flex-wrap items-center gap-1.5 text-sm text-gray-400 dark:text-slate-500">
         <Link href="/" className="hover:text-gray-600 dark:hover:text-slate-300">
           Inicio
         </Link>
@@ -41,7 +41,7 @@ export function WarehouseLocationsPage() {
         </Link>
         <span>›</span>
         <span className="font-medium text-gray-600 dark:text-slate-300">
-          Secciones
+          Ubicaciones
         </span>
       </nav>
 
@@ -49,7 +49,7 @@ export function WarehouseLocationsPage() {
         {(
           [
             ['bodegas', 'Bodegas'],
-            ['Secciones', 'Secciones'],
+            ['Secciones', 'Ubicaciones'],
           ] as const
         ).map(([value, label]) => {
           const active = tab === value;
