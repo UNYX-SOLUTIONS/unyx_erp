@@ -80,7 +80,7 @@ export function RackFormSheet({
 }: Props) {
   const locations = useLocationStore((state) => state.locations);
   const addLocation = useLocationStore((state) => state.addLocation);
-  const upsertRack = useRackLayoutStore((state) => state.upsertRack);
+  const saveLayout = useRackLayoutStore((state) => state.saveLayout);
   const initializedRef = useRef<string | null>(null);
 
   const [rackCode, setRackCode] = useState('01');
@@ -260,6 +260,11 @@ export function RackFormSheet({
               code,
               name: slotName,
               observations: observations.trim(),
+              widthM: Number((width / slotCount).toFixed(2)),
+              depthM: depth,
+              heightM: level.height,
+              maxWeightKg: level.maxWeight,
+              occupancyLimitPct: level.occupancyLimit,
             });
             knownCodes.add(code.toUpperCase());
             createdLocations += 1;
@@ -279,7 +284,7 @@ export function RackFormSheet({
           depth,
           levels: metaLevels,
         };
-        upsertRack(meta);
+        await saveLayout(warehouseCode, [meta]);
         onSaved?.(meta);
         toast.success('Rack actualizado correctamente.', {
           description:

@@ -56,6 +56,69 @@ export const reactivateLocation = asyncHandler(async (req: Request, res: Respons
   sendSuccess(res, data);
 });
 
+// ==================== DISTRIBUCIÓN / TIPOS DE CAJAS / PAQUETES ====================
+export const getWarehouseLayout = asyncHandler(async (req: Request, res: Response) => {
+  const data = await locationsService.getWarehouseLayout(actor(req));
+  sendSuccess(res, data);
+});
+
+export const saveWarehouseLayout = asyncHandler(async (req: Request, res: Response) => {
+  const data = await locationsService.saveWarehouseLayout(actor(req), req.body);
+  sendSuccess(res, data);
+});
+
+export const listBoxTypes = asyncHandler(async (req: Request, res: Response) => {
+  const data = await locationsService.listBoxTypes(actor(req));
+  sendSuccess(res, data);
+});
+
+export const createBoxType = asyncHandler(async (req: Request, res: Response) => {
+  const data = await locationsService.createBoxType(actor(req), req.body);
+  sendSuccess(res, data, undefined, StatusCodes.CREATED);
+});
+
+export const updateBoxType = asyncHandler(async (req: Request, res: Response) => {
+  const data = await locationsService.updateBoxType(
+    actor(req),
+    String(req.params.id),
+    req.body
+  );
+  sendSuccess(res, data);
+});
+
+export const deleteBoxType = asyncHandler(async (req: Request, res: Response) => {
+  const data = await locationsService.deleteBoxType(actor(req), String(req.params.id));
+  sendSuccess(res, data);
+});
+
+export const addLocationPackage = asyncHandler(async (req: Request, res: Response) => {
+  const data = await locationsService.addLocationPackage(
+    actor(req),
+    String(req.params.id),
+    req.body
+  );
+  sendSuccess(res, data, undefined, StatusCodes.CREATED);
+});
+
+export const updateLocationPackage = asyncHandler(async (req: Request, res: Response) => {
+  const data = await locationsService.updateLocationPackage(
+    actor(req),
+    String(req.params.id),
+    String(req.params.packageId),
+    req.body
+  );
+  sendSuccess(res, data);
+});
+
+export const deleteLocationPackage = asyncHandler(async (req: Request, res: Response) => {
+  const data = await locationsService.deleteLocationPackage(
+    actor(req),
+    String(req.params.id),
+    String(req.params.packageId)
+  );
+  sendSuccess(res, data);
+});
+
 // ==================== INVENTARIO Y MOVIMIENTOS ====================
 export const getInventoryState = asyncHandler(async (req: Request, res: Response) => {
   const data = await inventoryService.getInventoryState(actor(req));

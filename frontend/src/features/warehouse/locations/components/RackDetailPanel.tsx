@@ -1,23 +1,22 @@
 'use client';
 
-import {
-  ArrowLeft,
-  Box,
-  Pencil,
-  QrCode,
-} from 'lucide-react';
+import { ArrowLeft, Box, Layers3, Pencil, QrCode } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { WarehouseLocationItem } from '../types/warehouse-location.types';
-import {
-  getLocationFillState,
-  type RackGroup,
-} from '../utils/location-view';
+import type { RackGroup } from '../utils/location-view';
 import {
   formatRackLabel,
-  getRackTotalCapacity,
+  getRackLevelMeta,
   type RackMeta,
 } from '../utils/rack-meta';
+import {
+  getLocationOccupancy,
+  getLocationVisualPackages,
+  getPackageKindDefaults,
+  getRackOccupancy,
+  OCCUPANCY_TONES,
+} from '../utils/occupancy';
 
 interface Props {
   rack: RackGroup;
@@ -28,34 +27,12 @@ interface Props {
   onShowQr: (location: WarehouseLocationItem) => void;
 }
 
-const STATE_DOT_CLASS = {
-  STOCK: 'bg-emerald-500',
-  EMPTY: 'bg-gray-300 dark:bg-slate-600',
-  INACTIVE: 'bg-gray-400 dark:bg-slate-500',
-} as const;
+const numberFormatter = new Intl.NumberFormat('es-EC', {
+  maximumFractionDigits: 2,
+});
 
-const STATE_SLOT_CLASS = {
-  STOCK:
-    'border-emerald-200 bg-emerald-50/50 hover:border-emerald-400 dark:border-emerald-500/30 dark:bg-emerald-500/10',
-  EMPTY:
-    'border-gray-200 bg-white hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-500/50',
-  INACTIVE:
-    'border-dashed border-gray-300 bg-gray-50/70 text-gray-400 hover:border-gray-400 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-500',
-} as const;
-
-const numberFormatter = new Intl.NumberFormat('es-EC');
-
-function boxesForLocation(location: WarehouseLocationItem): number {
-  if (location.physicalUnits <= 0) {
-    return 0;
-  }
-  if (location.physicalUnits >= 20) {
-    return 3;
-  }
-  if (location.physicalUnits >= 6) {
-    return 2;
-  }
-  return 1;
+function formatVolume(value: number): string {
+  return numberFormatter.format(Number(value.toFixed(2)));
 }
 
 export function RackDetailPanel({
@@ -67,11 +44,7 @@ export function RackDetailPanel({
   onShowQr,
 }: Props) {
   const active = meta.status === 'ACTIVE';
-  const capacity = getRackTotalCapacity(meta);
-  const occupancy =
-    rack.locations.length > 0
-      ? Math.round((rack.stocked / rack.locations.length) * 100)
-      : 0;
+  const metrics = getRackOccupancy(rack, meta);
   const firstLocation = rack.locations[0] ?? null;
 
   return (
@@ -143,41 +116,66 @@ export function RackDetailPanel({
             Capacidad útil
           </p>
           <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-slate-100">
-            {numberFormatter.format(Number(capacity.toFixed(2)))}{' '}
+            {formatVolume(metrics.capacity)}{' '}
             <span className="text-sm font-medium text-gray-400">m³</span>
           </p>
         </div>
         <div className="rounded-xl border border-gray-200 bg-white px-4 py-3.5 dark:border-slate-700 dark:bg-slate-900">
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            Niveles · Ubicaciones
+            Volumen ocupado
           </p>
           <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-slate-100">
-            {rack.levelGroups.length}{' '}
-            <span className="text-sm font-medium text-gray-400">
-              / {rack.locations.length}
+            {formatVolume(metrics.usedVolume)}{' '}
+            <span className="text-sm font-medium text-gray-400">m³</span>
+          </p>
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-white px-4 py-3.5 dark:border-slate-700 dark:bg-slate-900">
+          <p className="text-xs text-gray-500 dark:text-slate-400">
+            Volumen disponible
+          </p>
+          <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-slate-100">
+            {formatVolume(metrics.freeVolume)}{' '}
+            <span className="text-sm font-medium text-gray-400">m³</span>
+          </p>
+        </div>
+        <div
+          className={cn(
+            'rounded-xl border px-4 py-3.5',
+            metrics.tone.borderClass,
+            metrics.tone.bgClass
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-gray-500 dark:text-slate-400">
+              Ocupación
+            </p>
+            <span
+              className={cn(
+                'rounded-full border px-2 py-0.5 text-[10px] font-medium',
+                metrics.tone.chipClass
+              )}
+            >
+              {metrics.tone.label}
             </span>
-          </p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white px-4 py-3.5 dark:border-slate-700 dark:bg-slate-900">
-          <p className="text-xs text-gray-500 dark:text-slate-400">
-            Unidades almacenadas
-          </p>
-          <p className="mt-1 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">
-            {numberFormatter.format(rack.units)}
-          </p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white px-4 py-3.5 dark:border-slate-700 dark:bg-slate-900">
-          <p className="text-xs text-gray-500 dark:text-slate-400">
-            Ocupación
-          </p>
+          </div>
           <div className="mt-1 flex items-center gap-2">
-            <p className="text-2xl font-semibold text-blue-600 dark:text-blue-400">
-              {occupancy}%
+            <p
+              className={cn(
+                'text-2xl font-semibold',
+                metrics.tone.textClass
+              )}
+            >
+              {metrics.occupancyPct}%
             </p>
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
               <span
-                className="block h-full rounded-full bg-blue-500"
-                style={{ width: `${occupancy}%` }}
+                className={cn(
+                  'block h-full rounded-full transition-all',
+                  metrics.tone.barClass
+                )}
+                style={{
+                  width: `${Math.max(metrics.occupancyPct, 2)}%`,
+                }}
               />
             </div>
           </div>
@@ -187,7 +185,7 @@ export function RackDetailPanel({
       <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-            Vista frontal del rack
+            Vista frontal 2D interactiva
           </p>
           <p className="text-xs text-gray-500 dark:text-slate-400">
             {meta.width} m de ancho · {meta.depth} m de profundidad ·{' '}
@@ -208,18 +206,24 @@ export function RackDetailPanel({
           <div className="border-x-[10px] border-[#1e3a5f] bg-slate-50/70 px-2 py-2 dark:bg-slate-800/40">
             {rack.levelGroups.map((levelGroup) => {
               const slotCount = Math.max(1, levelGroup.slots.length);
-              const levelUnits = levelGroup.slots.reduce(
-                (sum, slot) => sum + slot.physicalUnits,
-                0
+              const levelConfig = getRackLevelMeta(
+                meta,
+                levelGroup.level === '—' ? '01' : levelGroup.level
               );
               return (
                 <div key={levelGroup.level} className="mb-1 last:mb-0">
                   <div className="flex items-center justify-between px-1 py-1">
                     <span className="text-xs font-semibold uppercase text-gray-400 dark:text-slate-500">
-                      N{levelGroup.level}
+                      N{levelGroup.level} · {levelConfig.height} m
                     </span>
                     <span className="text-xs text-gray-500 dark:text-slate-400">
-                      {numberFormatter.format(levelUnits)} unidades
+                      {numberFormatter.format(
+                        levelGroup.slots.reduce(
+                          (sum, slot) => sum + slot.physicalUnits,
+                          0
+                        )
+                      )}{' '}
+                      unidades
                     </span>
                   </div>
                   <div
@@ -229,68 +233,102 @@ export function RackDetailPanel({
                     }}
                   >
                     {levelGroup.slots.map((location) => {
-                      const state = getLocationFillState(location);
-                      const boxCount = boxesForLocation(location);
+                      const slotMetrics = getLocationOccupancy(location, meta);
+                      const inactive = location.status === 'INACTIVE';
+                      const tone = slotMetrics.tone;
+                      const visualPackages = getLocationVisualPackages(
+                        location
+                      ).slice(0, 4);
                       return (
                         <button
                           key={location.id}
                           type="button"
                           onClick={() => onSelectLocation(location)}
                           className={cn(
-                            'group flex min-h-[88px] flex-col rounded-md border-2 p-2.5 text-left transition-all hover:shadow-sm',
-                            STATE_SLOT_CLASS[state]
+                            'group flex min-h-[104px] flex-col rounded-md border p-2.5 text-left transition-all hover:shadow-sm',
+                            inactive
+                              ? 'border-dashed border-gray-300 bg-gray-50/70 opacity-80 hover:border-gray-400 dark:border-slate-700 dark:bg-slate-800/40'
+                              : 'border-gray-200 bg-white hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-500/50'
                           )}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="flex min-w-0 items-center gap-1.5">
                               <span
-                                className={cn(
-                                  'h-2 w-2 shrink-0 rounded-full',
-                                  STATE_DOT_CLASS[state]
-                                )}
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: tone.hex }}
                               />
-                              <span className="truncate font-mono text-xs font-semibold text-gray-800 dark:text-slate-200">
+                              <span className="truncate font-mono text-[11px] font-semibold text-gray-800 dark:text-slate-200">
                                 {location.code}
                               </span>
                             </span>
-                            <span className="shrink-0 text-xs font-semibold text-gray-700 dark:text-slate-300">
-                              {numberFormatter.format(location.physicalUnits)}{' '}
-                              u.
+                            <span
+                              className={cn(
+                                'shrink-0 text-xs font-semibold',
+                                inactive
+                                  ? 'text-gray-400'
+                                  : tone.textClass
+                              )}
+                            >
+                              {inactive
+                                ? 'Inactiva'
+                                : `${slotMetrics.occupancyPct}%`}
                             </span>
                           </div>
                           <div className="mt-2 flex flex-1 items-end gap-1.5">
-                            {boxCount === 0 ? (
+                            {visualPackages.length === 0 ? (
                               <span className="text-xs text-gray-400 dark:text-slate-500">
                                 Disponible
                               </span>
                             ) : (
-                              Array.from({ length: boxCount }).map(
-                                (_, boxIndex) => (
+                              visualPackages.map((pkg, pkgIndex) => {
+                                const defaultColor =
+                                  getPackageKindDefaults(pkg.kind).color;
+                                return (
                                   <span
-                                    key={boxIndex}
-                                    className="block rounded-sm border border-amber-700/20 bg-[#d6a36a] shadow-inner"
+                                    key={pkg.id}
+                                    className="flex items-center justify-center rounded-sm border border-black/10 shadow-sm"
                                     style={{
                                       width: `${Math.min(
-                                        26,
-                                        74 / boxCount
+                                        28,
+                                        78 / visualPackages.length
                                       )}%`,
                                       height: `${
-                                        24 +
-                                        ((location.id.length +
-                                          boxIndex * 5) %
+                                        22 +
+                                        ((location.id.length + pkgIndex * 5) %
                                           4) *
                                           4
                                       }px`,
+                                      backgroundColor:
+                                        pkg.color ?? defaultColor,
                                     }}
-                                  />
-                                )
-                              )
+                                  >
+                                    {pkg.kind === 'STACK' && (
+                                      <Layers3 className="h-3 w-3 text-black/35" />
+                                    )}
+                                    {pkg.kind === 'UNIT' && (
+                                      <Box className="h-3 w-3 text-black/35" />
+                                    )}
+                                  </span>
+                                );
+                              })
                             )}
                           </div>
-                          <p className="mt-2 truncate text-xs text-gray-500 dark:text-slate-400">
-                            {location.name ||
-                              `Nivel ${levelGroup.level}`}
-                          </p>
+                          <div className="mt-2 space-y-0.5">
+                            <p className="truncate text-[11px] text-gray-500 dark:text-slate-400">
+                              {location.name ||
+                                `Nivel ${levelGroup.level}`}
+                            </p>
+                            <p className="text-[11px] text-gray-400 dark:text-slate-500">
+                              {numberFormatter.format(location.physicalUnits)} u.
+                              {slotMetrics.boxesCount + slotMetrics.stacksCount >
+                              0
+                                ? ` · ${
+                                    slotMetrics.boxesCount +
+                                    slotMetrics.stacksCount
+                                  } emp.`
+                                : ''}
+                            </p>
+                          </div>
                         </button>
                       );
                     })}
@@ -303,24 +341,74 @@ export function RackDetailPanel({
           <div className="h-2 rounded-b-lg bg-[#1e3a5f]" />
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-slate-800 dark:text-slate-400">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              Con existencias
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-gray-100 pt-3 sm:grid-cols-4 dark:border-slate-800">
+          <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+              <Box className="h-3.5 w-3.5" />
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-gray-300 dark:bg-slate-600" />
-              Vacía
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-gray-400 dark:bg-slate-500" />
-              Inactiva
+            <span>
+              <strong className="font-semibold">{metrics.boxesCount}</strong>{' '}
+              cajas registradas
             </span>
           </div>
-          <span className="inline-flex items-center gap-1.5">
+          <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300">
+              <Layers3 className="h-3.5 w-3.5" />
+            </span>
+            <span>
+              <strong className="font-semibold">{metrics.stacksCount}</strong>{' '}
+              grupos apilados
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+              <Box className="h-3.5 w-3.5" />
+            </span>
+            <span>
+              <strong className="font-semibold">{metrics.productsCount}</strong>{' '}
+              productos individuales
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+              <Box className="h-3.5 w-3.5" />
+            </span>
+            <span>
+              <strong className="font-semibold">
+                {numberFormatter.format(metrics.totalUnits)}
+              </strong>{' '}
+              unidades totales
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-[11px] text-gray-500 dark:border-slate-800 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {(
+              ['empty', 'low', 'medium', 'high', 'full'] as const
+            ).map((tier) => (
+              <span key={tier} className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{
+                    backgroundColor: OCCUPANCY_TONES[tier].hex,
+                  }}
+                />
+                {tier === 'empty'
+                  ? 'Disponible'
+                  : tier === 'low'
+                    ? '< 70%'
+                    : tier === 'medium'
+                      ? '70% - < 90%'
+                      : tier === 'high'
+                        ? '90% - < 100%'
+                        : 'Capacidad completa'}
+              </span>
+            ))}
+          </div>
+          <span className="inline-flex items-center gap-1.5 font-medium text-gray-600 dark:text-slate-300">
             <Box className="h-3.5 w-3.5" />
-            Haz clic en un nivel para ver su mercadería
+            Rack seleccionado: {formatRackLabel(meta.rack)}
           </span>
         </div>
       </div>

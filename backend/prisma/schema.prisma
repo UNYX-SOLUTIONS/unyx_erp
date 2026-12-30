@@ -47,6 +47,7 @@ model Company {
   orderPayments       OrderPayment[]
   auditLogs           AuditLog[]
   license             License?
+  boxTypes            BoxType[]
 
   @@index([taxId])
   @@index([isActive])
@@ -118,6 +119,12 @@ enum WarehouseLocationStatus {
   INACTIVE
 }
 
+enum BoxTypeKind {
+  BOX
+  STACK
+  UNIT
+}
+
 model Warehouse {
   id                String          @id @default(cuid())
   branchId          String
@@ -136,6 +143,7 @@ model Warehouse {
   status            WarehouseStatus @default(ACTIVE)
   isDefault         Boolean         @default(false)
   isActive          Boolean         @default(true)
+  layout            Json?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -178,6 +186,11 @@ model WarehouseLocation {
   observations       String?
   deactivatedAt      DateTime?
   deactivationReason String?
+  widthM             Decimal?                @db.Decimal(6, 2)
+  depthM             Decimal?                @db.Decimal(6, 2)
+  heightM            Decimal?                @db.Decimal(6, 2)
+  maxWeightKg        Decimal?                @db.Decimal(10, 2)
+  occupancyLimitPct  Int?
   activity           Json?
   isActive           Boolean                 @default(true)
 
@@ -192,6 +205,7 @@ model WarehouseLocation {
   stockMovements    StockMovement[]
   stockReservations StockReservation[]
   pickingItems      PickingItem[]
+  packages          LocationPackage[]
 
   @@unique([warehouseId, code])
   @@index([warehouseId])
@@ -199,6 +213,63 @@ model WarehouseLocation {
   @@index([status])
   @@index([type])
   @@map("warehouse_locations")
+}
+
+model BoxType {
+  id            String      @id @default(cuid())
+  companyId     String
+  code          String
+  name          String
+  description   String?
+  kind          BoxTypeKind @default(BOX)
+  lengthCm      Int
+  widthCm       Int
+  heightCm      Int
+  maxWeightKg   Decimal?    @db.Decimal(10, 2)
+  unitsCapacity Int         @default(1)
+  color         String?
+  isActive      Boolean     @default(true)
+  sortOrder     Int         @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  packages LocationPackage[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+  @@map("box_types")
+}
+
+model LocationPackage {
+  id          String      @id @default(cuid())
+  locationId  String
+  boxTypeId   String?
+  variantId   String?
+  variantSku  String?
+  productName String?
+  code        String
+  kind        BoxTypeKind @default(BOX)
+  units       Int         @default(1)
+  lengthCm    Int
+  widthCm     Int
+  heightCm    Int
+  volumeM3    Decimal     @db.Decimal(10, 4)
+  notes       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  location WarehouseLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  boxType  BoxType?          @relation(fields: [boxTypeId], references: [id], onDelete: SetNull)
+  variant  ProductVariant?   @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@unique([locationId, code])
+  @@index([locationId])
+  @@index([boxTypeId])
+  @@index([variantId])
+  @@map("location_packages")
 }
 
 enum CompanyRole {
@@ -591,8 +662,9 @@ model ProductVariant {
   product       Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   stocks        Stock[]
   movements     StockMovement[]
-  orderItems    OrderItem[]
-  transferItems TransferItem[]
+  orderItems       OrderItem[]
+  transferItems    TransferItem[]
+  locationPackages LocationPackage[]
 
   @@unique([productId, sku])
   @@unique([companyId, sku])

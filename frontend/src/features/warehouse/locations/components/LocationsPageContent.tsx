@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   Box,
+  Boxes,
   ChevronRight,
   Download,
   Layers,
@@ -23,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { cn, getApiErrorMessage } from '@/lib/utils';
 import { WarehouseQrLabelDialog } from '@/features/warehouse/components/WarehouseQrLabelDialog';
 import { useWarehouses } from '@/features/warehouses/hooks/useWarehouses';
+import { useBoxTypesStore } from '../stores/box-types-store';
 import { useLocationStore } from '../stores/location-store';
 import { useRackLayoutStore } from '../stores/rack-layout-store';
 import type {
@@ -39,10 +41,17 @@ import {
 } from '../utils/location-view';
 import {
   buildRackMetaMap,
-  formatRackLabel,
   rackMetaKey,
   type RackMeta,
 } from '../utils/rack-meta';
+import {
+  getLocationOccupancy,
+  getOccupancyTier,
+  getOccupancyTone,
+  getRackOccupancy,
+  occupancyPercent,
+} from '../utils/occupancy';
+import { BoxTypesSheet } from './BoxTypesSheet';
 import { LocationDeactivateDialog } from './LocationDeactivateDialog';
 import { LocationDeactivationBlockedDialog } from './LocationDeactivationBlockedDialog';
 import { LocationDetailSheet } from './LocationDetailSheet';
@@ -51,6 +60,7 @@ import { LocationReactivateDialog } from './LocationReactivateDialog';
 import { RackDetailPanel } from './RackDetailPanel';
 import { RackDistributionEditor } from './RackDistributionEditor';
 import { RackFormSheet } from './RackFormSheet';
+import { WarehouseDistributionSidebar } from './WarehouseDistributionSidebar';
 
 const RackIsometricScene = dynamic(
   () =>
@@ -76,6 +86,37 @@ const LOCATION_TYPE_LABEL: Record<LocationType, string> = {
 };
 
 const numberFormatter = new Intl.NumberFormat('es-EC');
+const volumeFormatter = new Intl.NumberFormat('es-EC', {
+  maximumFractionDigits: 2,
+});
+
+function formatVolume(value: number): string {
+  return volumeFormatter.format(Number(value.toFixed(2)));
+}
+
+function locationHaystack(location: WarehouseLocationItem): string {
+  const base = [
+    location.code,
+    location.name,
+    location.zone,
+    location.rack,
+    location.level,
+    location.warehouseCode,
+    location.warehouseCity,
+    LOCATION_TYPE_LABEL[location.type],
+    `${location.warehouseCode}-${location.code}`,
+  ];
+  const products = location.products.flatMap((product) => [
+    product.name,
+    product.sku,
+  ]);
+  const packages = (location.packages ?? []).flatMap((pkg) => [
+    pkg.code,
+    pkg.productName ?? '',
+    pkg.variantSku ?? '',
+  ]);
+  return [...base, ...products, ...packages].join(' ').toLowerCase();
+}
 
 type ViewMode = 'isometric' | 'list';
 
@@ -127,29 +168,47 @@ function StatusDot({ status }: { status: LocationStatus }) {
 function SummaryCard({
   label,
   value,
-  tone = 'default',
+  unit,
+  hint,
+  badge,
+  footer,
+  className,
 }: {
   label: string;
-  value: number;
-  tone?: 'default' | 'success' | 'info';
+  value: ReactNode;
+  unit?: string;
+  hint?: ReactNode;
+  badge?: ReactNode;
+  footer?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white px-4 py-3.5 dark:border-slate-700 dark:bg-slate-900">
-      <p className="text-sm font-medium text-gray-500 dark:text-slate-400">
+    <div
+      className={cn(
+        'rounded-xl border border-gray-200 bg-white px-4 py-3.5 dark:border-slate-700 dark:bg-slate-900',
+        className
+      )}
+    >
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
         {label}
       </p>
-      <p
-        className={cn(
-          'mt-1 text-2xl font-semibold',
-          tone === 'success'
-            ? 'text-emerald-600 dark:text-emerald-400'
-            : tone === 'info'
-              ? 'text-blue-600 dark:text-blue-400'
-              : 'text-gray-900 dark:text-slate-100'
+      <div className="mt-1 flex items-baseline gap-1.5">
+        <p className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
+          {value}
+        </p>
+        {unit && (
+          <span className="text-xs font-medium text-gray-400 dark:text-slate-500">
+            {unit}
+          </span>
         )}
-      >
-        {numberFormatter.format(value)}
-      </p>
+      </div>
+      {(hint || badge) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-gray-500 dark:text-slate-400">
+          {hint}
+          {badge}
+        </div>
+      )}
+      {footer}
     </div>
   );
 }
@@ -218,6 +277,8 @@ export function LocationsPageContent({
   const reactivateLocation = useLocationStore(
     (state) => state.reactivateLocation
   );
+  const fetchLayout = useRackLayoutStore((state) => state.fetchLayout);
+  const fetchBoxTypes = useBoxTypesStore((state) => state.fetchBoxTypes);
   const warehousesQuery = useWarehouses({ page: 1, limit: 100 });
 
   useEffect(() => {
@@ -225,6 +286,14 @@ export function LocationsPageContent({
       toast.error('No se pudieron cargar las ubicaciones desde el servidor.');
     });
   }, [fetchLocations]);
+
+  useEffect(() => {
+    void fetchLayout().catch(() => undefined);
+  }, [fetchLayout]);
+
+  useEffect(() => {
+    void fetchBoxTypes().catch(() => undefined);
+  }, [fetchBoxTypes]);
 
   const [search, setSearch] = useState('');
   const [warehouseFilter, setWarehouseFilter] = useState(
@@ -258,6 +327,7 @@ export function LocationsPageContent({
     'deactivate' | 'blocked' | 'reactivate' | null
   >(null);
   const [qrTarget, setQrTarget] = useState<WarehouseLocationItem | null>(null);
+  const [boxTypesOpen, setBoxTypesOpen] = useState(false);
 
   useEffect(() => {
     if (initialWarehouseFilter) {
@@ -317,21 +387,77 @@ export function LocationsPageContent({
     [warehouseScoped]
   );
 
-  const summary = useMemo(
-    () => ({
-      total: warehouseScoped.length,
-      active: warehouseScoped.filter(
-        (location) => location.status === 'ACTIVE'
-      ).length,
-      withStock: warehouseScoped.filter(
-        (location) => location.physicalUnits > 0
-      ).length,
-      inactive: warehouseScoped.filter(
-        (location) => location.status === 'INACTIVE'
-      ).length,
-    }),
+  const warehouseGroups = useMemo(
+    () => groupLocationsByZone(warehouseScoped),
     [warehouseScoped]
   );
+
+  const warehouseRacks = useMemo(
+    () => warehouseGroups.flatMap((group) => group.racks),
+    [warehouseGroups]
+  );
+
+  const warehouseRackMetas = useMemo(
+    () => buildRackMetaMap(warehouseRacks, storedRackMetas),
+    [storedRackMetas, warehouseRacks]
+  );
+
+  const summary = useMemo(() => {
+    let capacity = 0;
+    let usedVolume = 0;
+    let racksCount = 0;
+    const zoneSet = new Set<string>();
+
+    for (const group of warehouseGroups) {
+      zoneSet.add(group.zone);
+      racksCount += group.racks.length;
+      for (const rack of group.racks) {
+        const metrics = getRackOccupancy(
+          rack,
+          warehouseRackMetas[rack.key] ?? null
+        );
+        capacity += metrics.capacity;
+        usedVolume += metrics.usedVolume;
+      }
+      for (const location of group.otherLocations) {
+        if (location.status === 'INACTIVE') continue;
+        const meta =
+          location.type === 'RACK' && location.rack
+            ? warehouseRackMetas[
+                rackMetaKey(
+                  location.warehouseCode,
+                  location.zone,
+                  location.rack
+                )
+              ] ?? null
+            : null;
+        const metrics = getLocationOccupancy(location, meta);
+        capacity += metrics.capacity;
+        usedVolume += metrics.usedVolume;
+      }
+    }
+
+    const total = warehouseScoped.length;
+    const active = warehouseScoped.filter(
+      (location) => location.status === 'ACTIVE'
+    ).length;
+    const inactive = total - active;
+    const occupancy = occupancyPercent(usedVolume, capacity);
+    return {
+      total,
+      active,
+      inactive,
+      activePct: total > 0 ? Math.round((active / total) * 100) : 0,
+      racksCount,
+      zonesCount: zoneSet.size,
+      capacity,
+      usedVolume,
+      freeVolume: Math.max(0, capacity - usedVolume),
+      occupancy,
+      tier: getOccupancyTier(occupancy),
+      tone: getOccupancyTone(occupancy),
+    };
+  }, [warehouseGroups, warehouseRackMetas, warehouseScoped]);
 
   const zoneScoped = useMemo(
     () =>
@@ -348,16 +474,7 @@ export function LocationsPageContent({
       return [];
     }
     return zoneScoped.filter((location) =>
-      [
-        location.code,
-        location.name,
-        location.zone,
-        location.rack,
-        LOCATION_TYPE_LABEL[location.type],
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(query)
+      locationHaystack(location).includes(query)
     );
   }, [query, zoneScoped]);
 
@@ -431,16 +548,7 @@ export function LocationsPageContent({
         return false;
       }
       if (query) {
-        const haystack = [
-          location.code,
-          location.name,
-          location.zone,
-          location.rack,
-          LOCATION_TYPE_LABEL[location.type],
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(query)) {
+        if (!locationHaystack(location).includes(query)) {
           return false;
         }
       }
@@ -654,11 +762,19 @@ export function LocationsPageContent({
             Ubicaciones de bodega
           </h1>
           <p className="mt-1 text-base text-gray-500 dark:text-slate-400">
-            Visualiza y administra los espacios de almacenamiento de tu bodega
-            de forma simple.
+            Visualiza y gestiona la distribución, capacidad y ocupación de las
+            ubicaciones de almacenamiento.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setBoxTypesOpen(true)}
+            className="h-10 gap-2 text-sm"
+          >
+            <Boxes className="h-4 w-4" />
+            Tipos de cajas
+          </Button>
           <Button
             variant="outline"
             onClick={handleOpenDistributionEditor}
@@ -687,21 +803,65 @@ export function LocationsPageContent({
 
       <div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-          Resumen · {warehouseContext}
+          Resumen general · {warehouseContext}
         </p>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <SummaryCard label="Ubicaciones" value={summary.total} />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <SummaryCard
-            label="Activas"
-            value={summary.active}
-            tone="success"
+            label="Racks registrados"
+            value={numberFormatter.format(summary.racksCount)}
+            hint={`${summary.zonesCount} ${
+              summary.zonesCount === 1 ? 'zona' : 'zonas'
+            }`}
           />
           <SummaryCard
-            label="Con existencias"
-            value={summary.withStock}
-            tone="info"
+            label="Ubicaciones activas"
+            value={numberFormatter.format(summary.active)}
+            hint={`de ${numberFormatter.format(summary.total)}`}
+            badge={
+              <span className="rounded-full border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+                {summary.activePct}% operativas
+              </span>
+            }
           />
-          <SummaryCard label="Inactivas" value={summary.inactive} />
+          <SummaryCard
+            label="Capacidad útil"
+            value={formatVolume(summary.capacity)}
+            unit="m³"
+            hint="Volumen total"
+          />
+          <SummaryCard
+            label="Volumen ocupado"
+            value={formatVolume(summary.usedVolume)}
+            unit="m³"
+            hint={`${formatVolume(summary.freeVolume)} m³ libre`}
+          />
+          <SummaryCard
+            label="Ocupación general"
+            value={`${summary.occupancy}%`}
+            badge={
+              <span
+                className={cn(
+                  'rounded-full border px-2 py-0.5 text-[10px] font-medium',
+                  summary.tone.chipClass
+                )}
+              >
+                {summary.tone.label}
+              </span>
+            }
+            footer={
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
+                <span
+                  className={cn(
+                    'block h-full rounded-full transition-all',
+                    summary.tone.barClass
+                  )}
+                  style={{
+                    width: `${Math.max(summary.occupancy, 2)}%`,
+                  }}
+                />
+              </div>
+            }
+          />
         </div>
       </div>
 
@@ -746,7 +906,7 @@ export function LocationsPageContent({
             <input
               value={search}
               onChange={(event) => changeSearch(event.target.value)}
-              placeholder="Buscar ubicación, rack, zona o tipo..."
+              placeholder="Buscar producto, SKU, rack, ubicación o QR..."
               className="h-10 w-full rounded-md border border-gray-200 bg-white pl-9 pr-9 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             />
             {search && (
@@ -865,71 +1025,14 @@ export function LocationsPageContent({
       ) : viewMode === 'isometric' ? (
         <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[330px_minmax(0,1fr)]">
           <aside className="hidden lg:block">
-            <div className="sticky top-4 max-h-[calc(100vh-220px)] overflow-y-auto rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-                Distribución de bodega
-              </p>
-              <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
-                {mapGroups.length}{' '}
-                {mapGroups.length === 1 ? 'zona' : 'zonas'} ·{' '}
-                {allRacks.length} {allRacks.length === 1 ? 'rack' : 'racks'}
-              </p>
-              <div className="mt-4 space-y-4">
-                {mapGroups.map((group) => (
-                  <div key={group.key}>
-                    <p className="px-1 text-sm font-semibold text-gray-800 dark:text-slate-200">
-                      {group.zone}
-                    </p>
-                    <p className="mt-0.5 px-1 text-xs text-gray-500 dark:text-slate-400">
-                      {group.racks.length}{' '}
-                      {group.racks.length === 1 ? 'rack' : 'racks'} ·{' '}
-                      {group.locationsCount} ubicaciones
-                    </p>
-                    {group.racks.length > 0 && (
-                      <div className="mt-2 space-y-1.5">
-                        {group.racks.map((rack) => {
-                          const isSelected =
-                            selectedRackKey === rack.key;
-                          return (
-                            <button
-                              key={rack.key}
-                              type="button"
-                              onClick={() =>
-                                setSelectedRackKey(rack.key)
-                              }
-                              className={cn(
-                                'flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors',
-                                isSelected
-                                  ? 'border-blue-300 bg-blue-50 dark:border-blue-500/50 dark:bg-blue-500/10'
-                                  : 'border-gray-200 hover:border-blue-200 hover:bg-gray-50 dark:border-slate-700 dark:hover:border-blue-500/40 dark:hover:bg-slate-800/60'
-                              )}
-                            >
-                              <span className="flex min-w-0 items-center gap-2">
-                                <span
-                                  className={cn(
-                                    'h-2 w-2 shrink-0 rounded-full',
-                                    rack.stocked > 0
-                                      ? 'bg-emerald-500'
-                                      : 'bg-gray-300 dark:bg-slate-600'
-                                  )}
-                                />
-                                <span className="truncate text-sm font-medium text-gray-800 dark:text-slate-200">
-                                  {formatRackLabel(
-                                    rackMetas[rack.key]?.rack ?? rack.rack
-                                  )}
-                                </span>
-                              </span>
-                              <span className="shrink-0 text-xs text-gray-500 dark:text-slate-400">
-                                {rack.locations.length} niv. · {rack.units} u.
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+            <div className="sticky top-4 max-h-[calc(100vh-220px)] overflow-y-auto">
+              <WarehouseDistributionSidebar
+                groups={mapGroups}
+                rackMetas={rackMetas}
+                selectedRackKey={selectedRackKey}
+                onSelectRack={(key) => setSelectedRackKey(key)}
+                activeZone={zoneFilter}
+              />
             </div>
           </aside>
 
@@ -986,6 +1089,7 @@ export function LocationsPageContent({
                   racks={allRacks}
                   metas={rackMetas}
                   onSelectRack={(key) => setSelectedRackKey(key)}
+                  selectedRackKey={selectedRackKey}
                   contextLabel={`${warehouseContext}${
                     zoneFilter !== 'all' ? ` · ${zoneFilter}` : ''
                   }`}
@@ -1155,7 +1259,10 @@ export function LocationsPageContent({
         onToggleStatus={handleStatusAction}
         onShowQr={(location) => setQrTarget(location)}
         onOpenFullPage={openFullPage}
+        onManageBoxTypes={() => setBoxTypesOpen(true)}
       />
+
+      <BoxTypesSheet open={boxTypesOpen} onOpenChange={setBoxTypesOpen} />
 
       <RackFormSheet
         open={rackEditOpen}

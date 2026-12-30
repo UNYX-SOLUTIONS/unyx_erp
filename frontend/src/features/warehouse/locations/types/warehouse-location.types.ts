@@ -4,8 +4,11 @@ export type LocationStatus = 'ACTIVE' | 'INACTIVE';
 
 export type LocationType = 'RACK' | 'FLOOR' | 'DISPATCH' | 'UNAVAILABLE';
 
+export type BoxTypeKind = 'BOX' | 'STACK' | 'UNIT';
+
 export interface LocationProductLine {
   id: string;
+  variantId?: string | null;
   name: string;
   sku: string;
   imageUrl?: string | null;
@@ -13,6 +16,59 @@ export interface LocationProductLine {
   reserved: number;
   unavailable: number;
   available: number;
+}
+
+export interface LocationPackageItem {
+  id: string;
+  code: string;
+  kind: BoxTypeKind;
+  boxTypeId: string | null;
+  boxTypeName: string | null;
+  boxTypeCode: string | null;
+  boxTypeColor: string | null;
+  variantId: string | null;
+  variantSku: string | null;
+  productName: string | null;
+  units: number;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  volumeM3: number;
+  notes: string;
+  createdAt: string;
+}
+
+export interface BoxType {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  kind: BoxTypeKind;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  volumeM3: number;
+  maxWeightKg: number | null;
+  unitsCapacity: number;
+  color: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  packagesCount: number;
+}
+
+export interface BoxTypeInput {
+  code?: string;
+  name: string;
+  description?: string;
+  kind: BoxTypeKind;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  maxWeightKg?: number | null;
+  unitsCapacity: number;
+  color?: string;
+  isActive?: boolean;
+  sortOrder?: number;
 }
 
 export interface LocationMovement {
@@ -64,6 +120,12 @@ export interface WarehouseLocationItem {
   physicalUnits: number;
   status: LocationStatus;
   observations: string;
+  widthM?: number | null;
+  depthM?: number | null;
+  heightM?: number | null;
+  maxWeightKg?: number | null;
+  occupancyLimitPct?: number | null;
+  packages?: LocationPackageItem[];
   products: LocationProductLine[];
   movements: LocationMovement[];
   activity: LocationActivityEntry[];
@@ -80,4 +142,19 @@ export interface LocationFormInput {
   code: string;
   name: string;
   observations: string;
+  widthM?: number | null;
+  depthM?: number | null;
+  heightM?: number | null;
+  maxWeightKg?: number | null;
+  occupancyLimitPct?: number | null;
+}
+
+export interface CreateLocationPackageInput {
+  variantId?: string;
+  variantSku?: string;
+  productName?: string;
+  boxTypeId: string;
+  code?: string;
+  units: number;
+  notes?: string;
 }

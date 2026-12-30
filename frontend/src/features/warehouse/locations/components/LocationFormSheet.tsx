@@ -39,6 +39,7 @@ import {
   type RackLevelMeta,
   type RackMeta,
 } from '../utils/rack-meta';
+import { getLocationOccupancy } from '../utils/occupancy';
 import { RackFrontalEditor } from './RackFrontalEditor';
 
 interface Props {
@@ -161,6 +162,8 @@ function FieldLabel({
 const fieldClass =
   'h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none transition-colors focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
 
+const numberFormatter = new Intl.NumberFormat('es-EC');
+
 function defaultCreateRackLevels(): RackLevelMeta[] {
   return [
     { level: '01', height: 1.2, maxWeight: 500, occupancyLimit: 100, slots: 1 },
@@ -203,8 +206,14 @@ export function LocationFormSheet({
   const locations = useLocationStore((state) => state.locations);
   const addLocation = useLocationStore((state) => state.addLocation);
   const updateLocation = useLocationStore((state) => state.updateLocation);
+  const deactivateLocation = useLocationStore(
+    (state) => state.deactivateLocation
+  );
+  const reactivateLocation = useLocationStore(
+    (state) => state.reactivateLocation
+  );
   const rackMetas = useRackLayoutStore((state) => state.racks);
-  const upsertRack = useRackLayoutStore((state) => state.upsertRack);
+  const saveLayout = useRackLayoutStore((state) => state.saveLayout);
   const warehousesQuery = useWarehouses({ page: 1, limit: 100, status: 'ACTIVE' });
   const warehouseList =
     warehousesQuery.data?.data.items && warehousesQuery.data.data.items.length > 0
@@ -234,6 +243,8 @@ export function LocationFormSheet({
   const [dimHeight, setDimHeight] = useState(1);
   const [dimMaxWeight, setDimMaxWeight] = useState(500);
   const [dimOccupancyLimit, setDimOccupancyLimit] = useState(100);
+  const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
+  const [statusReason, setStatusReason] = useState('');
   const [rackLevels, setRackLevels] = useState<RackLevelMeta[]>(
     defaultCreateRackLevels()
   );
@@ -260,6 +271,8 @@ export function LocationFormSheet({
       setRackCodeTouched(true);
       setName(location.name);
       setObservations(location.observations);
+      setStatus(location.status);
+      setStatusReason('');
       const storedMeta =
         location.type === 'RACK' && location.rack
           ? rackMetas[
@@ -313,6 +326,8 @@ export function LocationFormSheet({
     setDimHeight(1);
     setDimMaxWeight(500);
     setDimOccupancyLimit(100);
+    setStatus('ACTIVE');
+    setStatusReason('');
     setRackLevels(defaultCreateRackLevels());
   }, [
     defaultWarehouseCode,
@@ -578,6 +593,18 @@ export function LocationFormSheet({
     }
   };
 
+  const editOccupancy = useMemo(() => {
+    if (mode !== 'edit' || !location) {
+      return null;
+    }
+    const metaKey =
+      location.type === 'RACK' && location.rack
+        ? rackMetaKey(location.warehouseCode, location.zone, location.rack)
+        : '';
+    const meta = metaKey ? rackMetas[metaKey] ?? null : null;
+    return getLocationOccupancy(location, meta);
+  }, [location, mode, rackMetas]);
+
   const handleSubmit = async () => {
     if (!canSubmit || submitting) {
       if (isMultiLevelRackCreate && newRackSlots.length === 0) {
@@ -594,10 +621,16 @@ export function LocationFormSheet({
 
     if (isMultiLevelRackCreate) {
       const normalizedRack = normalizedRackInput;
+      const widthValue = dimWidth > 0 ? dimWidth : 4;
+      const depthValue = dimDepth > 0 ? dimDepth : 1.5;
       setSubmitting(true);
       try {
         let createdCount = 0;
         for (const slot of newRackSlots) {
+          const levelConfig = rackLevels.find(
+            (level) => level.level === slot.level
+          );
+          const slotCount = Math.max(1, levelConfig?.slots ?? 1);
           await addLocation({
             ...(matchedWh?.id ? { warehouseId: matchedWh.id } : {}),
             warehouseCode,
@@ -609,14 +642,17 @@ export function LocationFormSheet({
             code: slot.code,
             name: name.trim() ? `${name.trim()} · ${slot.name}` : slot.name,
             observations: observations.trim(),
+            widthM: Number((widthValue / slotCount).toFixed(2)),
+            depthM: depthValue,
+            heightM: levelConfig?.height ?? 1,
+            maxWeightKg: levelConfig?.maxWeight ?? 500,
+            occupancyLimitPct: levelConfig?.occupancyLimit ?? 100,
           });
           createdCount += 1;
         }
 
         const metaKey = rackMetaKey(warehouseCode, zone, normalizedRack);
         const existingMeta = rackMetas[metaKey];
-        const widthValue = dimWidth > 0 ? dimWidth : 4;
-        const depthValue = dimDepth > 0 ? dimDepth : 1.5;
         const mergedLevelsMap = new Map<string, RackLevelMeta>();
         for (const existingLvl of existingMeta?.levels ?? []) {
           mergedLevelsMap.set(existingLvl.level, existingLvl);
@@ -651,7 +687,7 @@ export function LocationFormSheet({
           levels: mergedLevels,
           layout,
         };
-        upsertRack(meta);
+        await saveLayout(warehouseCode, [meta]);
 
         toast.success('Rack creado correctamente.', {
           description: `Rack ${formatRackLabel(normalizedRack)} · ${createdCount} ${
@@ -682,6 +718,18 @@ export function LocationFormSheet({
       code: trimmedCode,
       name,
       observations,
+      ...(type === 'RACK'
+        ? {
+            widthM: dimWidth > 0 ? Number(dimWidth.toFixed(2)) : null,
+            depthM: dimDepth > 0 ? Number(dimDepth.toFixed(2)) : null,
+            heightM: dimHeight > 0 ? Number(dimHeight.toFixed(2)) : null,
+            maxWeightKg: Math.max(0, dimMaxWeight),
+            occupancyLimitPct: Math.min(
+              100,
+              Math.max(1, dimOccupancyLimit)
+            ),
+          }
+        : {}),
     };
     const slots =
       locations.filter(
@@ -697,7 +745,19 @@ export function LocationFormSheet({
     try {
       if (mode === 'edit' && location) {
         await updateLocation(location.id, input);
-        toast.success('Ubicación actualizada correctamente.');
+        if (location.status !== status) {
+          const reason =
+            statusReason.trim() || 'Cambio de estado desde edición de ubicación';
+          if (status === 'INACTIVE') {
+            await deactivateLocation(location.id, reason);
+            toast.success('Ubicación actualizada y desactivada correctamente.');
+          } else {
+            await reactivateLocation(location.id, reason);
+            toast.success('Ubicación actualizada y reactivada correctamente.');
+          }
+        } else {
+          toast.success('Ubicación actualizada correctamente.');
+        }
       } else {
         const created = await addLocation(input);
         toast.success('Ubicación creada correctamente', {
@@ -749,7 +809,7 @@ export function LocationFormSheet({
               levels,
               layout: { x: 50, y: 50, rotation: 0 },
             };
-        upsertRack(meta);
+        await saveLayout(warehouseCode, [meta]);
       }
       onOpenChange(false);
     } catch (error) {
@@ -775,9 +835,13 @@ export function LocationFormSheet({
                 {mode === 'edit' ? 'Editar ubicación' : 'Nueva ubicación'}
               </SheetTitle>
               <SheetDescription className="text-sm">
-                {mode === 'edit'
-                  ? 'Actualiza la información del espacio físico de almacenamiento.'
-                  : 'Registra un espacio físico de almacenamiento en tu bodega.'}
+                {mode === 'edit' && location
+                  ? `${location.warehouseCity} — ${location.warehouseCode} / ${location.zone}${
+                      location.rack ? ` / Rack ${location.rack}` : ''
+                    }${location.level ? ` / Nivel ${location.level}` : ''}`
+                  : isMultiLevelRackCreate
+                    ? `${cityFor(warehouseCode)} — ${warehouseCode} / ${zone}`
+                    : 'Registra un espacio físico de almacenamiento en tu bodega.'}
               </SheetDescription>
             </div>
           </div>
@@ -1162,6 +1226,57 @@ export function LocationFormSheet({
                 </section>
               )}
 
+              {mode === 'edit' && editOccupancy && (
+                <section className="space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                    Ocupación actual
+                  </p>
+                  <div className="rounded-lg border border-gray-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700 dark:text-slate-200">
+                      <span>
+                        <strong className="font-semibold">
+                          {editOccupancy.boxesCount}
+                        </strong>{' '}
+                        {editOccupancy.boxesCount === 1 ? 'caja' : 'cajas'}
+                      </span>
+                      <span className="text-gray-300 dark:text-slate-600">|</span>
+                      <span>
+                        <strong className="font-semibold">
+                          {editOccupancy.stacksCount}
+                        </strong>{' '}
+                        {editOccupancy.stacksCount === 1
+                          ? 'grupo apilado'
+                          : 'grupos apilados'}
+                      </span>
+                      <span className="text-gray-300 dark:text-slate-600">|</span>
+                      <span>
+                        <strong className="font-semibold">
+                          {editOccupancy.productsCount}
+                        </strong>{' '}
+                        {editOccupancy.productsCount === 1
+                          ? 'producto individual'
+                          : 'productos individuales'}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-slate-400">
+                      <span>
+                        <strong className="font-medium text-gray-700 dark:text-slate-200">
+                          {numberFormatter.format(editOccupancy.totalUnits)}
+                        </strong>{' '}
+                        unidades totales
+                      </span>
+                      <span className="text-gray-300 dark:text-slate-600">|</span>
+                      <span>
+                        Volumen ocupado:{' '}
+                        <strong className="font-medium text-gray-700 dark:text-slate-200">
+                          {editOccupancy.usedVolume.toFixed(2)} m³
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                </section>
+              )}
+
               <section className="space-y-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
                   Identificación
@@ -1206,6 +1321,52 @@ export function LocationFormSheet({
                     maxLength={120}
                   />
                 </div>
+                {mode === 'edit' && (
+                  <>
+                    <div>
+                      <FieldLabel htmlFor="location-status">Estado</FieldLabel>
+                      <select
+                        id="location-status"
+                        value={status}
+                        onChange={(event) =>
+                          setStatus(
+                            event.target.value as 'ACTIVE' | 'INACTIVE'
+                          )
+                        }
+                        className={fieldClass}
+                      >
+                        <option value="ACTIVE">Operativa</option>
+                        <option value="INACTIVE">Inactiva</option>
+                      </select>
+                      {status === 'INACTIVE' &&
+                        location?.status === 'ACTIVE' && (
+                          <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                            Para desactivar la ubicación no debe tener
+                            existencias asignadas.
+                          </p>
+                        )}
+                    </div>
+                    {status === 'INACTIVE' &&
+                      location?.status === 'ACTIVE' && (
+                        <div>
+                          <FieldLabel htmlFor="location-status-reason">
+                            Motivo de desactivación
+                          </FieldLabel>
+                          <Textarea
+                            id="location-status-reason"
+                            value={statusReason}
+                            onChange={(event) =>
+                              setStatusReason(event.target.value)
+                            }
+                            rows={2}
+                            placeholder="Opcional: describe el motivo del cambio de estado..."
+                            className="text-sm"
+                            maxLength={300}
+                          />
+                        </div>
+                      )}
+                  </>
+                )}
                 <div>
                   <FieldLabel htmlFor="location-observations">
                     Observaciones (opcional)

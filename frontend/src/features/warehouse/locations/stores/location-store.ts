@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { warehouseOpsApi } from '@/features/warehouse/api/warehouse-ops-api';
 import type {
+  CreateLocationPackageInput,
   LocationType,
   WarehouseLocationItem,
 } from '../types/warehouse-location.types';
@@ -18,6 +19,11 @@ interface LocationPayload {
   code: string;
   name: string;
   observations: string;
+  widthM?: number | null;
+  depthM?: number | null;
+  heightM?: number | null;
+  maxWeightKg?: number | null;
+  occupancyLimitPct?: number | null;
 }
 
 interface LocationStoreState {
@@ -38,6 +44,19 @@ interface LocationStoreState {
       locations: Array<{ locationId: string; quantity: number }>;
     }
   ) => Promise<void>;
+  addLocationPackage: (
+    locationId: string,
+    input: CreateLocationPackageInput
+  ) => Promise<WarehouseLocationItem>;
+  updateLocationPackage: (
+    locationId: string,
+    packageId: string,
+    input: { units?: number; notes?: string | null }
+  ) => Promise<WarehouseLocationItem>;
+  deleteLocationPackage: (
+    locationId: string,
+    packageId: string
+  ) => Promise<WarehouseLocationItem>;
   reset: () => void;
 }
 
@@ -87,6 +106,40 @@ export const useLocationStore = create<LocationStoreState>()((set, get) => ({
     await warehouseOpsApi.saveLocationsDistribution(variantSku, payload);
     const locations = await warehouseOpsApi.listLocations();
     set({ locations, loaded: true });
+  },
+  addLocationPackage: async (locationId, input) => {
+    const updated = await warehouseOpsApi.addLocationPackage(locationId, input);
+    set((state) => ({
+      locations: state.locations.map((loc) =>
+        loc.id === locationId ? updated : loc
+      ),
+    }));
+    return updated;
+  },
+  updateLocationPackage: async (locationId, packageId, input) => {
+    const updated = await warehouseOpsApi.updateLocationPackage(
+      locationId,
+      packageId,
+      input
+    );
+    set((state) => ({
+      locations: state.locations.map((loc) =>
+        loc.id === locationId ? updated : loc
+      ),
+    }));
+    return updated;
+  },
+  deleteLocationPackage: async (locationId, packageId) => {
+    const updated = await warehouseOpsApi.deleteLocationPackage(
+      locationId,
+      packageId
+    );
+    set((state) => ({
+      locations: state.locations.map((loc) =>
+        loc.id === locationId ? updated : loc
+      ),
+    }));
+    return updated;
   },
   reset: () => set({ locations: [], isLoading: false, loaded: false }),
 }));

@@ -20,6 +20,7 @@ import {
   FLOOR_WIDTH_M,
   findFreeLayoutPosition,
   formatRackLabel,
+  getRackLevelMeta,
   getZonePrefix,
   sortRackLevels,
   type RackLayoutPosition,
@@ -81,7 +82,7 @@ export function RackDistributionEditor({
   const locations = useLocationStore((state) => state.locations);
   const addLocation = useLocationStore((state) => state.addLocation);
   const fetchLocations = useLocationStore((state) => state.fetchLocations);
-  const upsertRacks = useRackLayoutStore((state) => state.upsertRacks);
+  const saveLayout = useRackLayoutStore((state) => state.saveLayout);
 
   const floorRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -305,6 +306,7 @@ export function RackDistributionEditor({
                       65 + slotIndex
                     )}`
                   : `Nivel ${level.level}`;
+              const levelConfig = getRackLevelMeta(meta, level.level);
               await addLocation({
                 warehouseCode,
                 warehouseCity,
@@ -315,6 +317,11 @@ export function RackDistributionEditor({
                 code,
                 name,
                 observations: meta.observations,
+                widthM: Number((meta.width / slotCount).toFixed(2)),
+                depthM: meta.depth,
+                heightM: levelConfig.height,
+                maxWeightKg: levelConfig.maxWeight,
+                occupancyLimitPct: levelConfig.occupancyLimit,
               });
               existingCodes.add(`${warehouseCode}::${code.toUpperCase()}`);
               createdCount += 1;
@@ -324,7 +331,7 @@ export function RackDistributionEditor({
         savedMetas.push(meta);
       }
 
-      upsertRacks(savedMetas);
+      await saveLayout(warehouseCode, savedMetas);
       toast.success('Distribución guardada correctamente.', {
         description: `${savedMetas.length} ${
           savedMetas.length === 1 ? 'rack' : 'racks'

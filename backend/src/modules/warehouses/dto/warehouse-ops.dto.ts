@@ -3,6 +3,30 @@ import { z } from 'zod';
 const emptyToUndefined = (value: unknown) =>
   typeof value === 'string' && value.trim() === '' ? undefined : value;
 
+const optionalNullableNumber = (min: number, max: number) =>
+  z.preprocess(
+    (value) => {
+      if (value === undefined) return undefined;
+      if (value === null || (typeof value === 'string' && value.trim() === '')) {
+        return null;
+      }
+      return typeof value === 'string' ? Number(value.replace(',', '.')) : value;
+    },
+    z.union([z.number().finite().min(min).max(max), z.null()]).optional()
+  );
+
+const optionalNullableInt = (min: number, max: number) =>
+  z.preprocess(
+    (value) => {
+      if (value === undefined) return undefined;
+      if (value === null || (typeof value === 'string' && value.trim() === '')) {
+        return null;
+      }
+      return typeof value === 'string' ? Number(value) : value;
+    },
+    z.union([z.number().int().min(min).max(max), z.null()]).optional()
+  );
+
 export const codeOrIdParamSchema = z.object({
   code: z.string().min(1),
 });
@@ -30,12 +54,107 @@ export const createLocationSchema = z.object({
   code: z.string().trim().min(1, 'El código de ubicación es obligatorio').max(40),
   name: z.string().trim().max(120).optional().default(''),
   observations: z.string().trim().max(500).optional().default(''),
+  widthM: optionalNullableNumber(0.1, 50),
+  depthM: optionalNullableNumber(0.1, 50),
+  heightM: optionalNullableNumber(0.05, 20),
+  maxWeightKg: optionalNullableNumber(0, 100000),
+  occupancyLimitPct: optionalNullableInt(1, 100),
 });
 
 export const updateLocationSchema = createLocationSchema.partial();
 
 export const toggleLocationReasonSchema = z.object({
   reason: z.string().trim().min(1, 'El motivo es obligatorio').max(500),
+});
+
+// ==================== DISTRIBUCIÓN (LAYOUT) ====================
+export const rackLevelMetaSchema = z.object({
+  level: z.string().trim().min(1).max(20),
+  height: z.number().finite().min(0.05).max(10),
+  maxWeight: z.number().finite().min(0).max(100000),
+  occupancyLimit: z.number().finite().min(1).max(100),
+  slots: z.number().int().min(1).max(50),
+});
+
+export const rackMetaSchema = z.object({
+  key: z.string().min(1).max(240),
+  warehouseCode: z.string().trim().min(1).max(30),
+  zone: z.string().trim().min(1).max(80),
+  rack: z.string().trim().min(1).max(20),
+  name: z.string().trim().max(120).optional().default(''),
+  observations: z.string().trim().max(500).optional().default(''),
+  status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
+  width: z.number().finite().min(0.1).max(50),
+  depth: z.number().finite().min(0.1).max(50),
+  levels: z.array(rackLevelMetaSchema).min(1).max(50),
+  layout: z.object({
+    x: z.number().finite().min(-50).max(150),
+    y: z.number().finite().min(-50).max(150),
+    rotation: z.number().finite().min(-360).max(360),
+  }),
+});
+
+export const saveWarehouseLayoutSchema = z.object({
+  warehouseId: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  warehouseCode: z.string().trim().min(1).max(30),
+  racks: z.array(rackMetaSchema).max(200),
+});
+
+// ==================== TIPOS DE CAJAS ====================
+export const boxTypeKindEnum = z.enum(['BOX', 'STACK', 'UNIT']);
+
+const boxTypeCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .min(1)
+  .max(20)
+  .regex(/^[A-Z0-9_-]+$/, 'El código solo permite letras, números, guiones y guion bajo');
+
+export const createBoxTypeSchema = z.object({
+  code: z.preprocess(emptyToUndefined, boxTypeCodeSchema.optional()),
+  name: z.string().trim().min(1, 'El nombre es obligatorio').max(80),
+  description: z.string().trim().max(300).optional().default(''),
+  kind: boxTypeKindEnum.default('BOX'),
+  lengthCm: z.coerce.number().int().min(1).max(500),
+  widthCm: z.coerce.number().int().min(1).max(500),
+  heightCm: z.coerce.number().int().min(1).max(500),
+  maxWeightKg: optionalNullableNumber(0, 100000),
+  unitsCapacity: z.coerce.number().int().min(1).max(1000).default(1),
+  color: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Color hexadecimal inválido')
+    .optional(),
+  isActive: z.boolean().optional().default(true),
+  sortOrder: z.coerce.number().int().min(0).max(10000).optional(),
+});
+
+export const updateBoxTypeSchema = createBoxTypeSchema.partial();
+
+export const boxTypeIdParamSchema = z.object({
+  id: z.string().min(1),
+});
+
+// ==================== PAQUETES / EMBALAJES EN UBICACIÓN ====================
+export const createLocationPackageSchema = z.object({
+  variantId: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  variantSku: z.preprocess(emptyToUndefined, z.string().trim().max(80).optional()),
+  productName: z.string().trim().max(160).optional(),
+  boxTypeId: z.string().min(1),
+  code: z.preprocess(emptyToUndefined, z.string().trim().max(30).optional()),
+  units: z.coerce.number().int().min(1).max(100000),
+  notes: z.string().trim().max(300).optional(),
+});
+
+export const updateLocationPackageSchema = z.object({
+  units: z.coerce.number().int().min(1).max(100000).optional(),
+  notes: z.string().trim().max(300).nullable().optional(),
+});
+
+export const locationPackageParamsSchema = z.object({
+  id: z.string().min(1),
+  packageId: z.string().min(1),
 });
 
 // ==================== INVENTARIO Y MOVIMIENTOS ====================

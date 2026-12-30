@@ -13,21 +13,28 @@ import {
 } from './dto/warehouses.dto';
 import {
   assignPickingSchema,
+  boxTypeIdParamSchema,
   codeOrIdParamSchema,
+  createBoxTypeSchema,
   createCountSchema,
+  createLocationPackageSchema,
   createLocationSchema,
   createMovementSchema,
   createTransferSchema,
   incidentParamsSchema,
+  locationPackageParamsSchema,
   pickingIdParamSchema,
   pickingItemParamsSchema,
   registerReceptionSchema,
   resolveIncidentSchema,
   saveDistributionSchema,
   saveLocationDistributionSchema,
+  saveWarehouseLayoutSchema,
   syncPickingOrdersSchema,
   toggleLocationReasonSchema,
+  updateBoxTypeSchema,
   updateCountSchema,
+  updateLocationPackageSchema,
   updateLocationSchema,
   updatePickingItemSchema,
   updateTransferSchema,
@@ -70,6 +77,17 @@ warehousesRoutes.get(
   opsController.listLocations
 );
 warehousesRoutes.get(
+  '/locations/layout',
+  requirePermission('warehouses.read'),
+  opsController.getWarehouseLayout
+);
+warehousesRoutes.put(
+  '/locations/layout',
+  requirePermission('warehouses.update'),
+  validate(saveWarehouseLayoutSchema),
+  opsController.saveWarehouseLayout
+);
+warehousesRoutes.get(
   '/locations/scan/:code',
   requirePermission('warehouses.read'),
   validate(codeOrIdParamSchema, 'params'),
@@ -101,6 +119,52 @@ warehousesRoutes.post(
   validate(warehouseIdParamSchema, 'params'),
   validate(toggleLocationReasonSchema),
   opsController.reactivateLocation
+);
+warehousesRoutes.post(
+  '/locations/:id/packages',
+  requirePermission('warehouses.update'),
+  validate(warehouseIdParamSchema, 'params'),
+  validate(createLocationPackageSchema),
+  opsController.addLocationPackage
+);
+warehousesRoutes.patch(
+  '/locations/:id/packages/:packageId',
+  requirePermission('warehouses.update'),
+  validate(locationPackageParamsSchema, 'params'),
+  validate(updateLocationPackageSchema),
+  opsController.updateLocationPackage
+);
+warehousesRoutes.delete(
+  '/locations/:id/packages/:packageId',
+  requirePermission('warehouses.update'),
+  validate(locationPackageParamsSchema, 'params'),
+  opsController.deleteLocationPackage
+);
+
+// ==================== TIPOS DE CAJAS ====================
+warehousesRoutes.get(
+  '/box-types',
+  requirePermission('warehouses.read'),
+  opsController.listBoxTypes
+);
+warehousesRoutes.post(
+  '/box-types',
+  requirePermission('warehouses.update'),
+  validate(createBoxTypeSchema),
+  opsController.createBoxType
+);
+warehousesRoutes.patch(
+  '/box-types/:id',
+  requirePermission('warehouses.update'),
+  validate(boxTypeIdParamSchema, 'params'),
+  validate(updateBoxTypeSchema),
+  opsController.updateBoxType
+);
+warehousesRoutes.delete(
+  '/box-types/:id',
+  requirePermission('warehouses.update'),
+  validate(boxTypeIdParamSchema, 'params'),
+  opsController.deleteBoxType
 );
 
 // ==================== INVENTARIO Y MOVIMIENTOS ====================

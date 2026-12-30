@@ -1,37 +1,51 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Clock,
-  History,
-  MapPin,
+  Box,
+  Boxes,
+  Check,
+  ChevronDown,
+  ExternalLink,
+  Layers3,
+  Loader2,
+  Package,
+  PackagePlus,
   Pencil,
-  Power,
+  Plus,
   QrCode,
-  RefreshCw,
-  StickyNote,
-  type LucideIcon,
+  Search,
+  Trash2,
+  X,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { ProductThumbnail } from '@/components/ui/product-thumbnail';
+import { Input } from '@/components/ui/input';
 import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { cn } from '@/lib/utils';
+import { WarehouseQrLabelDialog } from '@/features/warehouse/components/WarehouseQrLabelDialog';
+import { cn, getApiErrorMessage } from '@/lib/utils';
+import { useBoxTypesStore } from '../stores/box-types-store';
+import { useLocationStore } from '../stores/location-store';
 import type {
-  LocationActivityKind,
-  LocationMovement,
+  BoxTypeKind,
+  LocationPackageItem,
   WarehouseLocationItem,
 } from '../types/warehouse-location.types';
-import { getLocationTotals } from '../utils/location-inventory';
 import {
   getLocationDimensions,
   type RackMeta,
 } from '../utils/rack-meta';
+import {
+  getLocationOccupancy,
+  type ProductPackagingSummary,
+} from '../utils/occupancy';
 
 interface Props {
   location: WarehouseLocationItem | null;
@@ -42,122 +56,122 @@ interface Props {
   onToggleStatus: (location: WarehouseLocationItem) => void;
   onShowQr: (location: WarehouseLocationItem) => void;
   onOpenFullPage: (location: WarehouseLocationItem) => void;
+  onManageBoxTypes?: () => void;
 }
 
-type DetailTab = 'PRODUCTS' | 'MOVEMENTS' | 'ACTIVITY';
+const numberFormatter = new Intl.NumberFormat('es-EC', {
+  maximumFractionDigits: 2,
+});
 
-const LOCATION_TYPE_LABEL: Record<string, string> = {
-  RACK: 'Rack',
-  FLOOR: 'Almacenamiento en piso',
-  DISPATCH: 'Despacho',
-  UNAVAILABLE: 'No disponibles',
+const KIND_LABEL: Record<BoxTypeKind, string> = {
+  BOX: 'Caja',
+  STACK: 'Grupo apilado',
+  UNIT: 'Unidad',
 };
 
-const ACTIVITY_ICON: Record<LocationActivityKind, LucideIcon> = {
-  created: MapPin,
-  updated: Pencil,
-  observations: StickyNote,
-  deactivated: Power,
-  reactivated: RefreshCw,
-};
-
-const numberFormatter = new Intl.NumberFormat('es-EC');
-
-function formatDate(value: string): string {
-  const date = new Date(`${value}T12:00:00`);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat('es-EC', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
-    .format(date)
-    .replace('.', '');
+function formatVolume(value: number): string {
+  return numberFormatter.format(Number(value.toFixed(2)));
 }
 
-function formatActivityDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  const datePart = new Intl.DateTimeFormat('es-EC', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
-    .format(date)
-    .replace('.', '');
-  const timePart = new Intl.DateTimeFormat('es-EC', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date);
-  return `${datePart}, ${timePart}`;
+function formatDimensions(lengthCm: number, widthCm: number, heightCm: number) {
+  return `${lengthCm} × ${widthCm} × ${heightCm} cm`;
 }
 
-function movementQuantityLabel(movement: LocationMovement): string {
-  if (movement.showSign && movement.quantity > 0) {
-    return `+${movement.quantity}`;
-  }
-  return String(movement.quantity);
-}
-
-function StatCard({
-  label,
-  value,
-  tone = 'default',
+function PackageRow({
+  pkg,
+  confirming,
+  deleting,
+  onAskDelete,
+  onConfirmDelete,
+  onCancelDelete,
+  onShowQr,
 }: {
-  label: string;
-  value: number;
-  tone?: 'default' | 'success' | 'warning';
+  pkg: LocationPackageItem;
+  confirming: boolean;
+  deleting: boolean;
+  onAskDelete: () => void;
+  onConfirmDelete: () => void;
+  onCancelDelete: () => void;
+  onShowQr: () => void;
 }) {
-  return (
-    <div
-      className={cn(
-        'rounded-lg border px-3.5 py-3',
-        tone === 'success'
-          ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10'
-          : tone === 'warning'
-            ? 'border-blue-200 bg-blue-50/60 dark:border-blue-500/30 dark:bg-blue-500/10'
-            : 'border-gray-200 dark:border-slate-700'
-      )}
-    >
-      <p
-        className={cn(
-          'text-xs leading-tight',
-          tone === 'success'
-            ? 'text-emerald-700 dark:text-emerald-300'
-            : tone === 'warning'
-              ? 'text-blue-700 dark:text-blue-300'
-              : 'text-gray-500 dark:text-slate-400'
-        )}
-      >
-        {label}
-      </p>
-      <p
-        className={cn(
-          'mt-1 text-xl font-semibold',
-          tone === 'success'
-            ? 'text-emerald-700 dark:text-emerald-300'
-            : tone === 'warning'
-              ? 'text-blue-700 dark:text-blue-300'
-              : 'text-gray-900 dark:text-slate-100'
-        )}
-      >
-        {numberFormatter.format(value)}
-      </p>
-    </div>
-  );
-}
+  const isStack = pkg.kind === 'STACK';
+  const isUnit = pkg.kind === 'UNIT';
+  const swatch = pkg.boxTypeColor ?? (isStack ? '#a97f52' : isUnit ? '#8da2c0' : '#d6a36a');
 
-function InfoBlock({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
-      <p className="text-xs text-gray-400 dark:text-slate-500">{label}</p>
-      <div className="mt-0.5 text-sm font-medium text-gray-800 dark:text-slate-200">
-        {children}
+    <div className="flex items-start gap-2.5 rounded-lg border border-gray-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900">
+      <span
+        className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-black/5"
+        style={{ backgroundColor: `${swatch}22`, color: swatch }}
+      >
+        {isStack ? (
+          <Layers3 className="h-4 w-4" />
+        ) : isUnit ? (
+          <Package className="h-4 w-4" />
+        ) : (
+          <Box className="h-4 w-4" />
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-mono text-xs font-semibold text-gray-800 dark:text-slate-100">
+            {pkg.code}
+          </p>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onShowQr}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              Ver QR
+            </button>
+            {confirming ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onConfirmDelete}
+                  disabled={deleting}
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+                  aria-label="Confirmar eliminación del empaque"
+                >
+                  {deleting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onCancelDelete}
+                  disabled={deleting}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                  aria-label="Cancelar eliminación del empaque"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onAskDelete}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600 dark:text-slate-500 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                aria-label={`Eliminar empaque ${pkg.code}`}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
+          {pkg.units} {pkg.units === 1 ? 'unidad' : 'unidades'}
+          {isStack ? ' · Apilado sin embalaje' : ''}
+          {isUnit ? ' · Sin embalaje' : ''}
+        </p>
+        <p className="mt-0.5 text-[11px] text-gray-500 dark:text-slate-400">
+          {formatDimensions(pkg.lengthCm, pkg.widthCm, pkg.heightCm)} ·{' '}
+          {pkg.volumeM3.toFixed(2)} m³
+        </p>
       </div>
     </div>
   );
@@ -172,392 +186,867 @@ export function LocationDetailSheet({
   onToggleStatus,
   onShowQr,
   onOpenFullPage,
+  onManageBoxTypes,
 }: Props) {
-  const [tab, setTab] = useState<DetailTab>('PRODUCTS');
+  const addLocationPackage = useLocationStore((state) => state.addLocationPackage);
+  const deleteLocationPackage = useLocationStore(
+    (state) => state.deleteLocationPackage
+  );
+  const boxTypes = useBoxTypesStore((state) => state.items);
+  const boxTypesLoaded = useBoxTypesStore((state) => state.loaded);
+  const fetchBoxTypes = useBoxTypesStore((state) => state.fetchBoxTypes);
+
+  const [search, setSearch] = useState('');
+  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(new Set());
+  const [confirmingPkgId, setConfirmingPkgId] = useState<string | null>(null);
+  const [deletingPkgId, setDeletingPkgId] = useState<string | null>(null);
+  const [packageQr, setPackageQr] = useState<{
+    code: string;
+    subtitle: string;
+  } | null>(null);
+
+  const [packFormOpen, setPackFormOpen] = useState(false);
+  const [packProductKey, setPackProductKey] = useState('');
+  const [packBoxTypeId, setPackBoxTypeId] = useState('');
+  const [packUnits, setPackUnits] = useState('1');
+  const [packSaving, setPackSaving] = useState(false);
+
+  const locationId = location?.id ?? null;
 
   useEffect(() => {
-    setTab('PRODUCTS');
-  }, [location?.id]);
+    setSearch('');
+    setCollapsedKeys(new Set());
+    setConfirmingPkgId(null);
+    setPackageQr(null);
+    setPackFormOpen(false);
+    setPackProductKey('');
+    setPackBoxTypeId('');
+    setPackUnits('1');
+  }, [locationId]);
 
-  if (!location) {
+  useEffect(() => {
+    if (open) {
+      void fetchBoxTypes().catch(() => undefined);
+    }
+  }, [fetchBoxTypes, open]);
+
+  const metrics = useMemo(() => {
+    if (!location) return null;
+    return getLocationOccupancy(location, rackMeta ?? null);
+  }, [location, rackMeta]);
+
+  const dimensions = useMemo(() => {
+    if (!location) return null;
+    return getLocationDimensions(location, rackMeta ?? null);
+  }, [location, rackMeta]);
+
+  const activeBoxTypes = useMemo(
+    () =>
+      boxTypes
+        .filter((boxType) => boxType.isActive)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [boxTypes]
+  );
+
+  const packaging = useMemo(
+    () => metrics?.packaging ?? [],
+    [metrics]
+  );
+
+  const packableSummaries = useMemo(
+    () => packaging.filter((summary) => summary.unpackedUnits > 0),
+    [packaging]
+  );
+
+  const filteredPackaging = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return packaging;
+    return packaging.filter((summary) => {
+      if (summary.product.name.toLowerCase().includes(query)) return true;
+      if (summary.product.sku.toLowerCase().includes(query)) return true;
+      return summary.packages.some(
+        (pkg) =>
+          pkg.code.toLowerCase().includes(query) ||
+          (pkg.boxTypeName ?? '').toLowerCase().includes(query)
+      );
+    });
+  }, [packaging, search]);
+
+  useEffect(() => {
+    if (!packFormOpen) return;
+    if (!packBoxTypeId && activeBoxTypes.length > 0) {
+      const preferred =
+        activeBoxTypes.find((boxType) => boxType.kind === 'BOX') ??
+        activeBoxTypes[0];
+      setPackBoxTypeId(preferred.id);
+      const target = packaging.find((summary) => summary.key === packProductKey);
+      if (target) {
+        setPackUnits(
+          String(Math.min(target.unpackedUnits, preferred.unitsCapacity))
+        );
+      }
+    }
+  }, [activeBoxTypes, packBoxTypeId, packFormOpen, packProductKey, packaging]);
+
+  if (!location || !metrics || !dimensions) {
     return null;
   }
 
   const active = location.status === 'ACTIVE';
-  const totals = getLocationTotals(location);
-  const dimensions = getLocationDimensions(location, rackMeta ?? null);
-  const reversedActivity = [...location.activity].reverse();
-  const tabs: Array<{ value: DetailTab; label: string; count: number }> = [
-    {
-      value: 'PRODUCTS',
-      label: 'Productos',
-      count: location.products.length,
-    },
-    {
-      value: 'MOVEMENTS',
-      label: 'Movimientos',
-      count: location.movements.length,
-    },
-    {
-      value: 'ACTIVITY',
-      label: 'Historial',
-      count: reversedActivity.length,
-    },
-  ];
+  const occupancyLimit = dimensions.occupancyLimit;
+  const overLimit = metrics.occupancyPct > occupancyLimit;
+  const breadcrumb = `${location.warehouseCity} — ${location.warehouseCode} / ${location.zone}${
+    location.rack ? ` / Rack ${location.rack}` : ''
+  }${location.level ? ` / Nivel ${location.level}` : ''}`;
+
+  const targetSummary = packableSummaries.find(
+    (summary) => summary.key === packProductKey
+  );
+
+  const selectedBoxType = activeBoxTypes.find(
+    (boxType) => boxType.id === packBoxTypeId
+  );
+
+  const openPackageForm = (summary?: ProductPackagingSummary) => {
+    const candidates = packableSummaries;
+    const target = summary && summary.unpackedUnits > 0 ? summary : candidates[0];
+    if (!target) {
+      toast.info('Todas las unidades de esta ubicación ya están empaquetadas.');
+      return;
+    }
+    const preferred =
+      activeBoxTypes.find((boxType) => boxType.kind === 'BOX') ??
+      activeBoxTypes[0];
+    setPackProductKey(target.key);
+    if (!packBoxTypeId && preferred) {
+      setPackBoxTypeId(preferred.id);
+    }
+    setPackUnits(
+      String(
+        Math.max(
+          1,
+          Math.min(target.unpackedUnits, preferred?.unitsCapacity ?? 1)
+        )
+      )
+    );
+    setPackFormOpen(true);
+    void fetchBoxTypes().catch(() => undefined);
+  };
+
+  const changePackProduct = (key: string) => {
+    setPackProductKey(key);
+    const summary = packableSummaries.find((item) => item.key === key);
+    const boxType =
+      activeBoxTypes.find((item) => item.id === packBoxTypeId) ??
+      activeBoxTypes.find((item) => item.kind === 'BOX') ??
+      activeBoxTypes[0];
+    if (summary && boxType) {
+      setPackBoxTypeId(boxType.id);
+      setPackUnits(
+        String(Math.max(1, Math.min(summary.unpackedUnits, boxType.unitsCapacity)))
+      );
+    }
+  };
+
+  const changePackBoxType = (id: string) => {
+    setPackBoxTypeId(id);
+    const summary = packableSummaries.find(
+      (item) => item.key === packProductKey
+    );
+    const boxType = activeBoxTypes.find((item) => item.id === id);
+    if (summary && boxType) {
+      setPackUnits(
+        String(Math.max(1, Math.min(summary.unpackedUnits, boxType.unitsCapacity)))
+      );
+    }
+  };
+
+  const handleAddPackage = async () => {
+    if (!targetSummary || !selectedBoxType || packSaving) return;
+    const units = Math.trunc(Number(packUnits));
+    if (!Number.isFinite(units) || units < 1) {
+      toast.error('Ingresa una cantidad de unidades válida.');
+      return;
+    }
+    if (units > targetSummary.unpackedUnits) {
+      toast.error(
+        `Solo hay ${targetSummary.unpackedUnits} ${
+          targetSummary.unpackedUnits === 1
+            ? 'unidad sin empaquetar'
+            : 'unidades sin empaquetar'
+        } de este producto.`
+      );
+      return;
+    }
+    const product = targetSummary.product;
+    if (!product.variantId && !product.sku) {
+      toast.error('El producto no tiene una variante asociada.');
+      return;
+    }
+    setPackSaving(true);
+    try {
+      await addLocationPackage(location.id, {
+        variantId: product.variantId ?? undefined,
+        variantSku: product.sku || undefined,
+        productName: product.name,
+        boxTypeId: selectedBoxType.id,
+        units,
+      });
+      toast.success(
+        `${KIND_LABEL[selectedBoxType.kind]} registrada en ${location.code}.`,
+        {
+          description: `${selectedBoxType.name} · ${units} ${
+            units === 1 ? 'unidad' : 'unidades'
+          }`,
+        }
+      );
+      setPackFormOpen(false);
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, 'No se pudo registrar el empaque.')
+      );
+    } finally {
+      setPackSaving(false);
+    }
+  };
+
+  const handleDeletePackage = async (packageId: string) => {
+    if (deletingPkgId) return;
+    setDeletingPkgId(packageId);
+    try {
+      await deleteLocationPackage(location.id, packageId);
+      toast.success('Empaque eliminado correctamente.');
+      setConfirmingPkgId(null);
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, 'No se pudo eliminar el empaque.')
+      );
+    } finally {
+      setDeletingPkgId(null);
+    }
+  };
+
+  const toggleSummary = (key: string) => {
+    setCollapsedKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  const totalPackages = metrics.boxesCount + metrics.stacksCount + metrics.unitPackagesCount;
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
-      >
-        <SheetHeader className="border-b border-gray-100 px-6 py-5 dark:border-slate-800">
-          <div className="flex flex-wrap items-center gap-2.5 pr-8">
-            <SheetTitle className="font-mono text-xl">
-              {location.code}
-            </SheetTitle>
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium leading-none',
-                active
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
-                  : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
-              )}
-            >
-              <span
-                className={cn(
-                  'h-1.5 w-1.5 rounded-full',
-                  active ? 'bg-emerald-500' : 'bg-gray-400'
-                )}
-              />
-              {active ? 'Activa' : 'Inactiva'}
-            </span>
-          </div>
-          <SheetDescription className="text-sm">
-            {location.warehouseCity} — {location.warehouseCode} ·{' '}
-            {location.zone}
-            {location.type === 'RACK' && location.rack
-              ? ` · Rack ${location.rack}`
-              : ` · ${LOCATION_TYPE_LABEL[location.type] ?? location.type}`}
-            {location.level ? ` · Nivel ${location.level}` : ''}
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatCard
-              label="Variantes"
-              value={location.storedVariants}
-            />
-            <StatCard
-              label="Unidades físicas"
-              value={totals.physical}
-            />
-            <StatCard
-              label="Reservadas"
-              value={totals.reserved}
-            />
-            <StatCard
-              label="Disponibles"
-              value={totals.available}
-              tone="success"
-            />
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-blue-100 bg-blue-50/40 p-4 dark:border-blue-500/30 dark:bg-blue-500/10 sm:grid-cols-4">
-            <div>
-              <p className="text-xs text-gray-500 dark:text-slate-400">
-                Capacidad útil
-              </p>
-              <p className="mt-0.5 text-sm font-semibold text-blue-700 dark:text-blue-200">
-                {numberFormatter.format(Number(dimensions.volume.toFixed(2)))}{' '}
-                m³
-              </p>
+    <>
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="right"
+          showClose
+          className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+        >
+          <SheetHeader className="space-y-0 border-b border-gray-100 px-5 py-4 pr-11 text-left dark:border-slate-800">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SheetTitle className="font-mono text-lg tracking-tight">
+                    {location.code}
+                  </SheetTitle>
+                  <button
+                    type="button"
+                    onClick={() => onEdit(location)}
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+                    aria-label="Editar ubicación"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none',
+                      active
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
+                        : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'h-1.5 w-1.5 rounded-full',
+                        active ? 'bg-emerald-500' : 'bg-gray-400'
+                      )}
+                    />
+                    {active ? 'Operativa' : 'Inactiva'}
+                  </span>
+                </div>
+                <SheetDescription className="mt-1.5 text-xs leading-relaxed">
+                  {breadcrumb}
+                </SheetDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onShowQr(location)}
+                className="h-8 shrink-0 gap-1.5 px-2.5 text-xs"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                Ver QR
+              </Button>
             </div>
-            <div>
-              <p className="text-xs text-gray-500 dark:text-slate-400">
-                Dimensiones
+            {location.name.trim() && (
+              <p className="mt-2 text-xs font-medium text-gray-500 dark:text-slate-400">
+                {location.name}
               </p>
-              <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
-                {dimensions.width} × {dimensions.depth} ×{' '}
-                {dimensions.height} m
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-gray-500 dark:text-slate-400">
-                Peso máximo
-              </p>
-              <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
-                {numberFormatter.format(dimensions.maxWeight)} kg
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-gray-500 dark:text-slate-400">
-                Límite de ocupación
-              </p>
-              <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-slate-200">
-                {dimensions.occupancyLimit}%
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-4 dark:border-slate-700 sm:grid-cols-2">
-            <InfoBlock label="Nombre descriptivo">
-              {location.name || 'Sin nombre descriptivo'}
-            </InfoBlock>
-            <InfoBlock label="Tipo de ubicación">
-              {LOCATION_TYPE_LABEL[location.type] ?? location.type}
-            </InfoBlock>
-            {location.type === 'RACK' && (
-              <InfoBlock label="Nivel del rack">
-                {location.level || '—'}
-              </InfoBlock>
             )}
-            <InfoBlock label="Zona">
-              {location.zone}
-            </InfoBlock>
-            <div className="sm:col-span-2">
-              <InfoBlock label="Observaciones">
-                <span className="font-normal text-gray-600 dark:text-slate-300">
-                  {location.observations.trim() ||
-                    'Sin observaciones registradas.'}
-                </span>
-              </InfoBlock>
-            </div>
-          </div>
-
-          {!active && location.deactivation && (
-            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/60 p-4 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-              <p className="font-semibold">Ubicación inactiva</p>
-              <p className="mt-1 text-xs">
-                Desactivada por {location.deactivation.deactivatedBy} el{' '}
-                {formatActivityDate(location.deactivation.deactivatedAt)}.
-                Motivo: {location.deactivation.reason || 'Sin motivo indicado'}.
+            {!active && location.deactivation && (
+              <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                Desactivada por {location.deactivation.deactivatedBy}:{' '}
+                {location.deactivation.reason}
               </p>
-            </div>
-          )}
+            )}
+          </SheetHeader>
 
-          <div className="mt-5 flex gap-1 border-b border-gray-200 dark:border-slate-700">
-            {tabs.map((item) => {
-              const isActive = tab === item.value;
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  onClick={() => setTab(item.value)}
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+            <section className="space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                Capacidad de almacenamiento
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900">
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                    Capacidad útil
+                  </p>
+                  <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-slate-100">
+                    {formatVolume(metrics.capacity)}{' '}
+                    <span className="text-xs font-medium text-gray-400">m³</span>
+                  </p>
+                </div>
+                <div className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900">
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                    Volumen ocupado
+                  </p>
+                  <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-slate-100">
+                    {formatVolume(metrics.usedVolume)}{' '}
+                    <span className="text-xs font-medium text-gray-400">m³</span>
+                  </p>
+                </div>
+                <div className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900">
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                    Volumen disponible
+                  </p>
+                  <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-slate-100">
+                    {formatVolume(metrics.freeVolume)}{' '}
+                    <span className="text-xs font-medium text-gray-400">m³</span>
+                  </p>
+                </div>
+                <div
                   className={cn(
-                    '-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors',
-                    isActive
-                      ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300'
-                      : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200'
+                    'rounded-lg border px-3 py-2.5',
+                    metrics.tone.borderClass,
+                    metrics.tone.bgClass
                   )}
                 >
-                  {item.label}
-                  <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-500 dark:bg-slate-800 dark:text-slate-400">
-                    {item.count}
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                    Ocupación
+                  </p>
+                  <p
+                    className={cn(
+                      'mt-1 text-lg font-semibold',
+                      metrics.tone.textClass
+                    )}
+                  >
+                    {metrics.occupancyPct}%
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <div className="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
+                  <span
+                    className={cn(
+                      'block h-full rounded-full transition-all',
+                      metrics.tone.barClass
+                    )}
+                    style={{ width: `${Math.max(metrics.occupancyPct, 2)}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500 dark:text-slate-400">
+                  <span>
+                    Dimensiones útiles: {dimensions.width} m de ancho ×{' '}
+                    {dimensions.depth} m de profundidad × {dimensions.height} m
+                    de altura.
                   </span>
-                </button>
-              );
-            })}
-          </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-slate-400">
+                  <span>Peso máx.: {dimensions.maxWeight} kg</span>
+                  <span>Límite operativo: {occupancyLimit}%</span>
+                  {overLimit && (
+                    <span className="font-medium text-orange-600 dark:text-orange-400">
+                      Ocupación sobre el límite operativo
+                    </span>
+                  )}
+                </div>
+              </div>
+            </section>
 
-          <div className="mt-4">
-            {tab === 'PRODUCTS' &&
-              (location.products.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-gray-200 py-10 text-center dark:border-slate-700">
-                  <p className="text-sm font-medium text-gray-600 dark:text-slate-300">
-                    Sin productos almacenados
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                    Mercadería almacenada
                   </p>
-                  <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
-                    Esta ubicación no tiene existencias registradas.
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
+                    {totalPackages}{' '}
+                    {totalPackages === 1 ? 'empaque' : 'empaques'} ·{' '}
+                    {metrics.totalUnits}{' '}
+                    {metrics.totalUnits === 1 ? 'unidad' : 'unidades'}
                   </p>
                 </div>
-              ) : (
-                <div className="space-y-2">
-                  {location.products.map((product) => (
-                    <div
-                      key={product.id}
-                      className="flex items-start gap-3 rounded-lg border border-gray-200 p-3.5 dark:border-slate-700"
+                <div className="flex items-center gap-1.5">
+                  {onManageBoxTypes && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={onManageBoxTypes}
+                      className="h-8 gap-1.5 px-2 text-xs text-gray-600 dark:text-slate-300"
                     >
-                      <ProductThumbnail
-                        src={product.imageUrl}
-                        alt={product.name}
-                        size="md"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">
-                          {product.name}
-                        </p>
-                        <p className="text-xs text-gray-500 dark:text-slate-400">
-                          SKU: {product.sku}
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                          <span className="rounded-md border border-gray-200 px-2 py-0.5 text-gray-600 dark:border-slate-700 dark:text-slate-300">
-                            {numberFormatter.format(product.physical)} físicas
-                          </span>
-                          {product.reserved > 0 && (
-                            <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-                              {numberFormatter.format(product.reserved)}{' '}
-                              reservadas
-                            </span>
-                          )}
-                          {product.unavailable > 0 && (
-                            <span className="rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
-                              {numberFormatter.format(product.unavailable)} no
-                              disponibles
-                            </span>
-                          )}
-                          <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
-                            {numberFormatter.format(product.available)}{' '}
-                            disponibles
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                      <Boxes className="h-3.5 w-3.5" />
+                      Tipos de cajas
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => openPackageForm()}
+                    disabled={packableSummaries.length === 0}
+                    className="h-8 gap-1.5 bg-blue-600 px-2.5 text-xs text-gray-50 hover:bg-blue-700 disabled:opacity-50 dark:text-slate-100"
+                  >
+                    <PackagePlus className="h-3.5 w-3.5" />
+                    Agregar caja
+                  </Button>
                 </div>
-              ))}
+              </div>
 
-            {tab === 'MOVEMENTS' &&
-              (location.movements.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-gray-200 py-10 text-center dark:border-slate-700">
-                  <Clock className="mx-auto mb-2 h-5 w-5 text-gray-300 dark:text-slate-600" />
-                  <p className="text-sm font-medium text-gray-600 dark:text-slate-300">
-                    Sin movimientos registrados
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {location.movements.map((movement) => {
-                    const quantityColor =
-                      movement.quantity < 0
-                        ? 'text-red-600 dark:text-red-400'
-                        : movement.showSign && movement.quantity > 0
-                          ? 'text-emerald-600 dark:text-emerald-300'
-                          : 'text-gray-700 dark:text-slate-300';
-                    return (
-                      <div
-                        key={movement.id}
-                        className="rounded-lg border border-gray-200 p-3.5 dark:border-slate-700"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">
-                              {movement.productName}
-                            </p>
-                            <p className="text-xs text-gray-500 dark:text-slate-400">
-                              SKU: {movement.sku} · {movement.code}
-                            </p>
-                          </div>
-                          <span
-                            className={cn(
-                              'shrink-0 text-sm font-semibold',
-                              quantityColor
-                            )}
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                <Input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Buscar por producto, SKU o identificador..."
+                  className="h-9 pl-8 text-xs"
+                />
+              </div>
+
+              {packFormOpen && (
+                <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 dark:border-blue-500/30 dark:bg-blue-500/5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-gray-800 dark:text-slate-100">
+                      <PackagePlus className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+                      Empaquetar mercadería
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setPackFormOpen(false)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-gray-500 hover:bg-white dark:text-slate-400 dark:hover:bg-slate-800"
+                      aria-label="Cerrar formulario de empaque"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {packableSummaries.length === 0 ? (
+                    <p className="text-xs text-gray-500 dark:text-slate-400">
+                      Todas las unidades de esta ubicación ya están empaquetadas.
+                    </p>
+                  ) : !boxTypesLoaded || activeBoxTypes.length === 0 ? (
+                    <p className="text-xs text-gray-500 dark:text-slate-400">
+                      No hay tipos de cajas activos. Crea o activa uno en
+                      &ldquo;Tipos de cajas&rdquo;.
+                    </p>
+                  ) : (
+                    <>
+                      <div>
+                        <label
+                          htmlFor="pack-product"
+                          className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-slate-300"
+                        >
+                          Producto
+                        </label>
+                        <select
+                          id="pack-product"
+                          value={packProductKey}
+                          onChange={(event) =>
+                            changePackProduct(event.target.value)
+                          }
+                          className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          {packableSummaries.map((summary) => (
+                            <option key={summary.key} value={summary.key}>
+                              {summary.product.name}
+                              {summary.product.sku
+                                ? ` · ${summary.product.sku}`
+                                : ''}{' '}
+                              ({summary.unpackedUnits} sin empacar)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="pack-box-type"
+                          className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-slate-300"
+                        >
+                          Tipo de empaque
+                        </label>
+                        <select
+                          id="pack-box-type"
+                          value={packBoxTypeId}
+                          onChange={(event) =>
+                            changePackBoxType(event.target.value)
+                          }
+                          className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          {activeBoxTypes.map((boxType) => (
+                            <option key={boxType.id} value={boxType.id}>
+                              {boxType.name} · {KIND_LABEL[boxType.kind]} ·{' '}
+                              {boxType.lengthCm}×{boxType.widthCm}×
+                              {boxType.heightCm} cm · hasta{' '}
+                              {boxType.unitsCapacity} uds
+                            </option>
+                          ))}
+                        </select>
+                        {selectedBoxType && (
+                          <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
+                            Volumen por empaque: {selectedBoxType.volumeM3} m³
+                            {selectedBoxType.maxWeightKg !== null
+                              ? ` · Peso máx. ${selectedBoxType.maxWeightKg} kg`
+                              : ''}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-end gap-2">
+                        <div className="flex-1">
+                          <label
+                            htmlFor="pack-units"
+                            className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-slate-300"
                           >
-                            {movementQuantityLabel(movement)}
-                          </span>
+                            Unidades a empaquetar
+                          </label>
+                          <Input
+                            id="pack-units"
+                            type="number"
+                            min={1}
+                            max={targetSummary?.unpackedUnits ?? 1}
+                            value={packUnits}
+                            onChange={(event) =>
+                              setPackUnits(event.target.value)
+                            }
+                            className="h-9 text-xs"
+                          />
                         </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-slate-400">
-                          <span>{formatDate(movement.date)}</span>
-                          <span className="rounded-full border border-gray-200 px-2 py-0.5 font-medium text-gray-600 dark:border-slate-700 dark:text-slate-300">
-                            {movement.type}
-                          </span>
-                          <span>{movement.responsible}</span>
-                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setPackFormOpen(false)}
+                          className="h-9 text-xs"
+                        >
+                          Cancelar
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => void handleAddPackage()}
+                          disabled={
+                            packSaving ||
+                            !targetSummary ||
+                            !selectedBoxType ||
+                            Number(packUnits) < 1
+                          }
+                          className="h-9 gap-1.5 bg-blue-600 px-3 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                        >
+                          {packSaving ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Plus className="h-3.5 w-3.5" />
+                          )}
+                          Empaquetar
+                        </Button>
                       </div>
-                    );
-                  })}
+                      {targetSummary && selectedBoxType && (
+                        <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                          Quedarán {Math.max(0, targetSummary.unpackedUnits - (Number(packUnits) || 0))}{' '}
+                          {targetSummary.unpackedUnits - (Number(packUnits) || 0) === 1
+                            ? 'unidad sin empaquetar'
+                            : 'unidades sin empaquetar'}{' '}
+                          de este producto. El código se genera automáticamente.
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
-              ))}
+              )}
 
-            {tab === 'ACTIVITY' &&
-              (reversedActivity.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-gray-200 py-10 text-center dark:border-slate-700">
-                  <History className="mx-auto mb-2 h-5 w-5 text-gray-300 dark:text-slate-600" />
-                  <p className="text-sm font-medium text-gray-600 dark:text-slate-300">
-                    Sin actividad registrada
+              {filteredPackaging.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 px-5 py-8 text-center dark:border-slate-700">
+                  <Package className="h-7 w-7 text-gray-400" />
+                  <p className="mt-2.5 text-xs font-medium text-gray-700 dark:text-slate-200">
+                    {packaging.length === 0
+                      ? 'Sin mercadería almacenada'
+                      : 'No hay resultados para la búsqueda'}
+                  </p>
+                  <p className="mt-1 max-w-xs text-[11px] text-gray-500 dark:text-slate-400">
+                    {packaging.length === 0
+                      ? 'Cuando esta ubicación reciba existencias podrás empaquetarlas como cajas, grupos apilados o unidades.'
+                      : 'Prueba con el nombre del producto, SKU o código de empaque.'}
                   </p>
                 </div>
               ) : (
-                <div className="space-y-1">
-                  {reversedActivity.map((entry) => {
-                    const Icon = ACTIVITY_ICON[entry.kind] ?? MapPin;
+                <div className="space-y-2.5">
+                  {filteredPackaging.map((summary) => {
+                    const collapsed = collapsedKeys.has(summary.key);
+                    const parts: string[] = [];
+                    if (summary.boxes.length > 0) {
+                      parts.push(
+                        `${summary.boxes.length} ${
+                          summary.boxes.length === 1 ? 'caja' : 'cajas'
+                        }`
+                      );
+                    }
+                    if (summary.stacks.length > 0) {
+                      parts.push(
+                        `${summary.stacks.length} ${
+                          summary.stacks.length === 1
+                            ? 'grupo apilado'
+                            : 'grupos apilados'
+                        }`
+                      );
+                    }
+                    if (summary.totalUnits > 0) {
+                      parts.push(`${summary.totalUnits} uds`);
+                    }
+                    parts.push(`${summary.totalVolume.toFixed(2)} m³`);
                     return (
-                      <div key={entry.id} className="flex gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
-                          <Icon className="h-3.5 w-3.5" />
-                        </span>
-                        <div className="min-w-0 flex-1 border-b border-gray-100 pb-3.5 pt-0.5 dark:border-slate-800">
-                          <div className="flex flex-wrap items-start justify-between gap-1">
-                            <p className="text-sm font-medium text-gray-800 dark:text-slate-200">
-                              {entry.title}
+                      <article
+                        key={summary.key}
+                        className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSummary(summary.key)}
+                          className="flex w-full items-start justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-gray-50/70 dark:hover:bg-slate-800/40"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[13px] font-semibold uppercase tracking-tight text-gray-800 dark:text-slate-100">
+                              {summary.product.name}
                             </p>
-                            <span className="whitespace-nowrap text-xs text-gray-400 dark:text-slate-500">
-                              {formatActivityDate(entry.createdAt)}
-                            </span>
+                            <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
+                              {parts.join(' · ')}
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              {summary.product.sku && (
+                                <span className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-gray-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                  {summary.product.sku}
+                                </span>
+                              )}
+                              {summary.unpackedUnits > 0 && (
+                                <span className="rounded border border-dashed border-gray-300 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 dark:border-slate-600 dark:text-slate-400">
+                                  {summary.unpackedUnits}{' '}
+                                  {summary.unpackedUnits === 1
+                                    ? 'unidad sin embalaje'
+                                    : 'unidades sin embalaje'}
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
-                            {entry.description}
-                          </p>
-                          <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">
-                            {entry.actor}
-                          </p>
-                        </div>
-                      </div>
+                          <ChevronDown
+                            className={cn(
+                              'mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition-transform',
+                              collapsed && '-rotate-90'
+                            )}
+                          />
+                        </button>
+
+                        {!collapsed && (
+                          <div className="space-y-3 border-t border-gray-100 px-3.5 pb-3.5 pt-3 dark:border-slate-800">
+                            {summary.boxes.length > 0 && (
+                              <div className="space-y-1.5">
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                                  Cajas ({summary.boxes.length})
+                                </p>
+                                {summary.boxes.map((pkg) => (
+                                  <PackageRow
+                                    key={pkg.id}
+                                    pkg={pkg}
+                                    confirming={confirmingPkgId === pkg.id}
+                                    deleting={deletingPkgId === pkg.id}
+                                    onAskDelete={() =>
+                                      setConfirmingPkgId(pkg.id)
+                                    }
+                                    onConfirmDelete={() =>
+                                      void handleDeletePackage(pkg.id)
+                                    }
+                                    onCancelDelete={() =>
+                                      setConfirmingPkgId(null)
+                                    }
+                                    onShowQr={() =>
+                                      setPackageQr({
+                                        code: pkg.code,
+                                        subtitle: `${summary.product.name} · ${pkg.units} ${
+                                          pkg.units === 1 ? 'unidad' : 'unidades'
+                                        }`,
+                                      })
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            )}
+
+                            {summary.stacks.length > 0 && (
+                              <div className="space-y-1.5">
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                                  Grupos apilados ({summary.stacks.length})
+                                </p>
+                                {summary.stacks.map((pkg) => (
+                                  <PackageRow
+                                    key={pkg.id}
+                                    pkg={pkg}
+                                    confirming={confirmingPkgId === pkg.id}
+                                    deleting={deletingPkgId === pkg.id}
+                                    onAskDelete={() =>
+                                      setConfirmingPkgId(pkg.id)
+                                    }
+                                    onConfirmDelete={() =>
+                                      void handleDeletePackage(pkg.id)
+                                    }
+                                    onCancelDelete={() =>
+                                      setConfirmingPkgId(null)
+                                    }
+                                    onShowQr={() =>
+                                      setPackageQr({
+                                        code: pkg.code,
+                                        subtitle: `${summary.product.name} · ${pkg.units} ${
+                                          pkg.units === 1 ? 'unidad' : 'unidades'
+                                        }`,
+                                      })
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            )}
+
+                            {summary.unitsWithoutPackaging.length > 0 && (
+                              <div className="space-y-1.5">
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                                  Unidades sin embalaje (
+                                  {summary.unitsWithoutPackaging.length})
+                                </p>
+                                {summary.unitsWithoutPackaging.map((pkg) => (
+                                  <PackageRow
+                                    key={pkg.id}
+                                    pkg={pkg}
+                                    confirming={confirmingPkgId === pkg.id}
+                                    deleting={deletingPkgId === pkg.id}
+                                    onAskDelete={() =>
+                                      setConfirmingPkgId(pkg.id)
+                                    }
+                                    onConfirmDelete={() =>
+                                      void handleDeletePackage(pkg.id)
+                                    }
+                                    onCancelDelete={() =>
+                                      setConfirmingPkgId(null)
+                                    }
+                                    onShowQr={() =>
+                                      setPackageQr({
+                                        code: pkg.code,
+                                        subtitle: `${summary.product.name} · ${pkg.units} ${
+                                          pkg.units === 1 ? 'unidad' : 'unidades'
+                                        }`,
+                                      })
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            )}
+
+                            {summary.unpackedUnits > 0 && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-gray-300 bg-gray-50/70 px-3 py-2 text-[11px] text-gray-600 dark:border-slate-600 dark:bg-slate-800/40 dark:text-slate-300">
+                                <span>
+                                  {summary.unpackedUnits}{' '}
+                                  {summary.unpackedUnits === 1
+                                    ? 'unidad sin empaquetar'
+                                    : 'unidades sin empaquetar'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => openPackageForm(summary)}
+                                  className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                                >
+                                  Empacar
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </article>
                     );
                   })}
                 </div>
-              ))}
-          </div>
-        </div>
+              )}
+            </section>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-6 py-4 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => onOpenFullPage(location)}
-            className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
-          >
-            Ver ficha completa
-          </button>
-          <div className="flex flex-wrap items-center gap-2">
+            {location.observations.trim() && (
+              <section className="rounded-lg border border-gray-200 bg-gray-50/70 px-3.5 py-3 dark:border-slate-700 dark:bg-slate-800/40">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                  Observaciones
+                </p>
+                <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
+                  {location.observations}
+                </p>
+              </section>
+            )}
+          </div>
+
+          <SheetFooter className="flex flex-row items-center justify-between gap-2 px-5 py-3.5 sm:justify-between">
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              onClick={() => onShowQr(location)}
-              className="h-9 gap-1.5 text-sm"
+              onClick={() => onOpenFullPage(location)}
+              className="h-9 gap-1.5 text-xs"
             >
-              <QrCode className="h-4 w-4" />
-              QR
+              <ExternalLink className="h-3.5 w-3.5" />
+              Ver ficha completa
             </Button>
             <Button
+              type="button"
               variant="outline"
               size="sm"
               onClick={() => onToggleStatus(location)}
               className={cn(
-                'h-9 gap-1.5 text-sm',
-                active &&
-                  'border-red-200 text-red-600 hover:bg-red-50 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10'
+                'h-9 text-xs',
+                active
+                  ? 'text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-500/10'
+                  : 'text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-500/10'
               )}
             >
-              {active ? (
-                <Power className="h-4 w-4" />
-              ) : (
-                <RefreshCw className="h-4 w-4" />
-              )}
               {active ? 'Desactivar' : 'Reactivar'}
             </Button>
-            <Button
-              size="sm"
-              onClick={() => onEdit(location)}
-              className="h-9 gap-1.5 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-            >
-              <Pencil className="h-4 w-4" />
-              Editar
-            </Button>
-          </div>
-        </div>
-      </SheetContent>
-    </Sheet>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {packageQr && (
+        <WarehouseQrLabelDialog
+          open={Boolean(packageQr)}
+          onOpenChange={(next) => {
+            if (!next) setPackageQr(null);
+          }}
+          labelCode={`${location.warehouseCode}-${location.code}-${packageQr.code}`}
+          subtitle={packageQr.subtitle}
+        />
+      )}
+    </>
   );
 }

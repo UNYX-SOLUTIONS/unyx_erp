@@ -6,9 +6,13 @@ import type {
   InventoryMovement,
 } from '../inventory/types/inventory.types';
 import type {
+  BoxType,
+  BoxTypeInput,
+  CreateLocationPackageInput,
   LocationFormInput,
   WarehouseLocationItem,
 } from '../locations/types/warehouse-location.types';
+import type { RackMeta } from '../locations/utils/rack-meta';
 import type { PreparationOrder } from '../preparation/types/preparation.types';
 import type {
   CreateTransferInput,
@@ -92,6 +96,87 @@ export const warehouseOpsApi = {
     const response = await apiClient.post<ApiResponse<WarehouseLocationItem>>(
       `/api/v1/warehouses/locations/${encodeURIComponent(id)}/reactivate`,
       { reason }
+    );
+    return response.data.data;
+  },
+
+  // ==================== DISTRIBUCIÓN / LAYOUT ====================
+  getWarehouseLayout: async () => {
+    const response = await apiClient.get<
+      ApiResponse<{ racks: Record<string, RackMeta> }>
+    >('/api/v1/warehouses/locations/layout');
+    return response.data.data;
+  },
+
+  saveWarehouseLayout: async (input: {
+    warehouseCode: string;
+    warehouseId?: string;
+    racks: RackMeta[];
+  }) => {
+    const response = await apiClient.put<
+      ApiResponse<{ racks: Record<string, RackMeta> }>
+    >('/api/v1/warehouses/locations/layout', input);
+    return response.data.data;
+  },
+
+  // ==================== TIPOS DE CAJAS ====================
+  listBoxTypes: async () => {
+    const response = await apiClient.get<ApiResponse<BoxType[]>>(
+      '/api/v1/warehouses/box-types'
+    );
+    return response.data.data;
+  },
+
+  createBoxType: async (input: BoxTypeInput) => {
+    const response = await apiClient.post<ApiResponse<BoxType>>(
+      '/api/v1/warehouses/box-types',
+      input
+    );
+    return response.data.data;
+  },
+
+  updateBoxType: async (id: string, input: Partial<BoxTypeInput>) => {
+    const response = await apiClient.patch<ApiResponse<BoxType>>(
+      `/api/v1/warehouses/box-types/${encodeURIComponent(id)}`,
+      input
+    );
+    return response.data.data;
+  },
+
+  deleteBoxType: async (id: string) => {
+    const response = await apiClient.delete<ApiResponse<{ id: string }>>(
+      `/api/v1/warehouses/box-types/${encodeURIComponent(id)}`
+    );
+    return response.data.data;
+  },
+
+  // ==================== PAQUETES / EMBALAJES ====================
+  addLocationPackage: async (
+    locationId: string,
+    input: CreateLocationPackageInput
+  ) => {
+    const response = await apiClient.post<ApiResponse<WarehouseLocationItem>>(
+      `/api/v1/warehouses/locations/${encodeURIComponent(locationId)}/packages`,
+      input
+    );
+    return response.data.data;
+  },
+
+  updateLocationPackage: async (
+    locationId: string,
+    packageId: string,
+    input: { units?: number; notes?: string | null }
+  ) => {
+    const response = await apiClient.patch<ApiResponse<WarehouseLocationItem>>(
+      `/api/v1/warehouses/locations/${encodeURIComponent(locationId)}/packages/${encodeURIComponent(packageId)}`,
+      input
+    );
+    return response.data.data;
+  },
+
+  deleteLocationPackage: async (locationId: string, packageId: string) => {
+    const response = await apiClient.delete<ApiResponse<WarehouseLocationItem>>(
+      `/api/v1/warehouses/locations/${encodeURIComponent(locationId)}/packages/${encodeURIComponent(packageId)}`
     );
     return response.data.data;
   },

@@ -232,19 +232,23 @@ export function getLocationDimensions(
   maxWeight: number;
   occupancyLimit: number;
 } {
-  const width = meta?.width ?? 4;
-  const depth = meta?.depth ?? 1.5;
   const levelMeta = meta
     ? getRackLevelMeta(meta, location.level || '01')
     : null;
-  const height = levelMeta?.height ?? 1;
+  const slotCount = Math.max(1, levelMeta?.slots ?? 1);
+  const width = location.widthM ?? (meta?.width ?? 4) / slotCount;
+  const depth = location.depthM ?? meta?.depth ?? 1.5;
+  const height = location.heightM ?? levelMeta?.height ?? 1;
+  const maxWeight = location.maxWeightKg ?? levelMeta?.maxWeight ?? 500;
+  const occupancyLimit =
+    location.occupancyLimitPct ?? levelMeta?.occupancyLimit ?? 100;
   return {
     width,
     depth,
     height,
     volume: width * depth * height,
-    maxWeight: levelMeta?.maxWeight ?? 500,
-    occupancyLimit: levelMeta?.occupancyLimit ?? 100,
+    maxWeight,
+    occupancyLimit,
   };
 }
 
