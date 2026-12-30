@@ -1,5 +1,5 @@
 /**
- * Script idempotente para importar las bodegas desde Contífico API v1
+ * Script idempotente para importar las bodegas desde Contífico API v2
  * y guardarlas asociadas a la compañía Unyx Demo (u otra indicada por flags).
  *
  * Guarda únicamente: id (ID exacto de Contífico), code (código requerido) y name (nombre).
@@ -8,7 +8,7 @@
  * Variables de entorno:
  *   DATABASE_URL       Conexión PostgreSQL del ERP (requerida)
  *   CONTIFICO_API_KEY  API Key de Contífico (header Authorization sin Bearer)
- *   CONTIFICO_API_URL  Base URL opcional (default: https://api.contifico.com/sistema/api/v1)
+ *   CONTIFICO_API_URL  Base URL opcional (default: https://api.contifico.com/sistema/api)
  *
  * Fallback (si no existe CONTIFICO_API_KEY):
  *   ALTOSA_API_URL + ALTOSA_API_KEY -> GET /api/v1/contifico/warehouses
@@ -27,10 +27,11 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 import { PrismaClient } from '@prisma/client';
 
-const DEFAULT_CONTIFICO_API_URL = 'https://api.contifico.com/sistema/api/v1';
+const DEFAULT_CONTIFICO_API_URL = 'https://api.contifico.com/sistema/api';
 const DEFAULT_COMPANY_SLUG = 'unyx-demo';
 const DEFAULT_COMPANY_NAME = 'Unyx Demo';
 const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_PAGINATION_PAGES = 50;
 
 interface ContificoWarehouseRaw {
   id: string | number;
@@ -127,32 +128,65 @@ async function fetchJsonWithTimeout(
   }
 }
 
+function normalizeContificoRoot(rawUrl: string): string {
+  return rawUrl
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/bodega$/i, '')
+    .replace(/\/(v1|v2)$/i, '');
+}
+
 async function fetchContificoWarehouses(): Promise<{
   warehouses: ContificoWarehouseRaw[];
   source: string;
 }> {
   const contificoApiKey = process.env.CONTIFICO_API_KEY?.trim();
-  const contificoBaseUrl = (
+  const baseRoot = normalizeContificoRoot(
     process.env.CONTIFICO_API_URL?.trim() || DEFAULT_CONTIFICO_API_URL
-  ).replace(/\/+$/, '');
+  );
 
   if (contificoApiKey) {
-    const endpoint = `${contificoBaseUrl}/bodega/`;
-    console.log(`Consultando bodegas directo en Contífico: ${endpoint}`);
-    const response = await fetchJsonWithTimeout(endpoint, {
-      Authorization: contificoApiKey,
-      Accept: 'application/json',
-    });
+    const initialEndpoint = `${baseRoot}/v2/bodega/`;
+    console.log(`Consultando bodegas directo en Contífico (v2): ${initialEndpoint}`);
 
-    if (!response.ok) {
-      throw new Error(
-        `Contífico respondió con HTTP ${response.status}: ${response.text.slice(0, 300)}`
-      );
+    const collected: ContificoWarehouseRaw[] = [];
+    let nextUrl: string | null = initialEndpoint;
+    let page = 0;
+
+    while (nextUrl && page < MAX_PAGINATION_PAGES) {
+      page += 1;
+      const response = await fetchJsonWithTimeout(nextUrl, {
+        Authorization: contificoApiKey,
+        Accept: 'application/json',
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          `Contífico respondió con HTTP ${response.status}: ${response.text.slice(0, 300)}`
+        );
+      }
+
+      const items = extractWarehouseArray(response.data);
+      collected.push(...items);
+
+      if (
+        response.data &&
+        typeof response.data === 'object' &&
+        !Array.isArray(response.data)
+      ) {
+        const record = response.data as Record<string, unknown>;
+        nextUrl =
+          typeof record.next === 'string' && record.next.trim()
+            ? record.next.trim()
+            : null;
+      } else {
+        nextUrl = null;
+      }
     }
 
     return {
-      warehouses: extractWarehouseArray(response.data),
-      source: endpoint,
+      warehouses: collected,
+      source: initialEndpoint,
     };
   }
 

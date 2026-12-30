@@ -229,7 +229,7 @@ export async function listContificoWarehouses(
     return warehousesCache.data;
   }
 
-  const payload = await contificoRequest<unknown>('v1', '/bodega/');
+  const payload = await contificoRequest<unknown>('v2', '/bodega/');
   const list = extractArray<ContificoWarehouse>(payload).filter(
     (item) => item && item.id !== undefined && item.id !== null && String(item.id).trim() !== ''
   );
