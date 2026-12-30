@@ -107,8 +107,26 @@ const orderItemSchema = z.object({
   notes: z.string().trim().max(500).optional().or(z.literal('')),
 });
 
-export const createOrderSchema = z
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function unwrapCreateOrderPayload(input: unknown): unknown {
+  const candidate = Array.isArray(input) && input.length > 0 ? input[0] : input;
+  if (isPlainRecord(candidate) && isPlainRecord(candidate.payload)) {
+    return {
+      ...(typeof candidate.companyId === 'string' ? { companyId: candidate.companyId } : {}),
+      ...(typeof candidate.companySlug === 'string' ? { companySlug: candidate.companySlug } : {}),
+      ...candidate.payload,
+    };
+  }
+  return candidate;
+}
+
+const createOrderBaseSchema = z
   .object({
+    companyId: z.string().trim().min(1).max(100).optional().or(z.literal('')),
+    companySlug: z.string().trim().min(1).max(100).optional().or(z.literal('')),
     lead: leadSchema,
     customer: customerSchema,
     contacts: z.array(orderContactSchema).max(20).optional(),
@@ -135,6 +153,11 @@ export const createOrderSchema = z
       seen.add(key);
     });
   });
+
+export const createOrderSchema = z.preprocess(
+  unwrapCreateOrderPayload,
+  createOrderBaseSchema
+);
 
 export const updateOrderStatusSchema = z.object({
   status: z.nativeEnum(OrderStatus),

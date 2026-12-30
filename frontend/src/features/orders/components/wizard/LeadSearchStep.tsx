@@ -57,7 +57,7 @@ export function LeadSearchStep({ query, onQueryChange, selectedLead, onSelect, o
           Buscar Lead de Kommo
         </p>
         <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
-          Busca por nombre, empresa, teléfono o email. El pedido siempre nace de un Lead.
+          Busca por nombre, empresa, teléfono o email, o continúa sin Lead para ingresar los datos del contacto manualmente.
         </p>
       </div>
 

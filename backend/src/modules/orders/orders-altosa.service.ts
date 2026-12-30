@@ -106,7 +106,21 @@ async function validateLead(
   companyId: string,
   input: CreateOrderInput['lead']
 ): Promise<ValidatedLeadSnapshot> {
-  const leadId = Number(input.id);
+  const normalizedId = input.id.trim();
+  const normalizedCode = input.code.trim();
+  if (
+    normalizedId.toUpperCase().startsWith('MANUAL-') ||
+    normalizedCode.toUpperCase() === 'SIN-LEAD'
+  ) {
+    return {
+      id: normalizedId || `MANUAL-${Date.now()}`,
+      code: normalizedCode || 'SIN-LEAD',
+      name: input.name.trim() || 'Pedido directo',
+      stage: input.stage || null,
+    };
+  }
+
+  const leadId = Number(normalizedId);
   if (!Number.isInteger(leadId) || leadId <= 0) {
     throw new ApiError(
       StatusCodes.UNPROCESSABLE_ENTITY,

@@ -266,10 +266,21 @@ export async function listProducts(
     }),
   ]);
 
+  const allVariants = products.flatMap((product) =>
+    product.variants.map((variant) => ({ id: variant.id, sku: variant.sku }))
+  );
+  const stockByVariant = await loadWarehouseStocksForVariants(
+    actor.companyId,
+    allVariants
+  );
+
   return {
     items: products.map((product) => ({
       ...toProductDto(product, product.variants),
-      variants: product.variants.map(toVariantDto),
+      variants: product.variants.map((variant) => ({
+        ...toVariantDto(variant),
+        warehouseStocks: stockByVariant.get(variant.id) ?? [],
+      })),
     })),
     meta: buildPaginationMeta(total, { skip, take, page, limit }),
   };

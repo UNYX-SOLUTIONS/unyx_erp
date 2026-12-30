@@ -46,6 +46,15 @@ interface AltosaProductRaw {
   variantes?: AltosaVariantRaw[];
 }
 
+interface NativeWarehouseStockRaw {
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  quantity: number;
+  reserved: number;
+  unavailable: number;
+}
+
 interface NativeVariantRaw {
   id: string;
   sku: string | null;
@@ -57,6 +66,7 @@ interface NativeVariantRaw {
   isActive?: boolean;
   deletedAt?: string | null;
   taxRate?: number | null;
+  warehouseStocks?: NativeWarehouseStockRaw[];
 }
 
 interface NativeProductRaw {
@@ -141,14 +151,34 @@ function mapCatalogVariant(
       return null;
     }
 
+    const warehouseStocks = (variant.warehouseStocks ?? []).map((ws) => {
+      const quantity = Math.max(0, Math.trunc(Number(ws.quantity) || 0));
+      const reserved = Math.max(0, Math.trunc(Number(ws.reserved) || 0));
+      const unavailable = Math.max(0, Math.trunc(Number(ws.unavailable) || 0));
+      const available = Math.max(0, quantity - reserved - unavailable);
+      return {
+        warehouseId: ws.warehouseId,
+        warehouseCode: ws.warehouseCode,
+        warehouseName: ws.warehouseName,
+        quantity,
+        reserved,
+        unavailable,
+        available,
+      };
+    });
+
+    const sumAvailable = warehouseStocks.reduce((sum, ws) => sum + ws.available, 0);
+    const totalStock = Math.max(readStockValue(variant.stock) ?? 0, sumAvailable);
+
     return {
       id: String(variant.id),
       sku,
       name: variant.name?.trim() || variant.color?.trim() || sku,
       price,
       taxRate: variant.taxRate ?? 15,
-      stock: readStockValue(variant.stock) ?? 0,
+      stock: totalStock,
       imageUrl: variant.imageUrl ?? null,
+      warehouseStocks,
     };
   }
 

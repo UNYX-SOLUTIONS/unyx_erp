@@ -15,7 +15,7 @@ import type {
 import { getOrderErrorMessage } from '../../utils/errors';
 
 interface Props {
-  lead: KommoLeadSearchItem;
+  lead: KommoLeadSearchItem | null;
   contacts: KommoLeadContact[];
   selectedContacts: SelectedOrderContact[];
   isLoading: boolean;
@@ -24,7 +24,7 @@ interface Props {
   onToggle: (contact: KommoLeadContact) => void;
   onUpdate: (
     contactId: number,
-    patch: Partial<Pick<SelectedOrderContact, 'firstName' | 'lastName' | 'email' | 'company'>>
+    patch: Partial<Pick<SelectedOrderContact, 'firstName' | 'lastName' | 'email' | 'phone' | 'company'>>
   ) => void;
   onRetry: () => void;
 }
@@ -42,6 +42,129 @@ export function ContactsStep({
 }: Props) {
   const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
   const selectedMap = new Map(selectedContacts.map((contact) => [contact.id, contact]));
+
+  if (!lead) {
+    const manualContact = selectedContacts[0];
+    if (!manualContact) {
+      return null;
+    }
+
+    return (
+      <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-6 dark:border-slate-700 dark:bg-slate-900">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+            Sin Lead de Kommo
+          </p>
+          <h2 className="mt-1 text-md font-medium text-gray-900 dark:text-slate-100">
+            Contacto del pedido
+          </h2>
+          <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
+            Ingresa los datos del cliente para asociarlos directamente al pedido.
+          </p>
+        </div>
+
+        <div className="grid gap-3 rounded-lg border border-blue-200 bg-blue-50/30 p-4 dark:border-blue-500/30 dark:bg-blue-500/5 sm:grid-cols-2">
+          <div className="space-y-1">
+            <label
+              htmlFor="manual-contact-firstName"
+              className="text-[11px] font-medium text-gray-600 dark:text-slate-400"
+            >
+              Nombres *
+            </label>
+            <Input
+              id="manual-contact-firstName"
+              value={manualContact.firstName}
+              onChange={(event) =>
+                onUpdate(manualContact.id, { firstName: event.target.value })
+              }
+              placeholder="Ej. María"
+              className="bg-white dark:bg-slate-900"
+              maxLength={120}
+              autoFocus
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="manual-contact-lastName"
+              className="text-[11px] font-medium text-gray-600 dark:text-slate-400"
+            >
+              Apellidos
+            </label>
+            <Input
+              id="manual-contact-lastName"
+              value={manualContact.lastName}
+              onChange={(event) =>
+                onUpdate(manualContact.id, { lastName: event.target.value })
+              }
+              placeholder="Ej. López"
+              className="bg-white dark:bg-slate-900"
+              maxLength={120}
+            />
+          </div>
+
+          <div className="space-y-1 sm:col-span-2">
+            <label
+              htmlFor="manual-contact-email"
+              className="text-[11px] font-medium text-gray-600 dark:text-slate-400"
+            >
+              Correo electrónico
+            </label>
+            <Input
+              id="manual-contact-email"
+              type="email"
+              value={manualContact.email ?? ''}
+              onChange={(event) =>
+                onUpdate(manualContact.id, { email: event.target.value || null })
+              }
+              placeholder="cliente@correo.com"
+              className="bg-white dark:bg-slate-900"
+              maxLength={200}
+            />
+          </div>
+
+          <div className="space-y-1 sm:col-span-2">
+            <label
+              htmlFor="manual-contact-phone"
+              className="text-[11px] font-medium text-gray-600 dark:text-slate-400"
+            >
+              Teléfono
+            </label>
+            <Input
+              id="manual-contact-phone"
+              type="tel"
+              value={manualContact.phone ?? ''}
+              onChange={(event) =>
+                onUpdate(manualContact.id, { phone: event.target.value || null })
+              }
+              placeholder="Ej. 0991234567"
+              className="bg-white dark:bg-slate-900"
+              maxLength={30}
+            />
+          </div>
+
+          <div className="space-y-1 sm:col-span-2">
+            <label
+              htmlFor="manual-contact-company"
+              className="text-[11px] font-medium text-gray-600 dark:text-slate-400"
+            >
+              Empresa (opcional)
+            </label>
+            <Input
+              id="manual-contact-company"
+              value={manualContact.company ?? ''}
+              onChange={(event) =>
+                onUpdate(manualContact.id, { company: event.target.value || null })
+              }
+              placeholder="Empresa del contacto"
+              className="bg-white dark:bg-slate-900"
+              maxLength={200}
+            />
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-6 dark:border-slate-700 dark:bg-slate-900">
@@ -262,7 +385,7 @@ export function ContactsStep({
                             Solo lectura
                           </span>
                         </div>
-                        
+
                         <p className="text-[10px] text-gray-400 dark:text-slate-500">
                           El teléfono está vinculado al contacto de Kommo y no puede modificarse
                           desde aquí.
