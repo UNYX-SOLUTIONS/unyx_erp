@@ -100,7 +100,7 @@ export const saveWarehouseLayoutSchema = z.object({
   racks: z.array(rackMetaSchema).max(200),
 });
 
-// ==================== TIPOS DE CAJAS ====================
+// ==================== CAJAS POR PRODUCTO ====================
 export const boxTypeKindEnum = z.enum(['BOX', 'STACK', 'UNIT']);
 
 const boxTypeCodeSchema = z
@@ -112,6 +112,8 @@ const boxTypeCodeSchema = z
   .regex(/^[A-Z0-9_-]+$/, 'El código solo permite letras, números, guiones y guion bajo');
 
 export const createBoxTypeSchema = z.object({
+  variantId: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  variantSku: z.preprocess(emptyToUndefined, z.string().trim().max(80).optional()),
   code: z.preprocess(emptyToUndefined, boxTypeCodeSchema.optional()),
   name: z.string().trim().min(1, 'El nombre es obligatorio').max(80),
   description: z.string().trim().max(300).optional().default(''),
@@ -127,10 +129,13 @@ export const createBoxTypeSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/, 'Color hexadecimal inválido')
     .optional(),
   isActive: z.boolean().optional().default(true),
+  isDefault: z.boolean().optional(),
   sortOrder: z.coerce.number().int().min(0).max(10000).optional(),
 });
 
-export const updateBoxTypeSchema = createBoxTypeSchema.partial();
+export const updateBoxTypeSchema = createBoxTypeSchema
+  .partial()
+  .omit({ variantId: true, variantSku: true });
 
 export const boxTypeIdParamSchema = z.object({
   id: z.string().min(1),
@@ -144,11 +149,17 @@ export const createLocationPackageSchema = z.object({
   boxTypeId: z.string().min(1),
   code: z.preprocess(emptyToUndefined, z.string().trim().max(30).optional()),
   units: z.coerce.number().int().min(1).max(100000),
+  lengthCm: z.coerce.number().int().min(1).max(500).optional(),
+  widthCm: z.coerce.number().int().min(1).max(500).optional(),
+  heightCm: z.coerce.number().int().min(1).max(500).optional(),
   notes: z.string().trim().max(300).optional(),
 });
 
 export const updateLocationPackageSchema = z.object({
   units: z.coerce.number().int().min(1).max(100000).optional(),
+  lengthCm: z.coerce.number().int().min(1).max(500).optional(),
+  widthCm: z.coerce.number().int().min(1).max(500).optional(),
+  heightCm: z.coerce.number().int().min(1).max(500).optional(),
   notes: z.string().trim().max(300).nullable().optional(),
 });
 

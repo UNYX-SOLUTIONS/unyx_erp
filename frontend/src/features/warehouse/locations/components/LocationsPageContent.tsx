@@ -773,7 +773,7 @@ export function LocationsPageContent({
             className="h-10 gap-2 text-sm"
           >
             <Boxes className="h-4 w-4" />
-            Tipos de cajas
+            Cajas por producto
           </Button>
           <Button
             variant="outline"

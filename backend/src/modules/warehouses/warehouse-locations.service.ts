@@ -46,8 +46,16 @@ export interface BoxTypeDto {
   unitsCapacity: number;
   color: string | null;
   isActive: boolean;
+  isDefault: boolean;
   sortOrder: number;
   packagesCount: number;
+  variantId: string;
+  variantSku: string;
+  variantName: string;
+  productId: string;
+  productName: string;
+  productSku: string;
+  productImageUrl: string | null;
 }
 
 interface LocationActivityEntryDto {
@@ -755,9 +763,17 @@ export async function saveWarehouseLayout(
   return { racks: merged };
 }
 
-// ==================== TIPOS DE CAJAS ====================
+// ==================== CAJAS POR PRODUCTO ====================
 const boxTypeInclude = {
   _count: { select: { packages: true } },
+  variant: {
+    select: {
+      id: true,
+      sku: true,
+      name: true,
+      product: { select: { id: true, sku: true, name: true, imageUrl: true } },
+    },
+  },
 } as const;
 
 type BoxTypeRecord = Prisma.BoxTypeGetPayload<{ include: typeof boxTypeInclude }>;
@@ -768,72 +784,11 @@ const BOX_TYPE_PREFIX: Record<BoxTypeKind, string> = {
   UNIT: 'UD',
 };
 
-const DEFAULT_BOX_TYPES: Array<{
-  code: string;
-  name: string;
-  description: string;
-  kind: BoxTypeKind;
-  lengthCm: number;
-  widthCm: number;
-  heightCm: number;
-  maxWeightKg: number;
-  unitsCapacity: number;
-  color: string;
-  sortOrder: number;
-}> = [
-  {
-    code: 'CJ-STD',
-    name: 'Caja estándar',
-    description: 'Embalaje de cartón para sillas y productos medianos.',
-    kind: 'BOX',
-    lengthCm: 100,
-    widthCm: 60,
-    heightCm: 100,
-    maxWeightKg: 120,
-    unitsCapacity: 4,
-    color: '#d6a36a',
-    sortOrder: 0,
-  },
-  {
-    code: 'CJ-MASTER',
-    name: 'Caja máster',
-    description: 'Embalaje reforzado para lotes grandes.',
-    kind: 'BOX',
-    lengthCm: 120,
-    widthCm: 80,
-    heightCm: 110,
-    maxWeightKg: 180,
-    unitsCapacity: 6,
-    color: '#c78d4f',
-    sortOrder: 1,
-  },
-  {
-    code: 'GRP-APIL',
-    name: 'Grupo apilado',
-    description: 'Unidades apiladas sin embalaje individual.',
-    kind: 'STACK',
-    lengthCm: 120,
-    widthCm: 120,
-    heightCm: 100,
-    maxWeightKg: 250,
-    unitsCapacity: 10,
-    color: '#a97f52',
-    sortOrder: 2,
-  },
-  {
-    code: 'UNIDAD',
-    name: 'Unidad sin embalaje',
-    description: 'Producto individual que no requiere caja.',
-    kind: 'UNIT',
-    lengthCm: 60,
-    widthCm: 60,
-    heightCm: 60,
-    maxWeightKg: 40,
-    unitsCapacity: 1,
-    color: '#8da2c0',
-    sortOrder: 3,
-  },
-];
+const DEFAULT_BOX_TYPE_COLORS: Record<BoxTypeKind, string> = {
+  BOX: '#d6a36a',
+  STACK: '#a97f52',
+  UNIT: '#8da2c0',
+};
 
 function computeVolumeM3(lengthCm: number, widthCm: number, heightCm: number): number {
   return Number(((lengthCm * widthCm * heightCm) / 1_000_000).toFixed(4));
@@ -854,15 +809,23 @@ function toBoxTypeDto(record: BoxTypeRecord): BoxTypeDto {
     unitsCapacity: record.unitsCapacity,
     color: record.color,
     isActive: record.isActive,
+    isDefault: record.isDefault,
     sortOrder: record.sortOrder,
     packagesCount: record._count.packages,
+    variantId: record.variant.id,
+    variantSku: record.variant.sku,
+    variantName: record.variant.name,
+    productId: record.variant.product.id,
+    productName: record.variant.product.name,
+    productSku: record.variant.product.sku,
+    productImageUrl: record.variant.product.imageUrl,
   };
 }
 
-async function generateBoxTypeCode(companyId: string, kind: BoxTypeKind): Promise<string> {
+async function generateBoxTypeCode(variantId: string, kind: BoxTypeKind): Promise<string> {
   const prefix = BOX_TYPE_PREFIX[kind];
   const rows = await prisma.boxType.findMany({
-    where: { companyId, code: { startsWith: `${prefix}-` } },
+    where: { variantId, code: { startsWith: `${prefix}-` } },
     select: { code: true },
   });
   let max = 0;
@@ -873,29 +836,46 @@ async function generateBoxTypeCode(companyId: string, kind: BoxTypeKind): Promis
   return `${prefix}-${String(max + 1).padStart(2, '0')}`;
 }
 
-export async function listBoxTypes(actor: AuthUser): Promise<BoxTypeDto[]> {
-  let rows = await prisma.boxType.findMany({
-    where: { companyId: actor.companyId },
-    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-    include: boxTypeInclude,
-  });
-  if (rows.length === 0) {
-    await prisma.boxType.createMany({
-      data: DEFAULT_BOX_TYPES.map((item) => ({ ...item, companyId: actor.companyId })),
-      skipDuplicates: true,
+async function resolveBoxTypeVariant(
+  actor: AuthUser,
+  input: { variantId?: string; variantSku?: string }
+): Promise<{ id: string; sku: string }> {
+  let variant: { id: string; sku: string } | null = null;
+  if (input.variantId) {
+    variant = await prisma.productVariant.findFirst({
+      where: { id: input.variantId, companyId: actor.companyId, deletedAt: null },
+      select: { id: true, sku: true },
     });
-    rows = await prisma.boxType.findMany({
-      where: { companyId: actor.companyId },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      include: boxTypeInclude,
+  } else if (input.variantSku) {
+    variant = await prisma.productVariant.findFirst({
+      where: { sku: input.variantSku, companyId: actor.companyId, deletedAt: null },
+      select: { id: true, sku: true },
     });
   }
+  if (!variant) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'Selecciona un producto válido para configurar la caja.',
+      'BOX_TYPE_VARIANT_REQUIRED'
+    );
+  }
+  return variant;
+}
+
+export async function listBoxTypes(actor: AuthUser): Promise<BoxTypeDto[]> {
+  const rows = await prisma.boxType.findMany({
+    where: { companyId: actor.companyId },
+    orderBy: [{ isDefault: 'desc' }, { sortOrder: 'asc' }, { name: 'asc' }],
+    include: boxTypeInclude,
+  });
   return rows.map(toBoxTypeDto);
 }
 
 export async function createBoxType(
   actor: AuthUser,
   input: {
+    variantId?: string;
+    variantSku?: string;
     code?: string;
     name: string;
     description?: string;
@@ -907,28 +887,46 @@ export async function createBoxType(
     unitsCapacity: number;
     color?: string;
     isActive?: boolean;
+    isDefault?: boolean;
     sortOrder?: number;
   }
 ): Promise<BoxTypeDto> {
-  const code = input.code?.trim().toUpperCase() || (await generateBoxTypeCode(actor.companyId, input.kind));
+  const variant = await resolveBoxTypeVariant(actor, input);
+  const code =
+    input.code?.trim().toUpperCase() ||
+    (await generateBoxTypeCode(variant.id, input.kind));
+
   const duplicate = await prisma.boxType.findFirst({
-    where: { companyId: actor.companyId, code },
+    where: { variantId: variant.id, code },
     select: { id: true },
   });
   if (duplicate) {
     throw new ApiError(
       StatusCodes.CONFLICT,
-      `Ya existe un tipo de caja con el código ${code}.`,
+      `Ya existe una caja con el código ${code} para este producto.`,
       'BOX_TYPE_CODE_EXISTS'
     );
   }
+
+  const existingCount = await prisma.boxType.count({
+    where: { companyId: actor.companyId, variantId: variant.id },
+  });
+  const shouldBeDefault = input.isDefault ?? existingCount === 0;
+  if (shouldBeDefault) {
+    await prisma.boxType.updateMany({
+      where: { companyId: actor.companyId, variantId: variant.id, isDefault: true },
+      data: { isDefault: false },
+    });
+  }
+
   const maxSort = await prisma.boxType.aggregate({
-    where: { companyId: actor.companyId },
+    where: { companyId: actor.companyId, variantId: variant.id },
     _max: { sortOrder: true },
   });
   const created = await prisma.boxType.create({
     data: {
       companyId: actor.companyId,
+      variantId: variant.id,
       code,
       name: input.name.trim(),
       description: input.description?.trim() || null,
@@ -937,9 +935,10 @@ export async function createBoxType(
       widthCm: input.widthCm,
       heightCm: input.heightCm,
       maxWeightKg: input.maxWeightKg ?? null,
-      unitsCapacity: input.unitsCapacity,
-      color: input.color ?? null,
+      unitsCapacity: input.kind === 'UNIT' ? 1 : input.unitsCapacity,
+      color: input.color ?? DEFAULT_BOX_TYPE_COLORS[input.kind],
       isActive: input.isActive ?? true,
+      isDefault: shouldBeDefault,
       sortOrder: input.sortOrder ?? (maxSort._max.sortOrder ?? 0) + 1,
     },
     include: boxTypeInclude,
@@ -962,44 +961,60 @@ export async function updateBoxType(
     unitsCapacity?: number;
     color?: string;
     isActive?: boolean;
+    isDefault?: boolean;
     sortOrder?: number;
   }
 ): Promise<BoxTypeDto> {
   const existing = await prisma.boxType.findFirst({
     where: { id, companyId: actor.companyId },
-    select: { id: true, code: true },
+    select: { id: true, code: true, variantId: true },
   });
   if (!existing) {
-    throw new ApiError(StatusCodes.NOT_FOUND, 'Tipo de caja no encontrado.', 'BOX_TYPE_NOT_FOUND');
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Caja del producto no encontrada.', 'BOX_TYPE_NOT_FOUND');
   }
   const nextCode = input.code?.trim().toUpperCase();
   if (nextCode && nextCode !== existing.code) {
     const duplicate = await prisma.boxType.findFirst({
-      where: { companyId: actor.companyId, code: nextCode, id: { not: id } },
+      where: { variantId: existing.variantId, code: nextCode, id: { not: id } },
       select: { id: true },
     });
     if (duplicate) {
       throw new ApiError(
         StatusCodes.CONFLICT,
-        `Ya existe un tipo de caja con el código ${nextCode}.`,
+        `Ya existe una caja con el código ${nextCode} para este producto.`,
         'BOX_TYPE_CODE_EXISTS'
       );
     }
   }
+  if (input.isDefault === true) {
+    await prisma.boxType.updateMany({
+      where: {
+        companyId: actor.companyId,
+        variantId: existing.variantId,
+        isDefault: true,
+        id: { not: id },
+      },
+      data: { isDefault: false },
+    });
+  }
+  const nextKind = input.kind;
   const updated = await prisma.boxType.update({
     where: { id },
     data: {
       ...(nextCode ? { code: nextCode } : {}),
       ...(input.name !== undefined ? { name: input.name.trim() } : {}),
       ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
-      ...(input.kind !== undefined ? { kind: input.kind } : {}),
+      ...(nextKind !== undefined ? { kind: nextKind } : {}),
       ...(input.lengthCm !== undefined ? { lengthCm: input.lengthCm } : {}),
       ...(input.widthCm !== undefined ? { widthCm: input.widthCm } : {}),
       ...(input.heightCm !== undefined ? { heightCm: input.heightCm } : {}),
       ...(input.maxWeightKg !== undefined ? { maxWeightKg: input.maxWeightKg } : {}),
-      ...(input.unitsCapacity !== undefined ? { unitsCapacity: input.unitsCapacity } : {}),
+      ...(input.unitsCapacity !== undefined
+        ? { unitsCapacity: nextKind === 'UNIT' ? 1 : input.unitsCapacity }
+        : {}),
       ...(input.color !== undefined ? { color: input.color || null } : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
       ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
     },
     include: boxTypeInclude,
@@ -1010,22 +1025,39 @@ export async function updateBoxType(
 export async function deleteBoxType(actor: AuthUser, id: string): Promise<{ id: string }> {
   const existing = await prisma.boxType.findFirst({
     where: { id, companyId: actor.companyId },
-    select: { id: true, _count: { select: { packages: true } } },
+    select: {
+      id: true,
+      variantId: true,
+      isDefault: true,
+      _count: { select: { packages: true } },
+    },
   });
   if (!existing) {
-    throw new ApiError(StatusCodes.NOT_FOUND, 'Tipo de caja no encontrado.', 'BOX_TYPE_NOT_FOUND');
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Caja del producto no encontrada.', 'BOX_TYPE_NOT_FOUND');
   }
   if (existing._count.packages > 0) {
     throw new ApiError(
       StatusCodes.CONFLICT,
-      'No se puede eliminar un tipo de caja que está en uso en ubicaciones.',
+      'No se puede eliminar una caja que está en uso en ubicaciones.',
       'BOX_TYPE_IN_USE'
     );
   }
   await prisma.boxType.delete({ where: { id } });
+  if (existing.isDefault) {
+    const nextDefault = await prisma.boxType.findFirst({
+      where: { companyId: actor.companyId, variantId: existing.variantId },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      select: { id: true },
+    });
+    if (nextDefault) {
+      await prisma.boxType.update({
+        where: { id: nextDefault.id },
+        data: { isDefault: true },
+      });
+    }
+  }
   return { id };
 }
-
 // ==================== PAQUETES / EMBALAJES EN UBICACIÓN ====================
 async function getLocationRecordOrThrow(actor: AuthUser, id: string): Promise<LocationRecord> {
   const record = await prisma.warehouseLocation.findFirst({
@@ -1093,6 +1125,9 @@ export async function addLocationPackage(
     boxTypeId: string;
     code?: string;
     units: number;
+    lengthCm?: number;
+    widthCm?: number;
+    heightCm?: number;
     notes?: string;
   }
 ): Promise<WarehouseLocationDto> {
@@ -1101,12 +1136,12 @@ export async function addLocationPackage(
     where: { id: input.boxTypeId, companyId: actor.companyId },
   });
   if (!boxType) {
-    throw new ApiError(StatusCodes.NOT_FOUND, 'Tipo de caja no encontrado.', 'BOX_TYPE_NOT_FOUND');
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Caja del producto no encontrada.', 'BOX_TYPE_NOT_FOUND');
   }
   if (!boxType.isActive) {
     throw new ApiError(
       StatusCodes.BAD_REQUEST,
-      'El tipo de caja seleccionado está inactivo.',
+      'La caja seleccionada está inactiva.',
       'BOX_TYPE_INACTIVE'
     );
   }
@@ -1128,6 +1163,13 @@ export async function addLocationPackage(
       StatusCodes.BAD_REQUEST,
       'Selecciona un producto válido para empaquetar.',
       'PACKAGE_VARIANT_REQUIRED'
+    );
+  }
+  if (boxType.variantId !== variant.id) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'La caja seleccionada no corresponde al producto indicado.',
+      'BOX_TYPE_VARIANT_MISMATCH'
     );
   }
 
@@ -1170,6 +1212,10 @@ export async function addLocationPackage(
     );
   }
 
+  const lengthCm = input.lengthCm ?? boxType.lengthCm;
+  const widthCm = input.widthCm ?? boxType.widthCm;
+  const heightCm = input.heightCm ?? boxType.heightCm;
+
   await prisma.locationPackage.create({
     data: {
       locationId: record.id,
@@ -1180,10 +1226,10 @@ export async function addLocationPackage(
       code: packageCode,
       kind: boxType.kind,
       units: input.units,
-      lengthCm: boxType.lengthCm,
-      widthCm: boxType.widthCm,
-      heightCm: boxType.heightCm,
-      volumeM3: computeVolumeM3(boxType.lengthCm, boxType.widthCm, boxType.heightCm),
+      lengthCm,
+      widthCm,
+      heightCm,
+      volumeM3: computeVolumeM3(lengthCm, widthCm, heightCm),
       notes: input.notes?.trim() || null,
     },
   });
@@ -1195,7 +1241,13 @@ export async function updateLocationPackage(
   actor: AuthUser,
   locationId: string,
   packageId: string,
-  input: { units?: number; notes?: string | null }
+  input: {
+    units?: number;
+    lengthCm?: number;
+    widthCm?: number;
+    heightCm?: number;
+    notes?: string | null;
+  }
 ): Promise<WarehouseLocationDto> {
   const record = await getLocationRecordOrThrow(actor, locationId);
   const pkg = record.packages.find((candidate) => candidate.id === packageId);
@@ -1232,10 +1284,26 @@ export async function updateLocationPackage(
     }
   }
 
+  const dimsChanged =
+    input.lengthCm !== undefined ||
+    input.widthCm !== undefined ||
+    input.heightCm !== undefined;
+  const nextLength = input.lengthCm ?? pkg.lengthCm;
+  const nextWidth = input.widthCm ?? pkg.widthCm;
+  const nextHeight = input.heightCm ?? pkg.heightCm;
+
   await prisma.locationPackage.update({
     where: { id: pkg.id },
     data: {
       ...(input.units !== undefined ? { units: input.units } : {}),
+      ...(dimsChanged
+        ? {
+            lengthCm: nextLength,
+            widthCm: nextWidth,
+            heightCm: nextHeight,
+            volumeM3: computeVolumeM3(nextLength, nextWidth, nextHeight),
+          }
+        : {}),
       ...(input.notes !== undefined ? { notes: input.notes?.trim() || null } : {}),
     },
   });

@@ -51,7 +51,13 @@ interface LocationStoreState {
   updateLocationPackage: (
     locationId: string,
     packageId: string,
-    input: { units?: number; notes?: string | null }
+    input: {
+      units?: number;
+      lengthCm?: number;
+      widthCm?: number;
+      heightCm?: number;
+      notes?: string | null;
+    }
   ) => Promise<WarehouseLocationItem>;
   deleteLocationPackage: (
     locationId: string,

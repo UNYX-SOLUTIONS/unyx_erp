@@ -165,7 +165,13 @@ export const warehouseOpsApi = {
   updateLocationPackage: async (
     locationId: string,
     packageId: string,
-    input: { units?: number; notes?: string | null }
+    input: {
+      units?: number;
+      lengthCm?: number;
+      widthCm?: number;
+      heightCm?: number;
+      notes?: string | null;
+    }
   ) => {
     const response = await apiClient.patch<ApiResponse<WarehouseLocationItem>>(
       `/api/v1/warehouses/locations/${encodeURIComponent(locationId)}/packages/${encodeURIComponent(packageId)}`,

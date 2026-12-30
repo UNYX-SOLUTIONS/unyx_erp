@@ -34,8 +34,10 @@ import { cn, getApiErrorMessage } from '@/lib/utils';
 import { useBoxTypesStore } from '../stores/box-types-store';
 import { useLocationStore } from '../stores/location-store';
 import type {
+  BoxType,
   BoxTypeKind,
   LocationPackageItem,
+  LocationProductLine,
   WarehouseLocationItem,
 } from '../types/warehouse-location.types';
 import {
@@ -71,6 +73,18 @@ const KIND_LABEL: Record<BoxTypeKind, string> = {
 
 function formatVolume(value: number): string {
   return numberFormatter.format(Number(value.toFixed(2)));
+}
+
+function boxTypesForProduct(
+  boxTypes: BoxType[],
+  product: LocationProductLine
+): BoxType[] {
+  return boxTypes.filter((boxType) => {
+    if (product.variantId) {
+      return boxType.variantId === product.variantId;
+    }
+    return Boolean(product.sku && boxType.variantSku === product.sku);
+  });
 }
 
 function formatDimensions(lengthCm: number, widthCm: number, heightCm: number) {
@@ -169,6 +183,7 @@ function PackageRow({
           {isUnit ? ' · Sin embalaje' : ''}
         </p>
         <p className="mt-0.5 text-[11px] text-gray-500 dark:text-slate-400">
+          {pkg.boxTypeName ? `${pkg.boxTypeName} · ` : ''}
           {formatDimensions(pkg.lengthCm, pkg.widthCm, pkg.heightCm)} ·{' '}
           {pkg.volumeM3.toFixed(2)} m³
         </p>
@@ -195,6 +210,7 @@ export function LocationDetailSheet({
   const boxTypes = useBoxTypesStore((state) => state.items);
   const boxTypesLoaded = useBoxTypesStore((state) => state.loaded);
   const fetchBoxTypes = useBoxTypesStore((state) => state.fetchBoxTypes);
+  const createBoxType = useBoxTypesStore((state) => state.createBoxType);
 
   const [search, setSearch] = useState('');
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(new Set());
@@ -209,7 +225,18 @@ export function LocationDetailSheet({
   const [packProductKey, setPackProductKey] = useState('');
   const [packBoxTypeId, setPackBoxTypeId] = useState('');
   const [packUnits, setPackUnits] = useState('1');
+  const [packLengthCm, setPackLengthCm] = useState('100');
+  const [packWidthCm, setPackWidthCm] = useState('60');
+  const [packHeightCm, setPackHeightCm] = useState('100');
   const [packSaving, setPackSaving] = useState(false);
+  const [creatingBoxType, setCreatingBoxType] = useState(false);
+  const [newBoxName, setNewBoxName] = useState('');
+  const [newBoxKind, setNewBoxKind] = useState<BoxTypeKind>('BOX');
+  const [newBoxUnitsCapacity, setNewBoxUnitsCapacity] = useState('3');
+  const [newBoxLengthCm, setNewBoxLengthCm] = useState('100');
+  const [newBoxWidthCm, setNewBoxWidthCm] = useState('60');
+  const [newBoxHeightCm, setNewBoxHeightCm] = useState('100');
+  const [creatingBoxSaving, setCreatingBoxSaving] = useState(false);
 
   const locationId = location?.id ?? null;
 
@@ -222,6 +249,16 @@ export function LocationDetailSheet({
     setPackProductKey('');
     setPackBoxTypeId('');
     setPackUnits('1');
+    setPackLengthCm('100');
+    setPackWidthCm('60');
+    setPackHeightCm('100');
+    setCreatingBoxType(false);
+    setNewBoxName('');
+    setNewBoxKind('BOX');
+    setNewBoxUnitsCapacity('3');
+    setNewBoxLengthCm('100');
+    setNewBoxWidthCm('60');
+    setNewBoxHeightCm('100');
   }, [locationId]);
 
   useEffect(() => {
@@ -258,6 +295,21 @@ export function LocationDetailSheet({
     [packaging]
   );
 
+  const packTarget = useMemo(
+    () =>
+      packableSummaries.find((summary) => summary.key === packProductKey) ??
+      null,
+    [packableSummaries, packProductKey]
+  );
+
+  const packBoxTypes = useMemo(
+    () =>
+      packTarget
+        ? boxTypesForProduct(activeBoxTypes, packTarget.product)
+        : [],
+    [activeBoxTypes, packTarget]
+  );
+
   const filteredPackaging = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return packaging;
@@ -273,20 +325,36 @@ export function LocationDetailSheet({
   }, [packaging, search]);
 
   useEffect(() => {
-    if (!packFormOpen) return;
-    if (!packBoxTypeId && activeBoxTypes.length > 0) {
-      const preferred =
-        activeBoxTypes.find((boxType) => boxType.kind === 'BOX') ??
-        activeBoxTypes[0];
-      setPackBoxTypeId(preferred.id);
-      const target = packaging.find((summary) => summary.key === packProductKey);
-      if (target) {
-        setPackUnits(
-          String(Math.min(target.unpackedUnits, preferred.unitsCapacity))
-        );
-      }
+    if (!packFormOpen || creatingBoxType || !boxTypesLoaded || !packTarget) {
+      return;
     }
-  }, [activeBoxTypes, packBoxTypeId, packFormOpen, packProductKey, packaging]);
+    if (packBoxTypes.length === 0) {
+      return;
+    }
+    if (!packBoxTypeId || !packBoxTypes.some((bt) => bt.id === packBoxTypeId)) {
+      const preferred =
+        packBoxTypes.find((boxType) => boxType.isDefault) ?? packBoxTypes[0];
+      setPackBoxTypeId(preferred.id);
+      setPackUnits(
+        String(
+          Math.max(
+            1,
+            Math.min(packTarget.unpackedUnits, preferred.unitsCapacity || 1)
+          )
+        )
+      );
+      setPackLengthCm(String(preferred.lengthCm));
+      setPackWidthCm(String(preferred.widthCm));
+      setPackHeightCm(String(preferred.heightCm));
+    }
+  }, [
+    boxTypesLoaded,
+    creatingBoxType,
+    packBoxTypeId,
+    packBoxTypes,
+    packFormOpen,
+    packTarget,
+  ]);
 
   if (!location || !metrics || !dimensions) {
     return null;
@@ -299,65 +367,140 @@ export function LocationDetailSheet({
     location.rack ? ` / Rack ${location.rack}` : ''
   }${location.level ? ` / Nivel ${location.level}` : ''}`;
 
-  const targetSummary = packableSummaries.find(
-    (summary) => summary.key === packProductKey
+  const targetSummary = packTarget;
+  const selectedBoxType =
+    packBoxTypes.find((boxType) => boxType.id === packBoxTypeId) ?? null;
+  const packVolume = Number(
+    (
+      ((Number(packLengthCm) || 0) *
+        (Number(packWidthCm) || 0) *
+        (Number(packHeightCm) || 0)) /
+      1_000_000
+    ).toFixed(4)
   );
 
-  const selectedBoxType = activeBoxTypes.find(
-    (boxType) => boxType.id === packBoxTypeId
-  );
+  const applyBoxTypeToForm = (boxType: BoxType, remaining: number) => {
+    setPackBoxTypeId(boxType.id);
+    setPackUnits(
+      String(Math.max(1, Math.min(remaining, boxType.unitsCapacity || 1)))
+    );
+    setPackLengthCm(String(boxType.lengthCm));
+    setPackWidthCm(String(boxType.widthCm));
+    setPackHeightCm(String(boxType.heightCm));
+  };
 
   const openPackageForm = (summary?: ProductPackagingSummary) => {
-    const candidates = packableSummaries;
-    const target = summary && summary.unpackedUnits > 0 ? summary : candidates[0];
+    const target = summary && summary.unpackedUnits > 0 ? summary : packableSummaries[0];
     if (!target) {
       toast.info('Todas las unidades de esta ubicación ya están empaquetadas.');
       return;
     }
-    const preferred =
-      activeBoxTypes.find((boxType) => boxType.kind === 'BOX') ??
-      activeBoxTypes[0];
+    const configs = boxTypesForProduct(activeBoxTypes, target.product);
+    const preferred = configs.find((boxType) => boxType.isDefault) ?? configs[0] ?? null;
     setPackProductKey(target.key);
-    if (!packBoxTypeId && preferred) {
-      setPackBoxTypeId(preferred.id);
+    setCreatingBoxType(false);
+    if (preferred) {
+      applyBoxTypeToForm(preferred, target.unpackedUnits);
+    } else {
+      setPackBoxTypeId('');
+      setPackUnits(String(Math.max(1, Math.min(target.unpackedUnits, 1))));
+      setPackLengthCm('100');
+      setPackWidthCm('60');
+      setPackHeightCm('100');
     }
-    setPackUnits(
-      String(
-        Math.max(
-          1,
-          Math.min(target.unpackedUnits, preferred?.unitsCapacity ?? 1)
-        )
-      )
-    );
     setPackFormOpen(true);
     void fetchBoxTypes().catch(() => undefined);
   };
 
   const changePackProduct = (key: string) => {
     setPackProductKey(key);
+    setCreatingBoxType(false);
     const summary = packableSummaries.find((item) => item.key === key);
-    const boxType =
-      activeBoxTypes.find((item) => item.id === packBoxTypeId) ??
-      activeBoxTypes.find((item) => item.kind === 'BOX') ??
-      activeBoxTypes[0];
-    if (summary && boxType) {
-      setPackBoxTypeId(boxType.id);
-      setPackUnits(
-        String(Math.max(1, Math.min(summary.unpackedUnits, boxType.unitsCapacity)))
-      );
+    if (!summary) return;
+    const configs = boxTypesForProduct(activeBoxTypes, summary.product);
+    const preferred = configs.find((boxType) => boxType.isDefault) ?? configs[0] ?? null;
+    if (preferred) {
+      applyBoxTypeToForm(preferred, summary.unpackedUnits);
+    } else {
+      setPackBoxTypeId('');
+      setPackUnits(String(Math.max(1, Math.min(summary.unpackedUnits, 1))));
+      setPackLengthCm('100');
+      setPackWidthCm('60');
+      setPackHeightCm('100');
     }
   };
 
   const changePackBoxType = (id: string) => {
-    setPackBoxTypeId(id);
-    const summary = packableSummaries.find(
-      (item) => item.key === packProductKey
-    );
-    const boxType = activeBoxTypes.find((item) => item.id === id);
-    if (summary && boxType) {
-      setPackUnits(
-        String(Math.max(1, Math.min(summary.unpackedUnits, boxType.unitsCapacity)))
+    const boxType = packBoxTypes.find((item) => item.id === id);
+    if (!boxType || !targetSummary) return;
+    applyBoxTypeToForm(boxType, targetSummary.unpackedUnits);
+  };
+
+  const startCreateBoxTypeForProduct = () => {
+    if (!targetSummary) return;
+    const remaining = targetSummary.unpackedUnits;
+    setNewBoxName(`Caja ${targetSummary.product.name}`);
+    setNewBoxKind('BOX');
+    setNewBoxUnitsCapacity(String(Math.max(1, Math.min(remaining, 4))));
+    setNewBoxLengthCm('100');
+    setNewBoxWidthCm('60');
+    setNewBoxHeightCm('100');
+    setCreatingBoxType(true);
+  };
+
+  const handleCreateBoxTypeForProduct = async () => {
+    if (!targetSummary || creatingBoxSaving) return;
+    const product = targetSummary.product;
+    if (!product.variantId && !product.sku) {
+      toast.error('El producto no tiene una variante asociada.');
+      return;
+    }
+    const name = newBoxName.trim();
+    const lengthCm = Math.round(Number(newBoxLengthCm));
+    const widthCm = Math.round(Number(newBoxWidthCm));
+    const heightCm = Math.round(Number(newBoxHeightCm));
+    const capacity = Math.round(Number(newBoxUnitsCapacity));
+    if (!name) {
+      toast.error('Ingresa un nombre para la caja.');
+      return;
+    }
+    if (
+      !Number.isFinite(lengthCm) ||
+      !Number.isFinite(widthCm) ||
+      !Number.isFinite(heightCm) ||
+      lengthCm < 1 ||
+      widthCm < 1 ||
+      heightCm < 1
+    ) {
+      toast.error('Ingresa medidas válidas en centímetros.');
+      return;
+    }
+    if (newBoxKind !== 'UNIT' && (!Number.isFinite(capacity) || capacity < 1)) {
+      toast.error('Ingresa cuántas unidades suele llevar esta caja.');
+      return;
+    }
+    setCreatingBoxSaving(true);
+    try {
+      const created = await createBoxType({
+        variantId: product.variantId ?? undefined,
+        variantSku: product.sku || undefined,
+        name,
+        kind: newBoxKind,
+        lengthCm,
+        widthCm,
+        heightCm,
+        unitsCapacity: newBoxKind === 'UNIT' ? 1 : capacity,
+        isDefault: true,
+      });
+      applyBoxTypeToForm(created, targetSummary.unpackedUnits);
+      setCreatingBoxType(false);
+      toast.success('Caja creada para el producto.');
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, 'No se pudo crear la caja del producto.')
       );
+    } finally {
+      setCreatingBoxSaving(false);
     }
   };
 
@@ -378,6 +521,20 @@ export function LocationDetailSheet({
       );
       return;
     }
+    const lengthCm = Math.round(Number(packLengthCm));
+    const widthCm = Math.round(Number(packWidthCm));
+    const heightCm = Math.round(Number(packHeightCm));
+    if (
+      !Number.isFinite(lengthCm) ||
+      !Number.isFinite(widthCm) ||
+      !Number.isFinite(heightCm) ||
+      lengthCm < 1 ||
+      widthCm < 1 ||
+      heightCm < 1
+    ) {
+      toast.error('Ingresa medidas válidas en centímetros para esta caja.');
+      return;
+    }
     const product = targetSummary.product;
     if (!product.variantId && !product.sku) {
       toast.error('El producto no tiene una variante asociada.');
@@ -391,13 +548,16 @@ export function LocationDetailSheet({
         productName: product.name,
         boxTypeId: selectedBoxType.id,
         units,
+        lengthCm,
+        widthCm,
+        heightCm,
       });
       toast.success(
         `${KIND_LABEL[selectedBoxType.kind]} registrada en ${location.code}.`,
         {
           description: `${selectedBoxType.name} · ${units} ${
             units === 1 ? 'unidad' : 'unidades'
-          }`,
+          } · ${lengthCm}×${widthCm}×${heightCm} cm`,
         }
       );
       setPackFormOpen(false);
@@ -613,7 +773,7 @@ export function LocationDetailSheet({
                       className="h-8 gap-1.5 px-2 text-xs text-gray-600 dark:text-slate-300"
                     >
                       <Boxes className="h-3.5 w-3.5" />
-                      Tipos de cajas
+                      Cajas por producto
                     </Button>
                   )}
                   <Button
@@ -659,10 +819,14 @@ export function LocationDetailSheet({
                     <p className="text-xs text-gray-500 dark:text-slate-400">
                       Todas las unidades de esta ubicación ya están empaquetadas.
                     </p>
-                  ) : !boxTypesLoaded || activeBoxTypes.length === 0 ? (
+                  ) : !boxTypesLoaded ? (
+                    <div className="flex items-center gap-2 py-2 text-xs text-gray-500 dark:text-slate-400">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Cargando cajas de los productos...
+                    </div>
+                  ) : !targetSummary ? (
                     <p className="text-xs text-gray-500 dark:text-slate-400">
-                      No hay tipos de cajas activos. Crea o activa uno en
-                      &ldquo;Tipos de cajas&rdquo;.
+                      Selecciona un producto para empaquetar.
                     </p>
                   ) : (
                     <>
@@ -692,96 +856,359 @@ export function LocationDetailSheet({
                           ))}
                         </select>
                       </div>
-                      <div>
-                        <label
-                          htmlFor="pack-box-type"
-                          className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-slate-300"
-                        >
-                          Tipo de empaque
-                        </label>
-                        <select
-                          id="pack-box-type"
-                          value={packBoxTypeId}
-                          onChange={(event) =>
-                            changePackBoxType(event.target.value)
-                          }
-                          className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        >
-                          {activeBoxTypes.map((boxType) => (
-                            <option key={boxType.id} value={boxType.id}>
-                              {boxType.name} · {KIND_LABEL[boxType.kind]} ·{' '}
-                              {boxType.lengthCm}×{boxType.widthCm}×
-                              {boxType.heightCm} cm · hasta{' '}
-                              {boxType.unitsCapacity} uds
-                            </option>
-                          ))}
-                        </select>
-                        {selectedBoxType && (
-                          <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
-                            Volumen por empaque: {selectedBoxType.volumeM3} m³
-                            {selectedBoxType.maxWeightKg !== null
-                              ? ` · Peso máx. ${selectedBoxType.maxWeightKg} kg`
-                              : ''}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-end gap-2">
-                        <div className="flex-1">
-                          <label
-                            htmlFor="pack-units"
-                            className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-slate-300"
-                          >
-                            Unidades a empaquetar
-                          </label>
-                          <Input
-                            id="pack-units"
-                            type="number"
-                            min={1}
-                            max={targetSummary?.unpackedUnits ?? 1}
-                            value={packUnits}
-                            onChange={(event) =>
-                              setPackUnits(event.target.value)
-                            }
-                            className="h-9 text-xs"
-                          />
+
+                      {creatingBoxType ? (
+                        <div className="space-y-2.5 rounded-lg border border-blue-200 bg-white p-3 dark:border-blue-500/30 dark:bg-slate-900">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-semibold text-gray-800 dark:text-slate-100">
+                              Nueva caja para {targetSummary.product.name}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setCreatingBoxType(false)}
+                              className="flex h-6 w-6 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800"
+                              aria-label="Cancelar nueva caja"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="new-box-name"
+                              className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-slate-300"
+                            >
+                              Nombre de la caja
+                            </label>
+                            <Input
+                              id="new-box-name"
+                              value={newBoxName}
+                              onChange={(event) =>
+                                setNewBoxName(event.target.value)
+                              }
+                              placeholder="Ej. Caja silla x3"
+                              className="h-8 text-xs"
+                              maxLength={80}
+                            />
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label
+                                htmlFor="new-box-kind"
+                                className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-slate-300"
+                              >
+                                Tipo
+                              </label>
+                              <select
+                                id="new-box-kind"
+                                value={newBoxKind}
+                                onChange={(event) => {
+                                  const kind = event.target
+                                    .value as BoxTypeKind;
+                                  setNewBoxKind(kind);
+                                  if (kind === 'UNIT') {
+                                    setNewBoxUnitsCapacity('1');
+                                  }
+                                }}
+                                className="h-8 w-full rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                              >
+                                <option value="BOX">Caja</option>
+                                <option value="STACK">Grupo apilado</option>
+                                <option value="UNIT">Unidad sin embalaje</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="new-box-capacity"
+                                className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-slate-300"
+                              >
+                                Unidades sugeridas
+                              </label>
+                              <Input
+                                id="new-box-capacity"
+                                type="number"
+                                min={1}
+                                max={1000}
+                                disabled={newBoxKind === 'UNIT'}
+                                value={
+                                  newBoxKind === 'UNIT'
+                                    ? '1'
+                                    : newBoxUnitsCapacity
+                                }
+                                onChange={(event) =>
+                                  setNewBoxUnitsCapacity(event.target.value)
+                                }
+                                className="h-8 text-xs disabled:bg-gray-50"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <p className="mb-1 text-[11px] font-medium text-gray-600 dark:text-slate-300">
+                              Medidas de la caja (cm)
+                            </p>
+                            <div className="grid grid-cols-3 gap-2">
+                              <Input
+                                aria-label="Largo en centímetros"
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={newBoxLengthCm}
+                                onChange={(event) =>
+                                  setNewBoxLengthCm(event.target.value)
+                                }
+                                placeholder="Largo"
+                                className="h-8 text-xs"
+                              />
+                              <Input
+                                aria-label="Ancho en centímetros"
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={newBoxWidthCm}
+                                onChange={(event) =>
+                                  setNewBoxWidthCm(event.target.value)
+                                }
+                                placeholder="Ancho"
+                                className="h-8 text-xs"
+                              />
+                              <Input
+                                aria-label="Alto en centímetros"
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={newBoxHeightCm}
+                                onChange={(event) =>
+                                  setNewBoxHeightCm(event.target.value)
+                                }
+                                placeholder="Alto"
+                                className="h-8 text-xs"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setCreatingBoxType(false)}
+                              className="h-8 text-xs"
+                            >
+                              Cancelar
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => void handleCreateBoxTypeForProduct()}
+                              disabled={creatingBoxSaving}
+                              className="h-8 gap-1.5 bg-blue-600 px-3 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                            >
+                              {creatingBoxSaving ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Plus className="h-3.5 w-3.5" />
+                              )}
+                              Guardar caja
+                            </Button>
+                          </div>
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setPackFormOpen(false)}
-                          className="h-9 text-xs"
-                        >
-                          Cancelar
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => void handleAddPackage()}
-                          disabled={
-                            packSaving ||
-                            !targetSummary ||
-                            !selectedBoxType ||
-                            Number(packUnits) < 1
-                          }
-                          className="h-9 gap-1.5 bg-blue-600 px-3 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-                        >
-                          {packSaving ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
+                      ) : packBoxTypes.length === 0 ? (
+                        <div className="rounded-lg border border-dashed border-gray-300 bg-white px-3 py-3 text-center dark:border-slate-600 dark:bg-slate-900">
+                          <p className="text-[11px] text-gray-600 dark:text-slate-300">
+                            Este producto aún no tiene cajas configuradas.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={startCreateBoxTypeForProduct}
+                            className="mt-2 h-8 gap-1.5 text-xs"
+                          >
                             <Plus className="h-3.5 w-3.5" />
+                            Crear caja para este producto
+                          </Button>
+                        </div>
+                      ) : (
+                        <>
+                          <div>
+                            <div className="mb-1 flex items-center justify-between gap-2">
+                              <label
+                                htmlFor="pack-box-type"
+                                className="block text-[11px] font-medium text-gray-600 dark:text-slate-300"
+                              >
+                                Caja del producto
+                              </label>
+                              <button
+                                type="button"
+                                onClick={startCreateBoxTypeForProduct}
+                                className="text-[11px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                              >
+                                + Nueva caja
+                              </button>
+                            </div>
+                            <select
+                              id="pack-box-type"
+                              value={packBoxTypeId}
+                              onChange={(event) =>
+                                changePackBoxType(event.target.value)
+                              }
+                              className="h-9 w-full rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            >
+                              {packBoxTypes.map((boxType) => (
+                                <option key={boxType.id} value={boxType.id}>
+                                  {boxType.name} · {KIND_LABEL[boxType.kind]} ·{' '}
+                                  {boxType.lengthCm}×{boxType.widthCm}×
+                                  {boxType.heightCm} cm · sugerido{' '}
+                                  {boxType.unitsCapacity}{' '}
+                                  {boxType.unitsCapacity === 1
+                                    ? 'ud'
+                                    : 'uds'}
+                                </option>
+                              ))}
+                            </select>
+                            {selectedBoxType && (
+                              <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
+                                {selectedBoxType.description.trim() ||
+                                  'Puedes ajustar las unidades y medidas para esta caja en particular.'}
+                                {selectedBoxType.maxWeightKg !== null
+                                  ? ` · Peso máx. ${selectedBoxType.maxWeightKg} kg`
+                                  : ''}
+                              </p>
+                            )}
+                          </div>
+
+                          {selectedBoxType && (
+                            <>
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <div>
+                                  <label
+                                    htmlFor="pack-units"
+                                    className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-slate-300"
+                                  >
+                                    Unidades en esta caja
+                                  </label>
+                                  <Input
+                                    id="pack-units"
+                                    type="number"
+                                    min={1}
+                                    max={targetSummary.unpackedUnits}
+                                    value={packUnits}
+                                    onChange={(event) =>
+                                      setPackUnits(event.target.value)
+                                    }
+                                    className="h-9 text-xs"
+                                  />
+                                  <p className="mt-1 text-[10px] text-gray-500 dark:text-slate-400">
+                                    Sugerido: {selectedBoxType.unitsCapacity} ·
+                                    Sin empaquetar:{' '}
+                                    {targetSummary.unpackedUnits}
+                                  </p>
+                                </div>
+                                <div>
+                                  <p className="mb-1 text-[11px] font-medium text-gray-600 dark:text-slate-300">
+                                    Volumen de esta caja
+                                  </p>
+                                  <div className="flex h-9 items-center rounded-md border border-gray-200 bg-gray-50 px-2.5 text-xs font-medium text-gray-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+                                    {packVolume} m³
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div>
+                                <p className="mb-1 text-[11px] font-medium text-gray-600 dark:text-slate-300">
+                                  Medidas de esta caja (cm)
+                                </p>
+                                <div className="grid grid-cols-3 gap-2">
+                                  <Input
+                                    aria-label="Largo en centímetros"
+                                    type="number"
+                                    min={1}
+                                    max={500}
+                                    value={packLengthCm}
+                                    onChange={(event) =>
+                                      setPackLengthCm(event.target.value)
+                                    }
+                                    placeholder="Largo"
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    aria-label="Ancho en centímetros"
+                                    type="number"
+                                    min={1}
+                                    max={500}
+                                    value={packWidthCm}
+                                    onChange={(event) =>
+                                      setPackWidthCm(event.target.value)
+                                    }
+                                    placeholder="Ancho"
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    aria-label="Alto en centímetros"
+                                    type="number"
+                                    min={1}
+                                    max={500}
+                                    value={packHeightCm}
+                                    onChange={(event) =>
+                                      setPackHeightCm(event.target.value)
+                                    }
+                                    placeholder="Alto"
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                                <p className="mt-1 text-[10px] text-gray-500 dark:text-slate-400">
+                                  Se guardan con esta caja; no cambian la
+                                  configuración del producto.
+                                </p>
+                              </div>
+
+                              <div className="flex items-center justify-end gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setPackFormOpen(false)}
+                                  className="h-9 text-xs"
+                                >
+                                  Cancelar
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() => void handleAddPackage()}
+                                  disabled={
+                                    packSaving ||
+                                    Number(packUnits) < 1 ||
+                                    Number(packLengthCm) < 1 ||
+                                    Number(packWidthCm) < 1 ||
+                                    Number(packHeightCm) < 1
+                                  }
+                                  className="h-9 gap-1.5 bg-blue-600 px-3 text-xs text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                                >
+                                  {packSaving ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Plus className="h-3.5 w-3.5" />
+                                  )}
+                                  Empaquetar
+                                </Button>
+                              </div>
+                              <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                                Quedarán{' '}
+                                {Math.max(
+                                  0,
+                                  targetSummary.unpackedUnits -
+                                    (Number(packUnits) || 0)
+                                )}{' '}
+                                {targetSummary.unpackedUnits -
+                                  (Number(packUnits) || 0) ===
+                                1
+                                  ? 'unidad sin empaquetar'
+                                  : 'unidades sin empaquetar'}{' '}
+                                de este producto. El código se genera
+                                automáticamente.
+                              </p>
+                            </>
                           )}
-                          Empaquetar
-                        </Button>
-                      </div>
-                      {targetSummary && selectedBoxType && (
-                        <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                          Quedarán {Math.max(0, targetSummary.unpackedUnits - (Number(packUnits) || 0))}{' '}
-                          {targetSummary.unpackedUnits - (Number(packUnits) || 0) === 1
-                            ? 'unidad sin empaquetar'
-                            : 'unidades sin empaquetar'}{' '}
-                          de este producto. El código se genera automáticamente.
-                        </p>
+                        </>
                       )}
                     </>
                   )}

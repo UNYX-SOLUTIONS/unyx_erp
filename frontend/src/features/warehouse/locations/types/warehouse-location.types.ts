@@ -52,11 +52,21 @@ export interface BoxType {
   unitsCapacity: number;
   color: string | null;
   isActive: boolean;
+  isDefault: boolean;
   sortOrder: number;
   packagesCount: number;
+  variantId: string;
+  variantSku: string;
+  variantName: string;
+  productId: string;
+  productName: string;
+  productSku: string;
+  productImageUrl: string | null;
 }
 
 export interface BoxTypeInput {
+  variantId?: string;
+  variantSku?: string;
   code?: string;
   name: string;
   description?: string;
@@ -68,6 +78,7 @@ export interface BoxTypeInput {
   unitsCapacity: number;
   color?: string;
   isActive?: boolean;
+  isDefault?: boolean;
   sortOrder?: number;
 }
 
@@ -156,5 +167,8 @@ export interface CreateLocationPackageInput {
   boxTypeId: string;
   code?: string;
   units: number;
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
   notes?: string;
 }
