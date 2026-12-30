@@ -881,6 +881,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
       setOrder(updated);
       void queryClient.invalidateQueries({ queryKey: ['orders'] });
       toast.success('Preparación finalizada. Orden lista para despacho.');
+      router.push('/operations/logistics/control-center?tab=to-schedule');
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'No se pudo finalizar la preparación.'));
     } finally {

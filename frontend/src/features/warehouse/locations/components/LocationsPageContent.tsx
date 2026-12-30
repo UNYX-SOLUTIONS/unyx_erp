@@ -1188,6 +1188,8 @@ export function LocationsPageContent({
         }}
         mode={editingLocation ? 'edit' : 'create'}
         location={editingLocation}
+        defaultWarehouseCode={warehouseFilter}
+        defaultZone={zoneFilter}
       />
 
       {qrTarget && (

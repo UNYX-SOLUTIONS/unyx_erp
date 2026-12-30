@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,7 +11,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { cn } from '@/lib/utils';
+import { cn, getApiErrorMessage } from '@/lib/utils';
 import { useLocationStore } from '../stores/location-store';
 import { useRackLayoutStore } from '../stores/rack-layout-store';
 import {
@@ -21,12 +20,12 @@ import {
   getRackTotalCapacity,
   getZonePrefix,
   normalizeRackCode,
-  pad2,
   rackMetaKey,
   sortRackLevels,
   type RackLevelMeta,
   type RackMeta,
 } from '../utils/rack-meta';
+import { RackFrontalEditor } from './RackFrontalEditor';
 
 interface Props {
   open: boolean;
@@ -80,6 +79,7 @@ export function RackFormSheet({
   onSaved,
 }: Props) {
   const locations = useLocationStore((state) => state.locations);
+  const addLocation = useLocationStore((state) => state.addLocation);
   const upsertRack = useRackLayoutStore((state) => state.upsertRack);
   const initializedRef = useRef<string | null>(null);
 
@@ -92,6 +92,8 @@ export function RackFormSheet({
   const [levels, setLevels] = useState<RackLevelMeta[]>(
     defaultCreateLevels()
   );
+  const [lockedLevelCodes, setLockedLevelCodes] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -104,19 +106,20 @@ export function RackFormSheet({
     }
     initializedRef.current = key;
     if (mode === 'edit' && initialRack) {
+      const sorted =
+        initialRack.levels.length > 0
+          ? sortRackLevels(initialRack.levels, true).map((level) => ({
+              ...level,
+            }))
+          : defaultCreateLevels();
       setRackCode(normalizeRackCode(initialRack.rack));
       setName(initialRack.name);
       setObservations(initialRack.observations);
       setStatus(initialRack.status);
       setWidth(initialRack.width);
       setDepth(initialRack.depth);
-      setLevels(
-        initialRack.levels.length > 0
-          ? sortRackLevels(initialRack.levels, true).map((level) => ({
-              ...level,
-            }))
-          : defaultCreateLevels()
-      );
+      setLevels(sorted);
+      setLockedLevelCodes(sorted.map((level) => level.level));
       return;
     }
     setRackCode(nextRackCode(existingRackCodes));
@@ -126,7 +129,23 @@ export function RackFormSheet({
     setWidth(4);
     setDepth(1.5);
     setLevels(defaultCreateLevels());
+    setLockedLevelCodes([]);
   }, [existingRackCodes, initialRack, mode, open]);
+
+  const lockedLevelsSet = useMemo(
+    () => new Set(lockedLevelCodes),
+    [lockedLevelCodes]
+  );
+
+  const existingCodesInWarehouse = useMemo(
+    () =>
+      new Set(
+        locations
+          .filter((loc) => loc.warehouseCode === warehouseCode)
+          .map((loc) => loc.code.toUpperCase())
+      ),
+    [locations, warehouseCode]
+  );
 
   const prefix = useMemo(
     () => getZonePrefix(zone, locations, warehouseCode),
@@ -198,8 +217,8 @@ export function RackFormSheet({
     );
   };
 
-  const handleSubmit = () => {
-    if (!canSubmit) {
+  const handleSubmit = async () => {
+    if (!canSubmit || saving) {
       if (duplicate) {
         toast.error('Ya existe un rack con ese código en la zona.');
       }
@@ -207,25 +226,75 @@ export function RackFormSheet({
     }
     const metaLevels = sortRackLevels(levels, true);
     if (mode === 'edit' && initialRack) {
-      const meta: RackMeta = {
-        ...initialRack,
-        key: rackMetaKey(warehouseCode, zone, normalizedRack),
-        warehouseCode,
-        zone,
-        rack: normalizedRack,
-        name: name.trim(),
-        observations: observations.trim(),
-        status,
-        width,
-        depth,
-        levels: metaLevels,
-      };
-      upsertRack(meta);
-      onSaved?.(meta);
-      toast.success('Rack actualizado correctamente.', {
-        description: `Rack ${formatRackLabel(normalizedRack)} · ${meta.width} × ${meta.depth} m.`,
-      });
-      onOpenChange(false);
+      const addedLevels = metaLevels.filter(
+        (level) => !lockedLevelsSet.has(level.level)
+      );
+      setSaving(true);
+      try {
+        let createdLocations = 0;
+        const knownCodes = new Set(existingCodesInWarehouse);
+        for (const level of addedLevels) {
+          const slotCount = Math.max(1, Math.trunc(level.slots));
+          for (let slotIndex = 0; slotIndex < slotCount; slotIndex += 1) {
+            const code = buildRackLocationCode(
+              prefix,
+              normalizedRack,
+              level.level,
+              slotCount > 1 ? slotIndex : null,
+              slotCount
+            );
+            if (knownCodes.has(code.toUpperCase())) {
+              continue;
+            }
+            const slotName =
+              slotCount > 1
+                ? `Nivel ${level.level} · Posición ${String.fromCharCode(65 + slotIndex)}`
+                : `Nivel ${level.level}`;
+            await addLocation({
+              warehouseCode,
+              warehouseCity,
+              type: 'RACK',
+              zone,
+              rack: normalizedRack,
+              level: level.level,
+              code,
+              name: slotName,
+              observations: observations.trim(),
+            });
+            knownCodes.add(code.toUpperCase());
+            createdLocations += 1;
+          }
+        }
+
+        const meta: RackMeta = {
+          ...initialRack,
+          key: rackMetaKey(warehouseCode, zone, normalizedRack),
+          warehouseCode,
+          zone,
+          rack: normalizedRack,
+          name: name.trim(),
+          observations: observations.trim(),
+          status,
+          width,
+          depth,
+          levels: metaLevels,
+        };
+        upsertRack(meta);
+        onSaved?.(meta);
+        toast.success('Rack actualizado correctamente.', {
+          description:
+            createdLocations > 0
+              ? `Rack ${formatRackLabel(normalizedRack)} · Se agregaron ${createdLocations} ${createdLocations === 1 ? 'ubicación nueva' : 'ubicaciones nuevas'}.`
+              : `Rack ${formatRackLabel(normalizedRack)} · ${meta.width} × ${meta.depth} m.`,
+        });
+        onOpenChange(false);
+      } catch (error) {
+        toast.error(
+          getApiErrorMessage(error, 'No se pudieron guardar los nuevos niveles del rack.')
+        );
+      } finally {
+        setSaving(false);
+      }
       return;
     }
     const meta: RackMeta = {
@@ -247,8 +316,6 @@ export function RackFormSheet({
     });
     onOpenChange(false);
   };
-
-  const visibleLevels = [...levels].reverse();
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -407,152 +474,18 @@ export function RackFormSheet({
             </div>
           </section>
 
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-                3. Editor frontal del rack
-              </p>
-              {mode === 'create' && (
-                <button
-                  type="button"
-                  onClick={addLevel}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 text-sm font-medium text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400 dark:hover:bg-slate-800"
-                >
-                  <Plus className="h-4 w-4" />
-                  Agregar nivel
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-2 rounded-xl border border-gray-200 bg-slate-50/50 p-3 dark:border-slate-700 dark:bg-slate-800/30">
-              {visibleLevels.map((level) => {
-                const slotCount = Math.max(1, level.slots);
-                return (
-                  <div
-                    key={level.level}
-                    className="rounded-lg border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="w-16 shrink-0 text-sm font-semibold text-blue-700 dark:text-blue-300">
-                        Nivel {pad2(level.level)}
-                      </span>
-                      <label className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-slate-400">
-                        Alt
-                        <input
-                          type="number"
-                          min={0.1}
-                          max={5}
-                          step={0.05}
-                          value={level.height}
-                          onChange={(event) =>
-                            updateLevel(level.level, {
-                              height: Number(event.target.value) || 0,
-                            })
-                          }
-                          className="h-9 w-20 rounded-md border border-gray-200 bg-white px-2 text-center text-sm text-gray-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        />
-                        m
-                      </label>
-                      <label className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-slate-400">
-                        Máx
-                        <input
-                          type="number"
-                          min={0}
-                          step={10}
-                          value={level.maxWeight}
-                          onChange={(event) =>
-                            updateLevel(level.level, {
-                              maxWeight: Number(event.target.value) || 0,
-                            })
-                          }
-                          className="h-9 w-20 rounded-md border border-gray-200 bg-white px-2 text-center text-sm text-gray-800 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        />
-                        kg
-                      </label>
-                      <span className="ml-auto flex items-center gap-1.5">
-                        {mode === 'create' ? (
-                          <span className="flex h-9 items-center overflow-hidden rounded-md border border-gray-200 dark:border-slate-700">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateLevel(level.level, {
-                                  slots: Math.max(1, slotCount - 1),
-                                })
-                              }
-                              aria-label={`Disminuir posiciones del nivel ${level.level}`}
-                              className="flex h-9 w-9 items-center justify-center text-gray-600 hover:bg-gray-50 dark:text-slate-300 dark:hover:bg-slate-800"
-                            >
-                              <Minus className="h-4 w-4" />
-                            </button>
-                            <span className="w-8 text-center text-sm font-semibold text-gray-800 dark:text-slate-200">
-                              {slotCount}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateLevel(level.level, {
-                                  slots: Math.min(4, slotCount + 1),
-                                })
-                              }
-                              aria-label={`Aumentar posiciones del nivel ${level.level}`}
-                              className="flex h-9 w-9 items-center justify-center text-gray-600 hover:bg-gray-50 dark:text-slate-300 dark:hover:bg-slate-800"
-                            >
-                              <Plus className="h-4 w-4" />
-                            </button>
-                          </span>
-                        ) : (
-                          <span className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-500 dark:border-slate-700 dark:text-slate-400">
-                            {slotCount}{' '}
-                            {slotCount === 1 ? 'posición' : 'posiciones'}
-                          </span>
-                        )}
-                        {mode === 'create' && levels.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => removeLevel(level.level)}
-                            aria-label={`Eliminar nivel ${level.level}`}
-                            className="flex h-9 w-9 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
-                      </span>
-                    </div>
-                    <div
-                      className="mt-2 grid gap-2"
-                      style={{
-                        gridTemplateColumns: `repeat(${slotCount}, minmax(0, 1fr))`,
-                      }}
-                    >
-                      {Array.from({ length: slotCount }).map(
-                        (_, slotIndex) => (
-                          <div
-                            key={slotIndex}
-                            className="rounded-md border border-blue-100 bg-blue-50/50 px-2 py-2 text-center dark:border-blue-500/20 dark:bg-blue-500/5"
-                          >
-                            <p className="font-mono text-xs font-semibold text-gray-700 dark:text-slate-200">
-                              {buildRackLocationCode(
-                                prefix,
-                                normalizedRack || '01',
-                                level.level,
-                                slotCount > 1 ? slotIndex : null,
-                                slotCount
-                              )}
-                            </p>
-                            <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">
-                              {slotCount > 1
-                                ? 'Posición'
-                                : 'Ubicación completa'}
-                            </p>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <RackFrontalEditor
+            title="3. Editor frontal del rack"
+            prefix={prefix}
+            rackCode={normalizedRack || '01'}
+            rackWidth={width}
+            levels={levels}
+            lockedLevels={mode === 'edit' ? lockedLevelsSet : undefined}
+            existingLocationCodes={existingCodesInWarehouse}
+            onAddLevel={addLevel}
+            onUpdateLevel={updateLevel}
+            onRemoveLevel={removeLevel}
+          />
 
           <section className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
@@ -624,11 +557,15 @@ export function RackFormSheet({
             Cancelar
           </Button>
           <Button
-            onClick={handleSubmit}
-            disabled={!canSubmit}
+            onClick={() => void handleSubmit()}
+            disabled={!canSubmit || saving}
             className="h-10 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 disabled:opacity-50 dark:text-slate-100"
           >
-            {mode === 'edit' ? 'Guardar cambios' : 'Agregar rack'}
+            {saving
+              ? 'Guardando...'
+              : mode === 'edit'
+                ? 'Guardar cambios'
+                : 'Agregar rack'}
           </Button>
         </div>
       </SheetContent>

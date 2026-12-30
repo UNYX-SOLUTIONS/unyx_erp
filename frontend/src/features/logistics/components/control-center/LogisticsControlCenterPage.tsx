@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { CalendarPlus, Truck, Warehouse } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -53,6 +54,8 @@ function cnProfileButton(active: boolean): string {
 }
 
 export function LogisticsControlCenterPage() {
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
   const activeCompanyId = useAuthStore((state) => state.company?.id ?? null);
   const { warehouses: companyWarehouses } = useInventoryWarehouses();
   const dispatches = useControlCenterStore((state) => state.dispatches);
@@ -79,10 +82,19 @@ export function LogisticsControlCenterPage() {
   const [warehouse, setWarehouse] = useState('all');
   const [team, setTeam] = useState('all');
   const [search, setSearch] = useState('');
-  const [panelTab, setPanelTab] = useState<PanelTab>('deliveries');
+  const [panelTab, setPanelTab] = useState<PanelTab>(() =>
+    requestedTab === 'to-schedule' ? 'to-schedule' : 'deliveries'
+  );
   const [profile, setProfile] = useState<LogisticsProfile>('warehouse');
-  const hasAutoSelectedTabRef = useRef(false);
+  const hasAutoSelectedTabRef = useRef(requestedTab === 'to-schedule');
   const canSchedule = profile === 'warehouse';
+
+  useEffect(() => {
+    if (requestedTab === 'to-schedule' || requestedTab === 'deliveries') {
+      setPanelTab(requestedTab);
+      hasAutoSelectedTabRef.current = true;
+    }
+  }, [requestedTab]);
 
   useEffect(() => {
     try {
@@ -117,7 +129,9 @@ export function LogisticsControlCenterPage() {
   }, [activeCompanyId, syncCompletedPickingOrders]);
 
   useEffect(() => {
-    hasAutoSelectedTabRef.current = false;
+    if (requestedTab !== 'to-schedule' && requestedTab !== 'deliveries') {
+      hasAutoSelectedTabRef.current = false;
+    }
     void loadCompletedOrders();
     const handleFocus = () => void loadCompletedOrders();
     const handleVisibility = () => {
@@ -131,7 +145,7 @@ export function LogisticsControlCenterPage() {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [loadCompletedOrders]);
+  }, [loadCompletedOrders, requestedTab]);
 
   useEffect(() => {
     if (hasAutoSelectedTabRef.current || dispatches.length === 0) {

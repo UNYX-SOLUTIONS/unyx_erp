@@ -28,19 +28,26 @@ import type {
   WarehouseLocationItem,
 } from '../types/warehouse-location.types';
 import {
+  buildRackLocationCode,
+  findFreeLayoutPosition,
+  formatRackLabel,
   getLocationDimensions,
+  getZonePrefix,
   normalizeRackCode,
   rackMetaKey,
   sortRackLevels,
   type RackLevelMeta,
   type RackMeta,
 } from '../utils/rack-meta';
+import { RackFrontalEditor } from './RackFrontalEditor';
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   mode: 'create' | 'edit';
   location?: WarehouseLocationItem | null;
+  defaultWarehouseCode?: string | null;
+  defaultZone?: string | null;
 }
 
 const FALLBACK_WAREHOUSES = [
@@ -154,11 +161,44 @@ function FieldLabel({
 const fieldClass =
   'h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none transition-colors focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
 
+function defaultCreateRackLevels(): RackLevelMeta[] {
+  return [
+    { level: '01', height: 1.2, maxWeight: 500, occupancyLimit: 100, slots: 1 },
+    { level: '02', height: 1, maxWeight: 500, occupancyLimit: 100, slots: 1 },
+    { level: '03', height: 0.8, maxWeight: 400, occupancyLimit: 100, slots: 1 },
+    { level: '04', height: 0.6, maxWeight: 300, occupancyLimit: 100, slots: 1 },
+  ];
+}
+
+function nextRackCodeForZone(
+  locations: WarehouseLocationItem[],
+  warehouseCode: string,
+  zone: string
+): string {
+  let max = 0;
+  for (const loc of locations) {
+    if (
+      loc.warehouseCode === warehouseCode &&
+      loc.zone === zone &&
+      loc.type === 'RACK' &&
+      loc.rack
+    ) {
+      const numeric = Number(normalizeRackCode(loc.rack).replace(/\D/g, ''));
+      if (Number.isFinite(numeric) && numeric > max) {
+        max = numeric;
+      }
+    }
+  }
+  return String(max + 1).padStart(2, '0');
+}
+
 export function LocationFormSheet({
   open,
   onOpenChange,
   mode,
   location,
+  defaultWarehouseCode,
+  defaultZone,
 }: Props) {
   const locations = useLocationStore((state) => state.locations);
   const addLocation = useLocationStore((state) => state.addLocation);
@@ -194,6 +234,10 @@ export function LocationFormSheet({
   const [dimHeight, setDimHeight] = useState(1);
   const [dimMaxWeight, setDimMaxWeight] = useState(500);
   const [dimOccupancyLimit, setDimOccupancyLimit] = useState(100);
+  const [rackLevels, setRackLevels] = useState<RackLevelMeta[]>(
+    defaultCreateRackLevels()
+  );
+  const [rackCodeTouched, setRackCodeTouched] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -213,6 +257,7 @@ export function LocationFormSheet({
       setLevel(location.level || '01');
       setCode(location.code);
       setCodeTouched(true);
+      setRackCodeTouched(true);
       setName(location.name);
       setObservations(location.observations);
       const storedMeta =
@@ -233,21 +278,34 @@ export function LocationFormSheet({
       setDimOccupancyLimit(dims.occupancyLimit);
       return;
     }
-    const defaultCode = warehouseList[0]?.code ?? 'GYE';
+    const preferredWarehouse =
+      defaultWarehouseCode &&
+      defaultWarehouseCode !== 'all' &&
+      warehouseList.some((w) => w.code === defaultWarehouseCode)
+        ? defaultWarehouseCode
+        : warehouseList[0]?.code ?? 'GYE';
+    const preferredZone =
+      defaultZone && defaultZone !== 'all' ? defaultZone : 'Zona A';
+    const suggestedRack = nextRackCodeForZone(
+      locations,
+      preferredWarehouse,
+      preferredZone
+    );
     const nextLevel = computeNextLevel(
       locations,
-      defaultCode,
+      preferredWarehouse,
       'RACK',
-      'Zona A',
-      '01'
+      preferredZone,
+      suggestedRack
     );
-    setWarehouseCode(defaultCode);
+    setWarehouseCode(preferredWarehouse);
     setType('RACK');
-    setZone('Zona A');
-    setRack('01');
+    setZone(preferredZone);
+    setRack(suggestedRack);
     setLevel(nextLevel);
-    setCode(buildCode('RACK', 'Zona A', '01', nextLevel));
+    setCode(buildCode('RACK', preferredZone, suggestedRack, nextLevel));
     setCodeTouched(false);
+    setRackCodeTouched(false);
     setName('');
     setObservations('');
     setDimWidth(4);
@@ -255,7 +313,17 @@ export function LocationFormSheet({
     setDimHeight(1);
     setDimMaxWeight(500);
     setDimOccupancyLimit(100);
-  }, [location, locations, mode, open, rackMetas, warehouseList]);
+    setRackLevels(defaultCreateRackLevels());
+  }, [
+    defaultWarehouseCode,
+    defaultZone,
+    location,
+    locations,
+    mode,
+    open,
+    rackMetas,
+    warehouseList,
+  ]);
 
   const zoneOptions = useMemo(() => {
     const zones = new Set<string>(ZONES);
@@ -270,6 +338,93 @@ export function LocationFormSheet({
     return Array.from(zones);
   }, [locations, location?.zone, warehouseCode]);
 
+  const isMultiLevelRackCreate = mode === 'create' && type === 'RACK';
+  const rackPrefix = useMemo(
+    () => getZonePrefix(zone, locations, warehouseCode),
+    [locations, warehouseCode, zone]
+  );
+  const normalizedRackInput = normalizeRackCode(rack);
+  const existingCodesInWarehouse = useMemo(
+    () =>
+      new Set(
+        locations
+          .filter((candidate) => candidate.warehouseCode === warehouseCode)
+          .map((candidate) => candidate.code.toUpperCase())
+      ),
+    [locations, warehouseCode]
+  );
+
+  const generatedRackSlots = useMemo(() => {
+    if (!isMultiLevelRackCreate || !normalizedRackInput) {
+      return [];
+    }
+    const sorted = sortRackLevels(rackLevels, true);
+    const items: Array<{
+      level: string;
+      slotIndex: number;
+      slotCount: number;
+      code: string;
+      name: string;
+      exists: boolean;
+    }> = [];
+    for (const lvl of sorted) {
+      const slotCount = Math.max(1, Math.trunc(lvl.slots));
+      for (let slotIndex = 0; slotIndex < slotCount; slotIndex += 1) {
+        const slotCode = buildRackLocationCode(
+          rackPrefix,
+          normalizedRackInput,
+          lvl.level,
+          slotCount > 1 ? slotIndex : null,
+          slotCount
+        );
+        const slotName =
+          slotCount > 1
+            ? `Nivel ${lvl.level} · Posición ${String.fromCharCode(65 + slotIndex)}`
+            : `Nivel ${lvl.level}`;
+        items.push({
+          level: lvl.level,
+          slotIndex,
+          slotCount,
+          code: slotCode,
+          name: slotName,
+          exists: existingCodesInWarehouse.has(slotCode.toUpperCase()),
+        });
+      }
+    }
+    return items;
+  }, [
+    existingCodesInWarehouse,
+    isMultiLevelRackCreate,
+    normalizedRackInput,
+    rackLevels,
+    rackPrefix,
+  ]);
+
+  const newRackSlots = useMemo(
+    () => generatedRackSlots.filter((slot) => !slot.exists),
+    [generatedRackSlots]
+  );
+  const rackTotalLevelsHeight = rackLevels.reduce(
+    (sum, lvl) => sum + Math.max(0, lvl.height),
+    0
+  );
+  const rackTotalCapacity =
+    Math.max(0, dimWidth) * Math.max(0, dimDepth) * rackTotalLevelsHeight;
+  const rackDimsValid =
+    dimWidth > 0 &&
+    dimWidth <= 12 &&
+    dimDepth > 0 &&
+    dimDepth <= 6 &&
+    rackLevels.length > 0 &&
+    rackLevels.every(
+      (lvl) =>
+        lvl.height > 0 &&
+        lvl.maxWeight >= 0 &&
+        lvl.occupancyLimit > 0 &&
+        lvl.occupancyLimit <= 100 &&
+        lvl.slots >= 1
+    );
+
   const trimmedCode = code.trim().toUpperCase();
   const duplicate = locations.some(
     (candidate) =>
@@ -277,26 +432,68 @@ export function LocationFormSheet({
       candidate.warehouseCode === warehouseCode &&
       candidate.code.toUpperCase() === trimmedCode
   );
-  const canSubmit =
-    Boolean(trimmedCode) &&
-    Boolean(level.trim()) &&
-    (type !== 'RACK' || Boolean(rack.trim())) &&
-    !duplicate;
+  const canSubmit = isMultiLevelRackCreate
+    ? Boolean(normalizedRackInput) && rackDimsValid && newRackSlots.length > 0
+    : Boolean(trimmedCode) &&
+      Boolean(level.trim()) &&
+      (type !== 'RACK' || Boolean(rack.trim())) &&
+      !duplicate;
   const levelLabel =
     type === 'RACK' ? 'Nivel' : type === 'FLOOR' ? 'Piso' : 'Número';
+
+  const addRackLevel = () => {
+    const maxLevel = rackLevels.reduce((max, lvl) => {
+      const numeric = Number(lvl.level);
+      return Number.isFinite(numeric) && numeric > max ? numeric : max;
+    }, 0);
+    setRackLevels((current) => [
+      ...current,
+      {
+        level: String(maxLevel + 1).padStart(2, '0'),
+        height: 1,
+        maxWeight: 500,
+        occupancyLimit: 100,
+        slots: 1,
+      },
+    ]);
+  };
+
+  const updateRackLevel = (
+    levelCode: string,
+    patch: Partial<RackLevelMeta>
+  ) => {
+    setRackLevels((current) =>
+      current.map((lvl) =>
+        lvl.level === levelCode ? { ...lvl, ...patch } : lvl
+      )
+    );
+  };
+
+  const removeRackLevel = (levelCode: string) => {
+    setRackLevels((current) =>
+      current.filter((lvl) => lvl.level !== levelCode)
+    );
+  };
 
   const changeWarehouse = (nextWarehouse: string) => {
     setWarehouseCode(nextWarehouse);
     if (mode === 'create') {
+      const effectiveRack =
+        type === 'RACK' && !rackCodeTouched
+          ? nextRackCodeForZone(locations, nextWarehouse, zone)
+          : rack;
+      if (type === 'RACK' && !rackCodeTouched) {
+        setRack(effectiveRack);
+      }
       const nextLevel = computeNextLevel(
         locations,
         nextWarehouse,
         type,
         zone,
-        rack
+        effectiveRack
       );
       setLevel(nextLevel);
-      setCode(buildCode(type, zone, rack, nextLevel));
+      setCode(buildCode(type, zone, effectiveRack, nextLevel));
       setCodeTouched(false);
     } else if (!codeTouched) {
       setCode(buildCode(type, zone, rack, level));
@@ -305,9 +502,14 @@ export function LocationFormSheet({
 
   const changeType = (nextType: LocationType) => {
     setType(nextType);
-    const effectiveRack = nextType === 'RACK' ? rack || '01' : rack;
-    if (nextType === 'RACK' && !rack) {
-      setRack('01');
+    const effectiveRack =
+      nextType === 'RACK'
+        ? mode === 'create' && !rackCodeTouched
+          ? nextRackCodeForZone(locations, warehouseCode, zone)
+          : rack || '01'
+        : rack;
+    if (nextType === 'RACK') {
+      setRack(effectiveRack);
     }
     if (mode === 'create') {
       const nextLevel = computeNextLevel(
@@ -328,15 +530,22 @@ export function LocationFormSheet({
   const changeZone = (nextZone: string) => {
     setZone(nextZone);
     if (mode === 'create') {
+      const effectiveRack =
+        type === 'RACK' && !rackCodeTouched
+          ? nextRackCodeForZone(locations, warehouseCode, nextZone)
+          : rack;
+      if (type === 'RACK' && !rackCodeTouched) {
+        setRack(effectiveRack);
+      }
       const nextLevel = computeNextLevel(
         locations,
         warehouseCode,
         type,
         nextZone,
-        rack
+        effectiveRack
       );
       setLevel(nextLevel);
-      setCode(buildCode(type, nextZone, rack, nextLevel));
+      setCode(buildCode(type, nextZone, effectiveRack, nextLevel));
       setCodeTouched(false);
     } else if (!codeTouched) {
       setCode(buildCode(type, nextZone, rack, level));
@@ -344,7 +553,8 @@ export function LocationFormSheet({
   };
 
   const changeRack = (nextRack: string) => {
-    setRack(nextRack);
+    setRack(nextRack.toUpperCase());
+    setRackCodeTouched(true);
     if (mode === 'create') {
       const nextLevel = computeNextLevel(
         locations,
@@ -370,12 +580,95 @@ export function LocationFormSheet({
 
   const handleSubmit = async () => {
     if (!canSubmit || submitting) {
-      if (duplicate) {
+      if (isMultiLevelRackCreate && newRackSlots.length === 0) {
+        toast.error(
+          'Todas las ubicaciones generadas para este rack ya existen en la bodega.'
+        );
+      } else if (duplicate) {
         toast.error('El código de ubicación ya existe en esta bodega.');
       }
       return;
     }
+
     const matchedWh = warehouseList.find((w) => w.code === warehouseCode);
+
+    if (isMultiLevelRackCreate) {
+      const normalizedRack = normalizedRackInput;
+      setSubmitting(true);
+      try {
+        let createdCount = 0;
+        for (const slot of newRackSlots) {
+          await addLocation({
+            ...(matchedWh?.id ? { warehouseId: matchedWh.id } : {}),
+            warehouseCode,
+            warehouseCity: cityFor(warehouseCode),
+            type: 'RACK',
+            zone,
+            rack: normalizedRack,
+            level: slot.level,
+            code: slot.code,
+            name: name.trim() ? `${name.trim()} · ${slot.name}` : slot.name,
+            observations: observations.trim(),
+          });
+          createdCount += 1;
+        }
+
+        const metaKey = rackMetaKey(warehouseCode, zone, normalizedRack);
+        const existingMeta = rackMetas[metaKey];
+        const widthValue = dimWidth > 0 ? dimWidth : 4;
+        const depthValue = dimDepth > 0 ? dimDepth : 1.5;
+        const mergedLevelsMap = new Map<string, RackLevelMeta>();
+        for (const existingLvl of existingMeta?.levels ?? []) {
+          mergedLevelsMap.set(existingLvl.level, existingLvl);
+        }
+        for (const lvl of rackLevels) {
+          mergedLevelsMap.set(lvl.level, lvl);
+        }
+        const mergedLevels = sortRackLevels(
+          Array.from(mergedLevelsMap.values()),
+          true
+        );
+        const sameZoneMetas = Object.values(rackMetas).filter(
+          (candidate) =>
+            candidate.warehouseCode === warehouseCode &&
+            candidate.zone === zone &&
+            candidate.key !== metaKey
+        );
+        const layout =
+          existingMeta?.layout ??
+          findFreeLayoutPosition(sameZoneMetas, widthValue, depthValue);
+
+        const meta: RackMeta = {
+          key: metaKey,
+          warehouseCode,
+          zone,
+          rack: normalizedRack,
+          name: name.trim() || existingMeta?.name || '',
+          observations: observations.trim() || existingMeta?.observations || '',
+          status: existingMeta?.status ?? 'ACTIVE',
+          width: widthValue,
+          depth: depthValue,
+          levels: mergedLevels,
+          layout,
+        };
+        upsertRack(meta);
+
+        toast.success('Rack creado correctamente.', {
+          description: `Rack ${formatRackLabel(normalizedRack)} · ${createdCount} ${
+            createdCount === 1 ? 'ubicación registrada' : 'ubicaciones registradas'
+          } en ${cityFor(warehouseCode)} — ${warehouseCode}.`,
+        });
+        onOpenChange(false);
+      } catch (error) {
+        toast.error(
+          getApiErrorMessage(error, 'No se pudo registrar el rack.')
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const normalizedRack =
       type === 'RACK' ? normalizeRackCode(rack) : '';
     const input = {
@@ -491,23 +784,27 @@ export function LocationFormSheet({
         </SheetHeader>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-4 py-3 dark:border-blue-500/30 dark:bg-blue-500/10">
-            <div>
-              <p className="text-xs font-medium text-blue-700 dark:text-blue-300">
-                Código de la ubicación
-              </p>
-              <p className="mt-0.5 font-mono text-base font-semibold text-blue-900 dark:text-blue-100">
-                {trimmedCode || '—'}
-              </p>
+          {!isMultiLevelRackCreate && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-4 py-3 dark:border-blue-500/30 dark:bg-blue-500/10">
+              <div>
+                <p className="text-xs font-medium text-blue-700 dark:text-blue-300">
+                  Código de la ubicación
+                </p>
+                <p className="mt-0.5 font-mono text-base font-semibold text-blue-900 dark:text-blue-100">
+                  {trimmedCode || '—'}
+                </p>
+              </div>
+              <span className="rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs font-medium text-blue-700 dark:border-blue-500/30 dark:bg-slate-900 dark:text-blue-300">
+                {TYPE_OPTIONS.find((option) => option.value === type)?.label}
+              </span>
             </div>
-            <span className="rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs font-medium text-blue-700 dark:border-blue-500/30 dark:bg-slate-900 dark:text-blue-300">
-              {TYPE_OPTIONS.find((option) => option.value === type)?.label}
-            </span>
-          </div>
+          )}
 
           <section className="space-y-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-              Ubicación física
+              {isMultiLevelRackCreate
+                ? '1. Información general'
+                : 'Ubicación física'}
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
@@ -566,212 +863,373 @@ export function LocationFormSheet({
               {type === 'RACK' && (
                 <div>
                   <FieldLabel htmlFor="location-rack" required>
-                    Rack
+                    {isMultiLevelRackCreate ? 'Código del rack' : 'Rack'}
                   </FieldLabel>
                   <Input
                     id="location-rack"
                     value={rack}
                     onChange={(event) => changeRack(event.target.value)}
                     className="h-10 text-sm"
+                    maxLength={10}
+                  />
+                  {isMultiLevelRackCreate && (
+                    <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
+                      Se mostrará como{' '}
+                      <span className="font-mono font-medium">
+                        {formatRackLabel(normalizedRackInput || '01')}
+                      </span>
+                      .
+                    </p>
+                  )}
+                </div>
+              )}
+              {!isMultiLevelRackCreate && (
+                <div className={type === 'RACK' ? '' : 'sm:col-span-2'}>
+                  <FieldLabel htmlFor="location-level" required>
+                    {levelLabel}
+                  </FieldLabel>
+                  <Input
+                    id="location-level"
+                    value={level}
+                    onChange={(event) => changeLevel(event.target.value)}
+                    className="h-10 text-sm"
                     maxLength={4}
                   />
                 </div>
               )}
-              <div className={type === 'RACK' ? '' : 'sm:col-span-2'}>
-                <FieldLabel htmlFor="location-level" required>
-                  {levelLabel}
-                </FieldLabel>
-                <Input
-                  id="location-level"
-                  value={level}
-                  onChange={(event) => changeLevel(event.target.value)}
-                  className="h-10 text-sm"
-                  maxLength={4}
-                />
-              </div>
+              {isMultiLevelRackCreate && (
+                <>
+                  <div className="sm:col-span-2">
+                    <FieldLabel htmlFor="location-name">
+                      Nombre descriptivo (opcional)
+                    </FieldLabel>
+                    <Input
+                      id="location-name"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="Ej. Rack de sillas apilables"
+                      className="h-10 text-sm"
+                      maxLength={120}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <FieldLabel htmlFor="location-observations">
+                      Observaciones (opcional)
+                    </FieldLabel>
+                    <Textarea
+                      id="location-observations"
+                      value={observations}
+                      onChange={(event) => setObservations(event.target.value)}
+                      rows={2}
+                      placeholder="Notas adicionales sobre el rack o restricciones de carga..."
+                      className="text-sm"
+                      maxLength={500}
+                    />
+                  </div>
+                </>
+              )}
             </div>
           </section>
 
-          {type === 'RACK' && (
-            <section className="space-y-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-                Dimensiones útiles
-              </p>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <FieldLabel htmlFor="location-width" required>
-                    Ancho (m)
-                  </FieldLabel>
-                  <Input
-                    id="location-width"
-                    type="number"
-                    min={0.5}
-                    max={12}
-                    step={0.1}
-                    value={dimWidth}
-                    onChange={(event) =>
-                      setDimWidth(Number(event.target.value) || 0)
-                    }
-                    className="h-10 text-sm"
-                  />
+          {isMultiLevelRackCreate ? (
+            <>
+              <section className="space-y-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                  2. Dimensiones generales
+                </p>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel htmlFor="location-width" required>
+                      Ancho del rack (m)
+                    </FieldLabel>
+                    <Input
+                      id="location-width"
+                      type="number"
+                      min={0.5}
+                      max={12}
+                      step={0.1}
+                      value={dimWidth}
+                      onChange={(event) =>
+                        setDimWidth(Number(event.target.value) || 0)
+                      }
+                      className="h-10 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel htmlFor="location-depth" required>
+                      Profundidad del rack (m)
+                    </FieldLabel>
+                    <Input
+                      id="location-depth"
+                      type="number"
+                      min={0.5}
+                      max={6}
+                      step={0.1}
+                      value={dimDepth}
+                      onChange={(event) =>
+                        setDimDepth(Number(event.target.value) || 0)
+                      }
+                      className="h-10 text-sm"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <FieldLabel htmlFor="location-depth" required>
-                    Profundidad (m)
-                  </FieldLabel>
-                  <Input
-                    id="location-depth"
-                    type="number"
-                    min={0.5}
-                    max={6}
-                    step={0.1}
-                    value={dimDepth}
-                    onChange={(event) =>
-                      setDimDepth(Number(event.target.value) || 0)
-                    }
-                    className="h-10 text-sm"
-                  />
-                </div>
-                <div>
-                  <FieldLabel htmlFor="location-height" required>
-                    Altura útil (m)
-                  </FieldLabel>
-                  <Input
-                    id="location-height"
-                    type="number"
-                    min={0.1}
-                    max={5}
-                    step={0.05}
-                    value={dimHeight}
-                    onChange={(event) =>
-                      setDimHeight(Number(event.target.value) || 0)
-                    }
-                    className="h-10 text-sm"
-                  />
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-4 py-3 text-sm dark:border-blue-500/30 dark:bg-blue-500/10">
-                <span className="text-gray-600 dark:text-slate-300">
-                  Capacidad volumétrica calculada automáticamente
-                </span>
-                <span className="font-semibold text-blue-700 dark:text-blue-200">
-                  {Number(
-                    (
-                      Math.max(0, dimWidth) *
-                      Math.max(0, dimDepth) *
-                      Math.max(0, dimHeight)
-                    ).toFixed(2)
-                  )}{' '}
-                  m³
-                </span>
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <FieldLabel htmlFor="location-max-weight">
-                    Peso máximo soportado (kg)
-                  </FieldLabel>
-                  <Input
-                    id="location-max-weight"
-                    type="number"
-                    min={0}
-                    step={10}
-                    value={dimMaxWeight}
-                    onChange={(event) =>
-                      setDimMaxWeight(Number(event.target.value) || 0)
-                    }
-                    className="h-10 text-sm"
-                  />
-                </div>
-                <div>
-                  <FieldLabel htmlFor="location-occupancy-limit">
-                    Límite operativo de ocupación (%)
-                  </FieldLabel>
-                  <Input
-                    id="location-occupancy-limit"
-                    type="number"
-                    min={1}
-                    max={100}
-                    step={1}
-                    value={dimOccupancyLimit}
-                    onChange={(event) =>
-                      setDimOccupancyLimit(
-                        Math.min(
-                          100,
-                          Math.max(1, Number(event.target.value) || 1)
-                        )
-                      )
-                    }
-                    className="h-10 text-sm"
-                  />
-                </div>
-              </div>
-            </section>
-          )}
+              </section>
 
-          <section className="space-y-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-              Identificación
-            </p>
-            <div>
-              <FieldLabel htmlFor="location-code" required>
-                Código de ubicación
-              </FieldLabel>
-              <Input
-                id="location-code"
-                value={code}
-                onChange={(event) => {
-                  setCode(event.target.value);
-                  setCodeTouched(true);
-                }}
-                className="h-10 font-mono text-sm"
-                maxLength={40}
+              <RackFrontalEditor
+                title="3. Editor frontal del rack"
+                prefix={rackPrefix}
+                rackCode={normalizedRackInput || '01'}
+                rackWidth={dimWidth}
+                levels={rackLevels}
+                existingLocationCodes={existingCodesInWarehouse}
+                onAddLevel={addRackLevel}
+                onUpdateLevel={updateRackLevel}
+                onRemoveLevel={removeRackLevel}
               />
-              <p
-                className={cn(
-                  'mt-1.5 text-xs',
-                  duplicate
-                    ? 'text-red-600 dark:text-red-400'
-                    : 'text-gray-500 dark:text-slate-400'
+
+              <section className="space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                  4. Resumen automático
+                </p>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-lg border border-gray-200 bg-white px-3.5 py-3 dark:border-slate-700 dark:bg-slate-900">
+                    <p className="text-xs text-gray-500 dark:text-slate-400">
+                      Ubicaciones
+                    </p>
+                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-slate-100">
+                      {newRackSlots.length}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-gray-200 bg-white px-3.5 py-3 dark:border-slate-700 dark:bg-slate-900">
+                    <p className="text-xs text-gray-500 dark:text-slate-400">
+                      Niveles
+                    </p>
+                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-slate-100">
+                      {rackLevels.length}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-gray-200 bg-white px-3.5 py-3 dark:border-slate-700 dark:bg-slate-900">
+                    <p className="text-xs text-gray-500 dark:text-slate-400">
+                      Capacidad total
+                    </p>
+                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-slate-100">
+                      {Number(rackTotalCapacity.toFixed(2))}{' '}
+                      <span className="text-sm font-medium text-gray-400">
+                        m³
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-gray-200 bg-white px-3.5 py-3 dark:border-slate-700 dark:bg-slate-900">
+                    <p className="text-xs text-gray-500 dark:text-slate-400">
+                      Altura total
+                    </p>
+                    <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-slate-100">
+                      {Number(rackTotalLevelsHeight.toFixed(2))}{' '}
+                      <span className="text-sm font-medium text-gray-400">
+                        m
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                {generatedRackSlots.length > newRackSlots.length && (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                    {newRackSlots.length === 0
+                      ? 'Todas las ubicaciones de este código de rack ya existen en esta bodega. Cambia el código del rack o agrega un nivel nuevo.'
+                      : `${
+                          generatedRackSlots.length - newRackSlots.length
+                        } ubicaciones ya existen y se omitirán; se crearán ${
+                          newRackSlots.length
+                        } nuevas.`}
+                  </p>
                 )}
-              >
-                {duplicate
-                  ? 'El código ya está registrado en esta bodega.'
-                  : 'Se genera automáticamente según la zona, rack y nivel. Puedes personalizarlo.'}
-              </p>
-            </div>
-            <div>
-              <FieldLabel htmlFor="location-name">
-                Nombre descriptivo (opcional)
-              </FieldLabel>
-              <Input
-                id="location-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Ej. Rack de sillas de oficina"
-                className="h-10 text-sm"
-                maxLength={120}
-              />
-            </div>
-            <div>
-              <FieldLabel htmlFor="location-observations">
-                Observaciones (opcional)
-              </FieldLabel>
-              <Textarea
-                id="location-observations"
-                value={observations}
-                onChange={(event) => setObservations(event.target.value)}
-                rows={3}
-                className="text-sm"
-                maxLength={500}
-              />
-            </div>
-          </section>
+              </section>
+            </>
+          ) : (
+            <>
+              {type === 'RACK' && (
+                <section className="space-y-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                    Dimensiones útiles
+                  </p>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                      <FieldLabel htmlFor="location-width" required>
+                        Ancho (m)
+                      </FieldLabel>
+                      <Input
+                        id="location-width"
+                        type="number"
+                        min={0.5}
+                        max={12}
+                        step={0.1}
+                        value={dimWidth}
+                        onChange={(event) =>
+                          setDimWidth(Number(event.target.value) || 0)
+                        }
+                        className="h-10 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel htmlFor="location-depth" required>
+                        Profundidad (m)
+                      </FieldLabel>
+                      <Input
+                        id="location-depth"
+                        type="number"
+                        min={0.5}
+                        max={6}
+                        step={0.1}
+                        value={dimDepth}
+                        onChange={(event) =>
+                          setDimDepth(Number(event.target.value) || 0)
+                        }
+                        className="h-10 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel htmlFor="location-height" required>
+                        Altura útil (m)
+                      </FieldLabel>
+                      <Input
+                        id="location-height"
+                        type="number"
+                        min={0.1}
+                        max={5}
+                        step={0.05}
+                        value={dimHeight}
+                        onChange={(event) =>
+                          setDimHeight(Number(event.target.value) || 0)
+                        }
+                        className="h-10 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-4 py-3 text-sm dark:border-blue-500/30 dark:bg-blue-500/10">
+                    <span className="text-gray-600 dark:text-slate-300">
+                      Capacidad volumétrica calculada automáticamente
+                    </span>
+                    <span className="font-semibold text-blue-700 dark:text-blue-200">
+                      {Number(
+                        (
+                          Math.max(0, dimWidth) *
+                          Math.max(0, dimDepth) *
+                          Math.max(0, dimHeight)
+                        ).toFixed(2)
+                      )}{' '}
+                      m³
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <FieldLabel htmlFor="location-max-weight">
+                        Peso máximo soportado (kg)
+                      </FieldLabel>
+                      <Input
+                        id="location-max-weight"
+                        type="number"
+                        min={0}
+                        step={10}
+                        value={dimMaxWeight}
+                        onChange={(event) =>
+                          setDimMaxWeight(Number(event.target.value) || 0)
+                        }
+                        className="h-10 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel htmlFor="location-occupancy-limit">
+                        Límite operativo de ocupación (%)
+                      </FieldLabel>
+                      <Input
+                        id="location-occupancy-limit"
+                        type="number"
+                        min={1}
+                        max={100}
+                        step={1}
+                        value={dimOccupancyLimit}
+                        onChange={(event) =>
+                          setDimOccupancyLimit(
+                            Math.min(
+                              100,
+                              Math.max(1, Number(event.target.value) || 1)
+                            )
+                          )
+                        }
+                        className="h-10 text-sm"
+                      />
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              <section className="space-y-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                  Identificación
+                </p>
+                <div>
+                  <FieldLabel htmlFor="location-code" required>
+                    Código de ubicación
+                  </FieldLabel>
+                  <Input
+                    id="location-code"
+                    value={code}
+                    onChange={(event) => {
+                      setCode(event.target.value);
+                      setCodeTouched(true);
+                    }}
+                    className="h-10 font-mono text-sm"
+                    maxLength={40}
+                  />
+                  <p
+                    className={cn(
+                      'mt-1.5 text-xs',
+                      duplicate
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-gray-500 dark:text-slate-400'
+                    )}
+                  >
+                    {duplicate
+                      ? 'El código ya está registrado en esta bodega.'
+                      : 'Se genera automáticamente según la zona, rack y nivel. Puedes personalizarlo.'}
+                  </p>
+                </div>
+                <div>
+                  <FieldLabel htmlFor="location-name">
+                    Nombre descriptivo (opcional)
+                  </FieldLabel>
+                  <Input
+                    id="location-name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Ej. Rack de sillas de oficina"
+                    className="h-10 text-sm"
+                    maxLength={120}
+                  />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="location-observations">
+                    Observaciones (opcional)
+                  </FieldLabel>
+                  <Textarea
+                    id="location-observations"
+                    value={observations}
+                    onChange={(event) => setObservations(event.target.value)}
+                    rows={3}
+                    className="text-sm"
+                    maxLength={500}
+                  />
+                </div>
+              </section>
+            </>
+          )}
 
           <p className="flex items-start gap-2.5 rounded-lg border border-gray-200 bg-gray-50/70 px-4 py-3 text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
             {mode === 'edit'
               ? 'Los cambios actualizan únicamente la información de la ubicación. Las existencias no se modifican desde este formulario.'
-              : 'La ubicación se creará en estado Activa y sin existencias. El inventario podrá asignarse mediante los movimientos correspondientes.'}
+              : isMultiLevelRackCreate
+                ? 'Se crearán todas las ubicaciones del rack en estado Activa y sin existencias. Podrás asignar inventario mediante los movimientos correspondientes.'
+                : 'La ubicación se creará en estado Activa y sin existencias. El inventario podrá asignarse mediante los movimientos correspondientes.'}
           </p>
         </div>
 
@@ -792,7 +1250,11 @@ export function LocationFormSheet({
               ? 'Guardando...'
               : mode === 'edit'
                 ? 'Guardar cambios'
-                : 'Crear ubicación'}
+                : isMultiLevelRackCreate
+                  ? `Crear rack (${newRackSlots.length} ${
+                      newRackSlots.length === 1 ? 'ubicación' : 'ubicaciones'
+                    })`
+                  : 'Crear ubicación'}
           </Button>
         </div>
       </SheetContent>
