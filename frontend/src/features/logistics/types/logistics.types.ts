@@ -4,9 +4,12 @@ export type DispatchStatus =
   | 'TO_SCHEDULE'
   | 'SCHEDULED'
   | 'TO_PICK'
+  | 'HANDED_OVER'
   | 'IN_ROUTE'
   | 'DELIVERED'
   | 'INCIDENT';
+
+export type LogisticsProfile = 'warehouse' | 'transport';
 
 export type ControlCenterView = 'map' | 'list';
 
@@ -94,6 +97,13 @@ export interface DispatchDeliveryConfirmation {
   observations?: string | null;
 }
 
+export interface DispatchPickupReception {
+  confirmedAt: string;
+  confirmedBy: string;
+  notes: string | null;
+  photos: DispatchDeliveryEvidencePhoto[];
+}
+
 export interface DeliveryConfirmationPayload {
   quantities: Array<{ productId: string; delivered: number }>;
   evidencePhotos: DispatchDeliveryEvidencePhoto[];
@@ -169,6 +179,7 @@ export interface Dispatch {
   mapLabel?: string;
   routeStop?: number;
   deliveryConfirmation?: DispatchDeliveryConfirmation | null;
+  pickupReception?: DispatchPickupReception | null;
   incidentInfo?: DispatchIncidentInfo | null;
 }
 

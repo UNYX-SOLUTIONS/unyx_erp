@@ -731,7 +731,6 @@ model Customer {
 }
 
 enum OrderStatus {
-  DRAFT
   NEGOTIATION
   RESERVED
   PICKING
@@ -753,7 +752,7 @@ model Order {
   branchId          String?
   customerId        String?
   number            String
-  status            OrderStatus           @default(DRAFT)
+  status            OrderStatus           @default(NEGOTIATION)
   channel           String                @default("Kommo CRM")
   currency          String                @default("USD")
   leadId            String
@@ -986,6 +985,7 @@ model StockReservation {
 
 enum PickingOrderStatus {
   PENDING
+  ASSIGNED
   IN_PROGRESS
   IN_TRANSFER
   READY

@@ -8,6 +8,7 @@ import type {
   DeliveryConfirmationPayload,
   Dispatch,
   DispatchActivity,
+  DispatchDeliveryEvidencePhoto,
   IncidentReportPayload,
   LogisticsRoute,
   PrepareDeliveryPayload,
@@ -61,7 +62,14 @@ interface ControlCenterState {
     payload: RescheduleDeliveryPayload
   ) => RescheduleDeliveryResult | null;
   markReadyForPickup: (dispatchId: string) => void;
-  confirmPickup: (dispatchId: string) => void;
+  confirmPickupHandover: (dispatchId: string) => void;
+  confirmPickup: (
+    dispatchId: string,
+    payload?: {
+      notes?: string;
+      photos?: DispatchDeliveryEvidencePhoto[];
+    }
+  ) => void;
   confirmDelivery: (
     dispatchId: string,
     payload?: DeliveryConfirmationPayload
@@ -671,7 +679,7 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
       };
     }),
 
-  confirmPickup: (dispatchId) =>
+  confirmPickupHandover: (dispatchId) =>
     set((state) => {
       const dispatch = state.dispatches.find(
         (candidate) => candidate.id === dispatchId
@@ -679,47 +687,74 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
       if (!dispatch || dispatch.status !== 'TO_PICK') {
         return { dispatches: state.dispatches };
       }
+      const entry: DispatchActivity = {
+        id: `${dispatch.id}-handover-${Date.now()}`,
+        title: 'Entrega al transportista confirmada',
+        description: `La bodega confirmó la entrega de ${dispatch.units} unidades al transportista${
+          dispatch.teamName ? ` ${dispatch.teamName}` : ''
+        }. Recepción pendiente de confirmación.`,
+        at: formatShortDate(dispatch.date),
+        tone: 'success',
+      };
+      return {
+        dispatches: state.dispatches.map((candidate) =>
+          candidate.id === dispatchId
+            ? {
+                ...candidate,
+                status: 'HANDED_OVER',
+                activity: [entry, ...candidate.activity],
+              }
+            : candidate
+        ),
+      };
+    }),
+
+  confirmPickup: (dispatchId, payload) =>
+    set((state) => {
+      const dispatch = state.dispatches.find(
+        (candidate) => candidate.id === dispatchId
+      );
+      if (!dispatch || dispatch.status !== 'HANDED_OVER') {
+        return { dispatches: state.dispatches };
+      }
+      const confirmedTime = addMinutesToTime(
+        startTimeOf(dispatch.timeWindow),
+        12
+      );
       const estimatedArrival = addMinutesToTime(
         startTimeOf(dispatch.timeWindow),
         15
       );
+      const photos = payload?.photos ?? [];
+      const notes = payload?.notes?.trim() || null;
+      const photosLabel =
+        photos.length > 0
+          ? ` · ${photos.length} evidencia${
+              photos.length === 1 ? '' : 's'
+            } fotográfica${photos.length === 1 ? '' : 's'}`
+          : '';
+      const receptionEntry: DispatchActivity = {
+        id: `${dispatch.id}-reception-${Date.now()}`,
+        title: 'Recepción confirmada por el transportista',
+        description: `${dispatch.units} unidades recibidas${photosLabel}.${
+          notes ? ` Observaciones: ${notes}` : ''
+        }`,
+        at: `${formatShortDate(dispatch.date)} · ${confirmedTime}`,
+        tone: 'success',
+      };
       const inRouteEntry: DispatchActivity = {
         id: `${dispatch.id}-in-route-${Date.now()}`,
         title: 'Entrega en ruta',
-        description: 'El equipo inició el recorrido hacia el destino.',
+        description:
+          'El transportista confirmó la recepción e inició el recorrido hacia el destino.',
         at: `${formatShortDate(dispatch.date)} · ${startTimeOf(
           dispatch.timeWindow
         )}`,
         tone: 'info',
       };
-      const withoutPreparation = dispatch.activity.filter(
+      const baseActivity = dispatch.activity.filter(
         (entry) => entry.title !== 'Preparación completada'
       );
-      const hasReady = withoutPreparation.some(
-        (entry) => entry.title === 'Listo para retiro'
-      );
-      const baseActivity = hasReady
-        ? withoutPreparation.map((entry) =>
-            entry.title === 'Listo para retiro'
-              ? {
-                  ...entry,
-                  title: 'Retiro de bodega confirmado',
-                  description:
-                    'La mercadería fue recibida por el transportista.',
-                }
-              : entry
-          )
-        : [
-            {
-              id: `${dispatch.id}-pickup-${Date.now()}`,
-              title: 'Retiro de bodega confirmado',
-              description:
-                'La mercadería fue recibida por el transportista.',
-              at: formatShortDate(dispatch.date),
-              tone: 'info' as const,
-            },
-            ...withoutPreparation,
-          ];
 
       return {
         dispatches: state.dispatches.map((candidate) =>
@@ -729,7 +764,15 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
                 status: 'IN_ROUTE',
                 estimatedArrival,
                 delayMinutes: null,
-                activity: [inRouteEntry, ...baseActivity],
+                pickupReception: {
+                  confirmedAt: `${formatNumericDate(
+                    dispatch.date
+                  )} · ${confirmedTime}`,
+                  confirmedBy: dispatch.teamName ?? 'Transportista',
+                  notes,
+                  photos,
+                },
+                activity: [inRouteEntry, receptionEntry, ...baseActivity],
               }
             : candidate
         ),

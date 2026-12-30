@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Archive, RotateCw } from 'lucide-react';
@@ -60,13 +60,11 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
   const dispatches = useControlCenterStore((state) => state.dispatches);
   const canUpdate = can('orders.update');
   const isArchived = Boolean(order.archivedAt);
-  const isNegotiation = order.status === 'DRAFT' || order.status === 'NEGOTIATION';
+  const isNegotiation = order.status === 'NEGOTIATION';
   const canEdit = isNegotiation && canUpdate && !isArchived;
   const negotiation = useOrderNegotiation(order);
   const workflow = useOrderReservedWorkflow(order);
   const startNegotiation = useUpdateOrderStatus(order.id);
-  const autoStartedRef = useRef<string | null>(null);
-  const [autoStartFailed, setAutoStartFailed] = useState(false);
   const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
   const [editingPayment, setEditingPayment] = useState<OrderPayment | null>(null);
   const [preparationSheetOpen, setPreparationSheetOpen] = useState(false);
@@ -92,32 +90,6 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
         ? 'RESERVED'
         : undefined;
 
-  useEffect(() => {
-    if (!canEdit || order.status !== 'DRAFT') {
-      return;
-    }
-    if (autoStartedRef.current === order.id) {
-      return;
-    }
-    autoStartedRef.current = order.id;
-    startNegotiation.mutate(
-      {
-        status: 'NEGOTIATION',
-        comment: 'Cotización iniciada al abrir el expediente.',
-      },
-      {
-        onSuccess: () => {
-          setAutoStartFailed(false);
-          toast.success('Pedido en Cotización.');
-        },
-        onError: (error) => {
-          setAutoStartFailed(true);
-          toast.error(getOrderErrorMessage(error, 'No se pudo iniciar la Cotización.'));
-        },
-      }
-    );
-  }, [canEdit, order.id, order.status, startNegotiation]);
-
   const steps = buildOrderProgressSteps(effectiveStage, order.statusHistory, {
     paymentCompleted:
       isLocalPreparation ||
@@ -131,8 +103,7 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
     !isArchived &&
     !isLocalPayment &&
     !isLocalPreparation &&
-    ((autoStartFailed && order.status === 'DRAFT') ||
-      effectiveStage === 'PICKING' ||
+    (effectiveStage === 'PICKING' ||
       effectiveStage === 'DISPATCHED' ||
       effectiveStage === 'IN_TRANSIT' ||
       effectiveStage === 'DELIVERED' ||
@@ -143,7 +114,7 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
     if (negotiation.completion.ready) {
       toast.success('Cambios guardados. El pedido está listo para reservar.');
     } else {
-      toast.success('Borrador guardado. Aún faltan datos para reservar.');
+      toast.success('Cambios guardados. Aún faltan datos para reservar.');
     }
   };
 

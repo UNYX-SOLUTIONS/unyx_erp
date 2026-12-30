@@ -18,9 +18,11 @@ import {
   History,
   ListChecks,
   Loader2,
+  Lock,
   MapPin,
   MoreVertical,
   Package,
+  Play,
   Printer,
   ScanBarcode,
   Search,
@@ -28,6 +30,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { useAuthStore } from '@/features/auth/stores/auth-store';
 import {
   Dialog,
   DialogContent,
@@ -121,6 +124,11 @@ const ORDER_STATUS_META: Record<
     className: 'text-amber-700 dark:text-amber-300',
     icon: Clock,
   },
+  ASSIGNED: {
+    label: 'Asignado',
+    className: 'text-indigo-600 dark:text-indigo-400',
+    icon: UserRound,
+  },
   IN_PROGRESS: {
     label: 'En preparación',
     className: 'text-blue-600 dark:text-blue-400',
@@ -132,7 +140,7 @@ const ORDER_STATUS_META: Record<
     icon: ArrowLeftRight,
   },
   READY: {
-    label: 'Completado',
+    label: 'Lista para despacho',
     className: 'text-emerald-600 dark:text-emerald-400',
     icon: CheckCircle2,
   },
@@ -244,6 +252,7 @@ function escapeHtml(value: string): string {
 export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const currentUser = useAuthStore((state) => state.user);
   const { warehouses, defaultWarehouse } = useInventoryWarehouses();
   const warehousesRef = useRef(warehouses);
   const defaultWarehouseRef = useRef(defaultWarehouse);
@@ -646,6 +655,14 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
     successMessage: string
   ): Promise<boolean> => {
     if (!order) return false;
+    if (order.status === 'PENDING') {
+      toast.warning('Primero debes iniciar la preparación de la orden.');
+      return false;
+    }
+    if (order.status === 'READY') {
+      toast.warning('La preparación de esta orden ya fue finalizada.');
+      return false;
+    }
     setSaving(true);
     try {
       const updated = await warehouseOpsApi.updatePickingItem(
@@ -802,6 +819,33 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
     }
   };
 
+  const handleStartPreparation = async () => {
+    if (!order) return;
+    setSaving(true);
+    try {
+      const responsibleName = currentUser
+        ? `${currentUser.firstName} ${currentUser.lastName}`.trim() ||
+          currentUser.email
+        : null;
+      const updated = await warehouseOpsApi.assignPicking(order.id, {
+        status: 'ASSIGNED',
+        ...(currentUser?.id ? { responsibleId: currentUser.id } : {}),
+        ...(responsibleName ? { responsibleName } : {}),
+      });
+      setOrder(updated);
+      void queryClient.invalidateQueries({ queryKey: ['orders'] });
+      toast.success('Orden asignada para preparación.', {
+        description: responsibleName
+          ? `Responsable asignado: ${responsibleName}.`
+          : 'La orden quedó activa para registrar unidades.',
+      });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'No se pudo iniciar la preparación.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleFinishPreparation = async () => {
     if (!order) return;
     setSaving(true);
@@ -917,10 +961,13 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
   const orderStatusMeta = ORDER_STATUS_META[order.status];
   const OrderStatusIcon = orderStatusMeta.icon;
   const codeWithoutHash = order.code.replace(/^#/, '');
+  const isPendingOrder = order.status === 'PENDING';
+  const isReadyOrder = order.status === 'READY';
+  const canEditPreparation = !isPendingOrder && !isReadyOrder;
   const canFinish =
+    canEditPreparation &&
     metrics.totalRequired > 0 &&
-    metrics.totalPrepared >= metrics.totalRequired &&
-    order.status !== 'READY';
+    metrics.totalPrepared >= metrics.totalRequired;
   const warehouseDisplay = order.warehouseCode
     ? `${order.warehouseCity ?? order.warehouseName ?? order.warehouseCode} — ${order.warehouseCode}`
     : 'Sin asignar';
@@ -955,7 +1002,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-slate-100">
+          <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-slate-100">
             Orden {order.code}
           </h1>
           <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
@@ -984,20 +1031,40 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
             Imprimir orden
           </Button>
 
-          <Button
-            type="button"
-            disabled={!canFinish || saving}
-            onClick={() => void handleFinishPreparation()}
-            className={cn(
-              'h-9 gap-2 rounded-lg px-4 text-sm font-medium shadow-sm',
-              canFinish
-                ? 'bg-blue-600 text-white hover:bg-blue-700'
-                : 'bg-blue-600/50 text-white hover:bg-blue-600/50'
-            )}
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            {order.status === 'READY' ? 'Preparación finalizada' : 'Finalizar preparación'}
-          </Button>
+          {isPendingOrder ? (
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleStartPreparation()}
+              className="h-10 gap-2 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Play className="h-4 w-4" />
+              )}
+              Iniciar preparación
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              disabled={!canFinish || saving}
+              onClick={() => void handleFinishPreparation()}
+              className={cn(
+                'h-10 gap-2 rounded-lg px-4 text-sm font-medium shadow-sm',
+                canFinish
+                  ? 'bg-blue-600 text-white hover:bg-blue-700'
+                  : 'bg-blue-600/50 text-white hover:bg-blue-600/50'
+              )}
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4" />
+              )}
+              {isReadyOrder ? 'Preparación finalizada' : 'Finalizar preparación'}
+            </Button>
+          )}
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -1047,7 +1114,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
       </div>
 
       {/* Metadata bar */}
-      <div className="grid grid-cols-1 divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white px-4 py-3 text-xs shadow-sm sm:grid-cols-2 sm:divide-y-0 lg:flex lg:flex-wrap lg:items-center lg:gap-x-6 lg:divide-x dark:divide-slate-800 dark:border-slate-700 dark:bg-slate-900">
+      <div className="grid grid-cols-1 divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm sm:grid-cols-2 sm:divide-y-0 lg:flex lg:flex-wrap lg:items-center lg:gap-x-6 lg:divide-x dark:divide-slate-800 dark:border-slate-700 dark:bg-slate-900">
         <div className="flex items-center gap-1.5 py-1.5 lg:py-0">
           <span className="text-gray-400 dark:text-slate-500">Bodega:</span>
           <span className="font-semibold text-gray-800 dark:text-slate-200">
@@ -1087,14 +1154,43 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
         </div>
       </div>
 
+      {isPendingOrder && (
+        <div className="flex flex-wrap items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+            <Lock className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">
+              Preparación pendiente de inicio
+            </p>
+            <p className="mt-0.5 text-xs">
+              Esta orden todavía no está activa. Pulsa{' '}
+              <span className="font-semibold">Iniciar preparación</span> para
+              asignarla al jefe de bodega, habilitar el registro de unidades,
+              el escaneo de códigos y el reporte de incidencias.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {isReadyOrder && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <p className="font-medium">
+            Preparación finalizada. La orden está lista para despacho y ya no
+            admite modificaciones.
+          </p>
+        </div>
+      )}
+
       {/* 4 KPI cards */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <div>
-            <p className="text-xs font-medium text-gray-500 dark:text-slate-400">
+            <p className="text-sm font-medium text-gray-500 dark:text-slate-400">
               Productos
             </p>
-            <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-slate-100">
+            <p className="mt-1 text-3xl font-bold text-gray-900 dark:text-slate-100">
               {numberFormatter.format(metrics.productsCount)}
             </p>
           </div>
@@ -1105,10 +1201,10 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
 
         <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <div>
-            <p className="text-xs font-medium text-gray-500 dark:text-slate-400">
+            <p className="text-sm font-medium text-gray-500 dark:text-slate-400">
               Unidades requeridas
             </p>
-            <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-slate-100">
+            <p className="mt-1 text-3xl font-bold text-gray-900 dark:text-slate-100">
               {numberFormatter.format(metrics.totalRequired)}
             </p>
           </div>
@@ -1119,10 +1215,10 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
 
         <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <div>
-            <p className="text-xs font-medium text-gray-500 dark:text-slate-400">
+            <p className="text-sm font-medium text-gray-500 dark:text-slate-400">
               Unidades preparadas
             </p>
-            <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-slate-100">
+            <p className="mt-1 text-3xl font-bold text-gray-900 dark:text-slate-100">
               {numberFormatter.format(metrics.totalPrepared)}
             </p>
           </div>
@@ -1133,10 +1229,10 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
 
         <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-5 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <div>
-            <p className="text-xs font-medium text-gray-500 dark:text-slate-400">
+            <p className="text-sm font-medium text-gray-500 dark:text-slate-400">
               Unidades pendientes
             </p>
-            <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-slate-100">
+            <p className="mt-1 text-3xl font-bold text-gray-900 dark:text-slate-100">
               {numberFormatter.format(metrics.totalPending)}
             </p>
           </div>
@@ -1205,7 +1301,15 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
             <Button
               type="button"
               onClick={() => setScanOpen(true)}
-              className="h-9 gap-2 rounded-lg bg-blue-600 px-4 text-xs font-medium text-white shadow-sm hover:bg-blue-700"
+              disabled={!canEditPreparation || saving}
+              title={
+                !canEditPreparation
+                  ? isPendingOrder
+                    ? 'Inicia la preparación para escanear códigos.'
+                    : 'La preparación ya fue finalizada.'
+                  : undefined
+              }
+              className="h-10 gap-2 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ScanBarcode className="h-4 w-4" />
               Escanear código
@@ -1215,7 +1319,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="border-b border-gray-100 bg-gray-50/70 text-[11px] uppercase tracking-wider text-gray-500 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
+            <thead className="border-b border-gray-100 bg-gray-50/70 text-sm uppercase tracking-wider text-gray-500 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
               <tr>
                 <th className="w-10 px-3 py-3" />
                 <th className="px-4 py-3 text-left font-medium">Producto</th>
@@ -1288,7 +1392,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
                               <p className="truncate text-xs font-semibold uppercase tracking-wide text-gray-900 dark:text-slate-100">
                                 {item.productName}
                               </p>
-                              <p className="mt-0.5 font-mono text-[11px] text-gray-500 dark:text-slate-400">
+                              <p className="mt-0.5 font-mono text-sm text-gray-500 dark:text-slate-400">
                                 {item.variantSku || 'Sin SKU'}
                               </p>
                             </div>
@@ -1349,16 +1453,22 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
                                 <MoreVertical className="h-4 w-4" />
                               </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52">
-                              <DropdownMenuItem onClick={() => ensureExpanded(key)}>
+                            <DropdownMenuContent align="end" className="w-56">
+                              <DropdownMenuItem
+                                disabled={!canEditPreparation}
+                                onClick={() => ensureExpanded(key)}
+                              >
                                 <ClipboardCheck className="mr-2 h-4 w-4 text-gray-500" />
                                 Registrar preparación
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => setLocationsTarget(item)}>
                                 <MapPin className="mr-2 h-4 w-4 text-gray-500" />
-                                Consultar Secciones
+                                Consultar ubicaciones
                               </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => openIncidentDialog(item)}>
+                              <DropdownMenuItem
+                                disabled={!canEditPreparation}
+                                onClick={() => openIncidentDialog(item)}
+                              >
                                 <AlertTriangle className="mr-2 h-4 w-4 text-gray-500" />
                                 Reportar incidencia
                               </DropdownMenuItem>
@@ -1380,7 +1490,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
 
                             <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
                               <table className="w-full text-xs">
-                                <thead className="border-b border-gray-100 bg-gray-50/80 text-[10px] uppercase tracking-wider text-gray-500 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
+                                <thead className="border-b border-gray-100 bg-gray-50/80 text-xs uppercase tracking-wider text-gray-500 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
                                   <tr>
                                     <th className="px-4 py-2.5 text-left font-medium">
                                       Ubicación física
@@ -1408,6 +1518,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
                                     const rawInput = locationInputs[inputKey] ?? '0';
                                     const parsedQty = Math.trunc(Number(rawInput));
                                     const canConfirm =
+                                      canEditPreparation &&
                                       !saving &&
                                       row.pending > 0 &&
                                       Number.isFinite(parsedQty) &&
@@ -1454,7 +1565,11 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
                                               type="number"
                                               min={0}
                                               max={row.pending}
-                                              disabled={row.pending === 0 || saving}
+                                              disabled={
+                                                !canEditPreparation ||
+                                                row.pending === 0 ||
+                                                saving
+                                              }
                                               value={row.pending === 0 ? '0' : rawInput}
                                               onChange={(event) =>
                                                 setLocationInputs((prev) => ({
@@ -1508,7 +1623,7 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
                                 </tbody>
                                 <tfoot className="border-t border-gray-200 bg-gray-50/70 dark:border-slate-700 dark:bg-slate-800/50">
                                   <tr>
-                                    <td className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-900 dark:text-slate-100">
+                                    <td className="px-4 py-2.5 text-sm font-semibold uppercase tracking-wide text-gray-900 dark:text-slate-100">
                                       Total
                                     </td>
                                     <td className="px-3 py-2.5 text-right text-xs font-semibold text-gray-900 dark:text-slate-100">
@@ -1537,8 +1652,9 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
                             <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-gray-500 dark:text-slate-400">
                               <button
                                 type="button"
+                                disabled={!canEditPreparation}
                                 onClick={() => openIncidentDialog(item)}
-                                className="inline-flex items-center gap-1.5 font-medium hover:text-amber-600 dark:hover:text-amber-400"
+                                className="inline-flex items-center gap-1.5 font-medium hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-current dark:hover:text-amber-400"
                               >
                                 <AlertTriangle className="h-3.5 w-3.5" />
                                 Reportar incidencia
@@ -1592,75 +1708,252 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
           if (!open) setLocationsTarget(null);
         }}
       >
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Secciones disponibles</DialogTitle>
-            <DialogDescription>
-              {locationsTarget
-                ? `${locationsTarget.productName} (${locationsTarget.variantSku})`
-                : ''}
+        <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:w-full sm:max-w-2xl">
+          <DialogHeader className="shrink-0 border-b border-gray-100 px-6 py-5 pr-12 text-left dark:border-slate-800">
+            <DialogTitle className="text-xl">Consultar ubicaciones</DialogTitle>
+            <DialogDescription className="text-sm">
+              {warehouseDisplay}
             </DialogDescription>
           </DialogHeader>
 
           {locationsTarget && (() => {
             const matches = getLocationsForSku(locationsTarget.variantSku);
-            if (matches.length === 0) {
-              return (
-                <div className="rounded-lg border border-dashed border-gray-200 px-4 py-8 text-center text-xs text-gray-500 dark:border-slate-700 dark:text-slate-400">
-                  No se encontraron Secciones físicas con existencias para este SKU.
-                </div>
-              );
+            const breakdown = getLocationBreakdown(locationsTarget);
+            const breakdownMap = new Map(
+              breakdown.map((row) => [row.locationId, row])
+            );
+            const rows: Array<{
+              locationId: string;
+              code: string;
+              name: string;
+              stock: number;
+              assigned: number;
+              pending: number;
+              isReal: boolean;
+            }> = matches.map((match) => {
+              const row = breakdownMap.get(match.locationId);
+              return {
+                locationId: match.locationId,
+                code: match.code,
+                name: match.meta || match.name,
+                stock: match.physical,
+                assigned: row?.assigned ?? 0,
+                pending: row?.pending ?? 0,
+                isReal: true,
+              };
+            });
+            for (const row of breakdown) {
+              if (rows.some((item) => item.locationId === row.locationId)) {
+                continue;
+              }
+              if (!row.isRealLocation && row.assigned === 0) {
+                continue;
+              }
+              rows.push({
+                locationId: row.locationId,
+                code: row.code,
+                name: row.isRealLocation ? '' : 'Sin ubicación asignada',
+                stock: 0,
+                assigned: row.assigned,
+                pending: row.pending,
+                isReal: row.isRealLocation,
+              });
             }
+            const totalStock = rows.reduce((sum, row) => sum + row.stock, 0);
+            const totalAssigned = rows.reduce(
+              (sum, row) => sum + row.assigned,
+              0
+            );
+            const totalPending = rows.reduce(
+              (sum, row) => sum + row.pending,
+              0
+            );
+
             return (
-              <div className="max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 dark:divide-slate-800 dark:border-slate-700">
-                {matches.map((match) => (
-                  <div
-                    key={match.locationId}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
-                  >
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 p-4 dark:border-slate-700">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ProductThumbnail
+                      src={locationsTarget.imageUrl}
+                      alt={locationsTarget.productName}
+                      size="md"
+                    />
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/operations/warehouse/locations/${encodeURIComponent(
-                            match.locationId
-                          )}`}
-                          className="font-mono font-semibold text-blue-700 hover:underline dark:text-blue-400"
-                        >
-                          {match.code}
-                        </Link>
-                        <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-slate-800 dark:text-slate-300">
-                          {match.warehouseCode}
-                        </span>
-                        {match.inOrderWarehouse && (
-                          <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
-                            Bodega de la orden
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-slate-400">
-                        {match.meta || match.name}
+                      <p className="truncate text-sm font-semibold uppercase tracking-wide text-gray-900 dark:text-slate-100">
+                        {locationsTarget.productName}
                       </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-semibold text-gray-900 dark:text-slate-100">
-                        {numberFormatter.format(match.available)} disp.
-                      </p>
-                      <p className="text-[10px] text-gray-400 dark:text-slate-500">
-                        {numberFormatter.format(match.physical)} fís. ·{' '}
-                        {numberFormatter.format(match.reserved)} res.
+                      <p className="text-xs text-gray-500 dark:text-slate-400">
+                        SKU: {locationsTarget.variantSku}
                       </p>
                     </div>
                   </div>
-                ))}
+                  <p className="shrink-0 text-sm text-gray-500 dark:text-slate-400">
+                    Orden de preparación:{' '}
+                    <span className="font-mono font-semibold text-gray-900 dark:text-slate-100">
+                      {order.code}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="rounded-lg border border-gray-200 px-4 py-3 dark:border-slate-700">
+                    <p className="text-xs text-gray-500 dark:text-slate-400">
+                      Stock físico
+                    </p>
+                    <p className="mt-1 text-2xl font-semibold text-gray-900 dark:text-slate-100">
+                      {numberFormatter.format(totalStock)}{' '}
+                      <span className="text-sm font-medium text-gray-400">
+                        unidades
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-blue-200 bg-blue-50/50 px-4 py-3 dark:border-blue-500/30 dark:bg-blue-500/10">
+                    <p className="text-xs text-blue-700 dark:text-blue-300">
+                      Asignadas a esta OP
+                    </p>
+                    <p className="mt-1 text-2xl font-semibold text-blue-700 dark:text-blue-200">
+                      {numberFormatter.format(totalAssigned)}{' '}
+                      <span className="text-sm font-medium">unidades</span>
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/50 px-4 py-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
+                      Por recoger
+                    </p>
+                    <p className="mt-1 text-2xl font-semibold text-amber-700 dark:text-amber-200">
+                      {numberFormatter.format(totalPending)}{' '}
+                      <span className="text-sm font-medium">unidades</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                    Ubicaciones en bodega
+                  </h3>
+                  <div className="mt-2 overflow-hidden rounded-xl border border-gray-200 dark:border-slate-700">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[540px] text-sm">
+                        <thead className="border-b border-gray-100 bg-gray-50/80 text-xs uppercase tracking-wide text-gray-500 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
+                          <tr>
+                            <th className="px-4 py-2.5 text-left font-medium">
+                              Ubicación física
+                            </th>
+                            <th className="px-4 py-2.5 text-right font-medium">
+                              Stock físico
+                            </th>
+                            <th className="px-4 py-2.5 text-right font-medium">
+                              Asignadas a esta OP
+                            </th>
+                            <th className="px-4 py-2.5 text-right font-medium">
+                              Por recoger
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
+                          {rows.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={4}
+                                className="px-4 py-8 text-center text-sm text-gray-500 dark:text-slate-400"
+                              >
+                                No se encontraron ubicaciones con existencias
+                                para este SKU.
+                              </td>
+                            </tr>
+                          ) : (
+                            rows.map((row) => (
+                              <tr key={row.locationId}>
+                                <td className="px-4 py-3">
+                                  <div className="flex items-start gap-2">
+                                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                                    <div className="min-w-0">
+                                      {row.isReal ? (
+                                        <Link
+                                          href={`/operations/warehouse/locations/${encodeURIComponent(
+                                            row.locationId
+                                          )}`}
+                                          className="font-mono text-sm font-semibold text-gray-800 hover:text-blue-600 hover:underline dark:text-slate-200 dark:hover:text-blue-400"
+                                        >
+                                          {row.code}
+                                        </Link>
+                                      ) : (
+                                        <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+                                          {row.code}
+                                        </span>
+                                      )}
+                                      <p
+                                        className={cn(
+                                          'mt-0.5 text-xs',
+                                          row.assigned > 0
+                                            ? 'font-medium text-blue-600 dark:text-blue-400'
+                                            : 'text-gray-400 dark:text-slate-500'
+                                        )}
+                                      >
+                                        {row.assigned > 0
+                                          ? 'Asignada a esta OP'
+                                          : 'Sin asignar a esta OP'}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-right text-sm font-medium text-gray-800 dark:text-slate-200">
+                                  {numberFormatter.format(row.stock)}
+                                </td>
+                                <td className="px-4 py-3 text-right text-sm text-gray-700 dark:text-slate-300">
+                                  {numberFormatter.format(row.assigned)}
+                                </td>
+                                <td
+                                  className={cn(
+                                    'px-4 py-3 text-right text-sm font-semibold',
+                                    row.pending > 0
+                                      ? 'text-amber-600 dark:text-amber-400'
+                                      : 'text-gray-400 dark:text-slate-500'
+                                  )}
+                                >
+                                  {numberFormatter.format(row.pending)}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                        {rows.length > 0 && (
+                          <tfoot className="border-t border-gray-200 bg-gray-50/70 font-semibold dark:border-slate-700 dark:bg-slate-800/50">
+                            <tr>
+                              <td className="px-4 py-3 text-sm text-gray-900 dark:text-slate-100">
+                                Total
+                              </td>
+                              <td className="px-4 py-3 text-right text-sm text-gray-900 dark:text-slate-100">
+                                {numberFormatter.format(totalStock)}
+                              </td>
+                              <td className="px-4 py-3 text-right text-sm text-gray-900 dark:text-slate-100">
+                                {numberFormatter.format(totalAssigned)}
+                              </td>
+                              <td className="px-4 py-3 text-right text-sm text-amber-700 dark:text-amber-300">
+                                {numberFormatter.format(totalPending)}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        )}
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-sm text-gray-500 dark:text-slate-400">
+                  Esta consulta no modifica las ubicaciones asignadas ni las
+                  cantidades de inventario.
+                </p>
               </div>
             );
           })()}
 
-          <DialogFooter>
+          <DialogFooter className="shrink-0 border-t border-gray-100 px-6 py-4 dark:border-slate-800">
             <Button
               type="button"
               variant="outline"
               onClick={() => setLocationsTarget(null)}
+              className="h-10 text-sm"
             >
               Cerrar
             </Button>

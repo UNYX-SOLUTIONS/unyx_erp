@@ -140,7 +140,9 @@ export const pickingItemParamsSchema = z.object({
 export const assignPickingSchema = z.object({
   responsibleId: z.string().min(1).nullable().optional(),
   responsibleName: z.string().nullable().optional(),
-  status: z.enum(['PENDING', 'IN_PROGRESS', 'IN_TRANSFER', 'READY', 'COMPLETED', 'CANCELLED']).optional(),
+  status: z
+    .enum(['PENDING', 'ASSIGNED', 'IN_PROGRESS', 'IN_TRANSFER', 'READY', 'COMPLETED', 'CANCELLED'])
+    .optional(),
   preparedUnits: z.coerce.number().int().min(0).optional(),
 });
 

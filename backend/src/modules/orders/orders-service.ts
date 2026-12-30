@@ -333,6 +333,7 @@ function buildOrderTrackingSummary(
 ): OrderTrackingSummaryDto {
   const statusMap: Record<string, OrderPickingSummaryDto['status']> = {
     PENDING: 'PENDING',
+    ASSIGNED: 'ASSIGNED',
     IN_PROGRESS: 'IN_PROGRESS',
     IN_TRANSFER: 'IN_TRANSFER',
     READY: 'READY',
@@ -383,6 +384,8 @@ function buildOrderTrackingSummary(
       preparedUnits > 0
     ) {
       pickingStatus = 'IN_PROGRESS';
+    } else if (pickingOrders.some((po) => po.status === 'ASSIGNED')) {
+      pickingStatus = 'ASSIGNED';
     } else {
       pickingStatus = 'PENDING';
     }
@@ -577,7 +580,7 @@ export async function createOrder(
         companyId: actor.companyId,
         customerId: customer.id,
         number: formatOrderNumber(company.orderSequence),
-        status: 'DRAFT',
+        status: 'NEGOTIATION',
         channel: input.channel || 'Kommo CRM',
         currency: company.currency,
         leadId: validation.lead.id,
@@ -629,10 +632,10 @@ export async function createOrder(
       data: {
         orderId: order.id,
         fromStatus: null,
-        toStatus: 'DRAFT',
+        toStatus: 'NEGOTIATION',
         changedById: actor.id,
         changedByName: actorName,
-        note: 'Pedido creado',
+        note: 'Pedido creado en Cotización',
         metadata: {
           source: 'altosa',
           priceAdjusted: validation.priceAdjusted,
@@ -652,7 +655,7 @@ export async function createOrder(
     entityId: created.id,
     newValues: {
       number: created.number,
-      status: 'DRAFT',
+      status: 'NEGOTIATION',
       leadId: validation.lead.id,
       total: totals.total.toFixed(2),
     },

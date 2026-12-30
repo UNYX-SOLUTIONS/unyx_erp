@@ -26,6 +26,7 @@ interface Props {
   onSelectDispatch: (dispatch: Dispatch) => void;
   onScheduleDispatch: (dispatch: Dispatch) => void;
   onCreateRoute: () => void;
+  canSchedule?: boolean;
 }
 
 function RouteStatusBadge({ status }: { status: LogisticsRoute['status'] }) {
@@ -68,6 +69,7 @@ export function ControlCenterSidePanel({
   onSelectDispatch,
   onScheduleDispatch,
   onCreateRoute,
+  canSchedule = true,
 }: Props) {
   const [scheduleSearch, setScheduleSearch] = useState('');
   const [expandedRouteId, setExpandedRouteId] = useState<string | null>(
@@ -207,14 +209,16 @@ export function ControlCenterSidePanel({
               <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
                 Entregas del día ({deliveries.length})
               </p>
-              <button
-                type="button"
-                onClick={onCreateRoute}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400 dark:hover:bg-slate-800"
-              >
-                <Plus className="h-4 w-4" />
-                Crear ruta
-              </button>
+              {canSchedule && (
+                <button
+                  type="button"
+                  onClick={onCreateRoute}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400 dark:hover:bg-slate-800"
+                >
+                  <Plus className="h-4 w-4" />
+                  Crear ruta
+                </button>
+              )}
             </div>
 
             {sortedRoutes.map((route) => {
@@ -496,19 +500,21 @@ export function ControlCenterSidePanel({
                   <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">
                     Horario: Por definir
                   </p>
-                  <div className="mt-2 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onScheduleDispatch(dispatch);
-                      }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-md bg-blue-600 px-3 text-sm font-medium text-white transition-colors hover:bg-blue-700"
-                    >
-                      <CalendarPlus className="h-4 w-4" />
-                      Programar
-                    </button>
-                  </div>
+                  {canSchedule && (
+                    <div className="mt-2 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onScheduleDispatch(dispatch);
+                        }}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-blue-600 px-3 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                      >
+                        <CalendarPlus className="h-4 w-4" />
+                        Programar
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))
             )}

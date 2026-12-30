@@ -63,9 +63,8 @@ export const NAV_SECTIONS: NavSection[] = [
         permission: 'warehouses.view',
         items: [
           { title: 'Inventario', href: '/operations/warehouse/inventory', icon: Package },
+          { title: 'Preparación', href: '/operations/warehouse/picking', icon: ClipboardList },
           { title: 'Productos', href: '/operations/warehouse/products', icon: Boxes },
-          { title: 'Categorías', href: '/operations/warehouse/categories', icon: Tags },
-          { title: 'Picking', href: '/operations/warehouse/picking', icon: ClipboardList },
           { title: 'Movimientos', href: '/operations/warehouse/movements', icon: ArrowLeftRight },
           { title: 'Transferencias', href: '/operations/warehouse/transfers', icon: Truck },
           { title: 'Conteos', href: '/operations/warehouse/counts', icon: Calculator },
@@ -96,6 +95,8 @@ export const NAV_SECTIONS: NavSection[] = [
           { title: 'Resumen', href: '/ai/knowledge-base/summary', icon: FileText },
           { title: 'Secciones', href: '/ai/knowledge-base/locations', icon: MapPin },
           { title: 'Catálogos', href: '/ai/knowledge-base/catalogs', icon: Library },
+          { title: 'Categorías', href: '/operations/warehouse/categories', icon: Tags },
+
           {
             title: 'Garantías',
             href: '/ai/knowledge-base/warranties',

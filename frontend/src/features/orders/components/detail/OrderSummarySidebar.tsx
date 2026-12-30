@@ -95,7 +95,7 @@ export function OrderSummarySidebar({
   onRequestPreparation,
   onAuthorizePreparation,
 }: Props) {
-  const isNegotiation = order.status === 'DRAFT' || order.status === 'NEGOTIATION';
+  const isNegotiation = order.status === 'NEGOTIATION';
   const reservedStage =
     workflowStage ?? (order.status === 'RESERVED' ? 'RESERVED' : undefined);
   const isReserved = reservedStage === 'RESERVED';
@@ -458,11 +458,9 @@ export function OrderSummarySidebar({
                   : 'text-amber-700 dark:text-amber-300'
               )}
             >
-              {order.status === 'DRAFT'
-                ? 'Iniciando la Cotización para reservar el pedido.'
-                : readyToReserve
-                  ? 'El pedido está listo para reservar.'
-                  : 'Completa los campos obligatorios para reservar el pedido.'}
+              {readyToReserve
+                ? 'El pedido está listo para reservar.'
+                : 'Completa los campos obligatorios para reservar el pedido.'}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button

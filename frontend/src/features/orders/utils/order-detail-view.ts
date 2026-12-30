@@ -24,7 +24,7 @@ export function buildOrderProgressSteps(
       state:
         step.kind === 'payment'
           ? ('active' as const)
-          : index < 3
+          : index < 2
             ? ('done' as const)
             : ('pending' as const),
     }));
@@ -32,7 +32,7 @@ export function buildOrderProgressSteps(
 
   const previousStatus: OrderStatus =
     stage === 'CANCELLED'
-      ? history.find((entry) => entry.toStatus === 'CANCELLED')?.fromStatus ?? 'DRAFT'
+      ? history.find((entry) => entry.toStatus === 'CANCELLED')?.fromStatus ?? 'NEGOTIATION'
       : stage;
   const currentIndex = ORDER_PROGRESS_STEPS.findIndex(
     (step) => step.status === previousStatus

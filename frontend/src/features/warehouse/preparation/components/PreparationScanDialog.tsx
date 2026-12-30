@@ -461,7 +461,7 @@ export function PreparationScanDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <ScanBarcode className="h-5 w-5 text-blue-600 dark:text-blue-400" />
@@ -507,7 +507,7 @@ export function PreparationScanDialog({
             )}
 
             {/* Status pill */}
-            <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-slate-900/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+            <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-slate-900/75 px-2.5 py-1 text-sm font-medium text-white backdrop-blur-sm">
               <span
                 className={cn(
                   'h-1.5 w-1.5 rounded-full',
@@ -537,7 +537,7 @@ export function PreparationScanDialog({
                   onClick={() =>
                     setDeviceIndex((index) => (index + 1) % videoDevices.length)
                   }
-                  className="h-7 gap-1 bg-slate-900/75 px-2.5 text-[11px] text-white hover:bg-slate-800"
+                  className="h-7 gap-1 bg-slate-900/75 px-2.5 text-sm text-white hover:bg-slate-800"
                 >
                   <RefreshCw className="h-3 w-3" />
                   Cambiar cámara
@@ -548,7 +548,7 @@ export function PreparationScanDialog({
                 size="sm"
                 variant="secondary"
                 onClick={() => setCameraEnabled((prev) => !prev)}
-                className="h-7 gap-1 bg-slate-900/75 px-2.5 text-[11px] text-white hover:bg-slate-800"
+                className="h-7 gap-1 bg-slate-900/75 px-2.5 text-sm text-white hover:bg-slate-800"
               >
                 {cameraEnabled ? (
                   <>
@@ -631,13 +631,13 @@ export function PreparationScanDialog({
                                   {match.item.productName}
                                 </p>
                               </div>
-                              <p className="mt-0.5 font-mono text-[11px] text-gray-600 dark:text-slate-300">
+                              <p className="mt-0.5 font-mono text-sm text-gray-600 dark:text-slate-300">
                                 SKU: {match.item.variantSku || 'Sin SKU'}
                                 {match.targetRow?.isRealLocation
                                   ? ` · ${match.targetRow.code}`
                                   : ''}
                               </p>
-                              <p className="mt-0.5 text-[11px] text-gray-500 dark:text-slate-400">
+                              <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
                                 {match.matchReason} · Preparado:{' '}
                                 <span className="font-semibold text-gray-800 dark:text-slate-200">
                                   {match.prepared}/{match.required} uds.
@@ -694,7 +694,7 @@ export function PreparationScanDialog({
                     <p className="font-medium">
                       Código leído: <span className="font-mono font-semibold">{queryRaw}</span>
                     </p>
-                    <p className="text-[11px] opacity-90">
+                    <p className="text-sm opacity-90">
                       {knownScannedLocation ? (
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="h-3 w-3" />

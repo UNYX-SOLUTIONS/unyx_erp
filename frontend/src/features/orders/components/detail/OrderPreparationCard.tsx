@@ -17,13 +17,18 @@ interface Props {
 }
 
 const OP_STATUS_META: Record<
-  'PENDING' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY',
+  'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY',
   { label: string; className: string }
 > = {
   PENDING: {
     label: 'Pendiente de preparación',
     className:
       'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
+  },
+  ASSIGNED: {
+    label: 'Asignado',
+    className:
+      'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300',
   },
   IN_PROGRESS: {
     label: 'En preparación',
@@ -76,7 +81,7 @@ interface MergedOpItem {
   key: string;
   hrefId: string;
   code: string;
-  status: 'PENDING' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
   authorizedUnits: number;
   preparedUnits: number;
   authorizedValue: number | null;

@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -152,8 +152,10 @@ export function ConfirmDeliverySheet({
   const [photos, setPhotos] = useState<DispatchDeliveryEvidencePhoto[]>([]);
   const [receivesClient, setReceivesClient] = useState(true);
   const [receiverName, setReceiverName] = useState('');
+  const [receptionConfirmed, setReceptionConfirmed] = useState(false);
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
   const [signatureOpen, setSignatureOpen] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open || !dispatch) {
@@ -171,6 +173,7 @@ export function ConfirmDeliverySheet({
     setPhotos([]);
     setReceivesClient(true);
     setReceiverName(dispatch.clientName);
+    setReceptionConfirmed(false);
     setSignatureDataUrl(null);
     setSignatureOpen(false);
   }, [dispatch, open]);
@@ -220,6 +223,7 @@ export function ConfirmDeliverySheet({
       : step === 2
         ? photos.length > 0 &&
           receiverName.trim().length > 0 &&
+          receptionConfirmed &&
           Boolean(signatureDataUrl)
         : true;
 
@@ -232,29 +236,46 @@ export function ConfirmDeliverySheet({
     setStep((current) => (current - 1) as Step);
   };
 
-  const handleAddPhoto = () => {
-    if (photos.length >= 4) {
+  const handlePhotoFilesSelected = (files: FileList | null) => {
+    if (!files || files.length === 0) {
       return;
     }
-    const usedLabels = new Set(photos.map((photo) => photo.label));
-    const candidate =
-      dispatch.products.find((product) => !usedLabels.has(product.name)) ??
-      dispatch.products[photos.length % dispatch.products.length];
-    if (!candidate) {
+    const slots = Math.max(0, 4 - photos.length);
+    const selected = Array.from(files)
+      .filter((file) => file.type.startsWith('image/'))
+      .slice(0, slots);
+    if (selected.length === 0) {
+      toast('Evidencias fotográficas', {
+        description: 'Puedes adjuntar hasta 4 fotografías como evidencia.',
+      });
       return;
     }
-    const time = addMinutesToTime(
-      startTimeOf(dispatch.timeWindow),
-      16 + photos.length
-    );
-    setPhotos((current) => [
-      ...current,
-      {
-        id: `photo-${Date.now()}-${current.length}`,
-        label: candidate.name,
-        time,
-      },
-    ]);
+    for (const file of selected) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl =
+          typeof reader.result === 'string' ? reader.result : null;
+        setPhotos((current) => {
+          if (current.length >= 4) {
+            return current;
+          }
+          const time = addMinutesToTime(
+            startTimeOf(dispatch.timeWindow),
+            16 + current.length
+          );
+          return [
+            ...current,
+            {
+              id: `photo-${Date.now()}-${current.length}`,
+              label: file.name,
+              time,
+              dataUrl,
+            },
+          ];
+        });
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleConfirm = () => {
@@ -532,9 +553,20 @@ export function ConfirmDeliverySheet({
                     <span className="ml-0.5 text-red-500">*</span>
                   </p>
                   <p className="mt-0.5 text-xs text-gray-400 dark:text-slate-500">
-                    Registre fotografías de la mercadería entregada en el
-                    destino
+                    Adjunta fotografías de la mercadería entregada en el
+                    destino (máx. 4)
                   </p>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={(event) => {
+                      handlePhotoFilesSelected(event.target.files);
+                      event.target.value = '';
+                    }}
+                  />
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     {photos.map((photo) => (
                       <div key={photo.id}>
@@ -573,7 +605,7 @@ export function ConfirmDeliverySheet({
                     ))}
                     <button
                       type="button"
-                      onClick={handleAddPhoto}
+                      onClick={() => photoInputRef.current?.click()}
                       disabled={photos.length >= 4}
                       className="flex h-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-gray-300 text-xs font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-slate-800/50"
                     >
@@ -616,6 +648,28 @@ export function ConfirmDeliverySheet({
                     Si otra persona recibe la mercadería, desmarque esta opción
                   </p>
                 </div>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-emerald-200 bg-emerald-50/50 px-3 py-2.5 text-xs text-gray-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={receptionConfirmed}
+                    onChange={(event) =>
+                      setReceptionConfirmed(event.target.checked)
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-blue-600"
+                  />
+                  <span>
+                    <span className="block font-semibold text-gray-900 dark:text-slate-100">
+                      {isPartial
+                        ? 'Confirmo recepción exitosa de los productos entregados'
+                        : 'Confirmo recepción exitosa de los productos de la orden'}
+                    </span>
+                    <span className="mt-0.5 block text-gray-500 dark:text-slate-400">
+                      El receptor confirma que verificó la mercadería y
+                      recibió las cantidades indicadas.
+                    </span>
+                  </span>
+                </label>
 
                 <div className="border-t border-gray-100 pt-3 dark:border-slate-800">
                   <p className="text-xs font-medium text-gray-600 dark:text-slate-300">
@@ -946,6 +1000,12 @@ export function ConfirmDeliverySheet({
                         <CheckCircle2 className="h-3 w-3" />
                         Firma registrada
                       </p>
+                      {receptionConfirmed && (
+                        <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Recepción confirmada
+                        </p>
+                      )}
                     </div>
                     <button
                       type="button"

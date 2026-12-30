@@ -2,6 +2,7 @@
 
 export type PreparationStatus =
   | 'PENDING'
+  | 'ASSIGNED'
   | 'IN_PROGRESS'
   | 'IN_TRANSFER'
   | 'READY';

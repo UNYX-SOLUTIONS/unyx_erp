@@ -27,6 +27,12 @@ export const DISPATCH_STATUS_META: Record<
       'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
     dotClass: 'bg-amber-400',
   },
+  HANDED_OVER: {
+    label: 'Entregado al transportista',
+    badgeClass:
+      'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-300',
+    dotClass: 'bg-teal-500',
+  },
   IN_ROUTE: {
     label: 'En ruta',
     badgeClass: 'border-blue-600 bg-blue-600 text-white',
