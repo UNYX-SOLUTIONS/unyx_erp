@@ -310,6 +310,9 @@ export function ControlCenterMapbox({
     });
 
     for (const route of routes) {
+      if (route.totalStops === 0) {
+        continue;
+      }
       const element = document.createElement('div');
       createMarkers(
         element,

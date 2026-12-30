@@ -189,13 +189,13 @@ Kommo:
   historial del pedido.
 - **Detalle** `/operations/orders/[id]`:
   - Header con breadcrumb, estado, resumen de cliente/lead/responsable/fecha/
-    canal/total y timeline de 8 etapas: Borrador, Negociación, Reservado,
+    canal/total y timeline de 8 etapas: Borrador, Cotización, Reservado,
     Pago, Preparación, Despacho, En ruta y Entregado. `Pago` es por ahora un
     paso visual pendiente: todavía no existe modelo de pagos.
-  - Al abrir un pedido `DRAFT` se inicia automáticamente la negociación usando
+  - Al abrir un pedido `DRAFT` se inicia automáticamente la Cotización usando
     el endpoint de estado existente, para que el timeline muestre Borrador
-    completado y Negociación activa.
-  - Espacio de negociación en dos columnas:
+    completado y Cotización activa.
+  - Espacio de Cotización en dos columnas:
     - Izquierda: Información comercial (solo lectura), Datos de facturación,
       Condiciones de entrega y Condiciones económicas, con estados
       Completado/Activo y acciones Expandir/Colapsar.
@@ -205,7 +205,7 @@ Kommo:
     frontend** por ahora (`useOrderNegotiation` + `sessionStorage`). El botón
     “Reservar pedido” se habilita cuando esas secciones están completas y llama
     al endpoint real de reserva. Guardar cambios no persiste en PostgreSQL
-    todavía: falta el endpoint/columnas de negociación.
+    todavía: falta el endpoint/columnas de Cotización.
   - Al pulsar “Reservar pedido” se abre un diálogo de confirmación con el
     resumen del pedido, variantes, cantidades y total; “Confirmar reserva”
     ejecuta la reserva real. Las columnas GYE/UIO quedan como `—` hasta
@@ -243,7 +243,7 @@ Kommo:
     (preparación, despacho, en ruta, entrega y cancelación) y el historial se
     muestra en la barra de actividad inferior.
   - Imprimir/Guardar PDF usa el diálogo del navegador.
-  - Pendiente: persistencia backend de la negociación, edición de productos y
+  - Pendiente: persistencia backend de la Cotización, edición de productos y
     stock por bodega en el resumen.
 
 ## 8. Permisos y RLS

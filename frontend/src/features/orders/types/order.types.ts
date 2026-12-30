@@ -35,7 +35,7 @@ export interface OrderStatusMeta {
 export const ORDER_STATUS_META: Record<OrderStatus, OrderStatusMeta> = {
   DRAFT: { label: 'Borrador', color: 'gray', tab: 'DRAFT', group: 'COMERCIAL' },
   NEGOTIATION: {
-    label: 'En negociación',
+    label: 'En Cotización',
     color: 'blue',
     tab: 'NEGOTIATION',
     group: 'COMERCIAL',
@@ -67,7 +67,7 @@ export interface OrderTabMeta {
 export const ORDER_TABS: OrderTabMeta[] = [
   { id: 'ALL', label: 'Todos' },
   { id: 'DRAFT', label: 'Borradores' },
-  { id: 'NEGOTIATION', label: 'En negociación' },
+  { id: 'NEGOTIATION', label: 'En Cotización' },
   { id: 'RESERVED', label: 'Reservados' },
   { id: 'IN_PROGRESS', label: 'En proceso' },
   { id: 'DELIVERED', label: 'Entregados' },
@@ -119,7 +119,7 @@ export const ORDER_PROGRESS_STEPS: OrderProgressStepDefinition[] = [
     status: 'NEGOTIATION',
     kind: 'status',
     id: 'negotiation',
-    label: 'Negociación',
+    label: 'Cotización',
     caption: 'En curso',
   },
   {

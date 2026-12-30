@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import type { PreparationOrder } from '@/features/warehouse/preparation/types/preparation.types';
 import { LOGISTICS_TEAMS } from '../data/control-center.mock';
 import type {
+  CreateRoutePayload,
   DeliveryConfirmationPayload,
   Dispatch,
   DispatchActivity,
@@ -52,6 +53,7 @@ interface ControlCenterState {
     orders: PreparationOrder[],
     companyId: string | null
   ) => void;
+  createRoute: (payload: CreateRoutePayload) => LogisticsRoute | null;
   scheduleDelivery: (
     payload: PrepareDeliveryPayload
   ) => ScheduleDeliveryResult | null;
@@ -254,6 +256,62 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
     });
   },
 
+  createRoute: (payload) => {
+    const state = get();
+    const team = LOGISTICS_TEAMS.find(
+      (candidate) => candidate.id === payload.teamId
+    );
+    const name = payload.name.trim();
+    if (!team || !name || !payload.date || !payload.warehouseCode) {
+      return null;
+    }
+    const dayNumber = Number(payload.date.slice(8, 10));
+    let sequence = state.routes.length + 1;
+    let code = `RT-${String(dayNumber || sequence).padStart(4, '0')}-${String(
+      sequence
+    ).padStart(2, '0')}`;
+    while (
+      state.routes.some(
+        (route) => route.id === code || route.code === code
+      )
+    ) {
+      sequence += 1;
+      code = `RT-${String(dayNumber || sequence).padStart(
+        4,
+        '0'
+      )}-${String(sequence).padStart(2, '0')}`;
+    }
+    const route: LogisticsRoute = {
+      id: code,
+      code,
+      name,
+      status: 'PENDING',
+      driverName: team.driverName,
+      vehicleName: team.vehicleName,
+      teamId: team.id,
+      startTime: payload.startTime || '08:00',
+      completedStops: 0,
+      totalStops: 0,
+      nextClient: 'Sin entregas asignadas',
+      nextZone: payload.warehouseCode,
+      estimatedArrival: null,
+      estimatedDelayMinutes: null,
+      locationUpdatedAgo: null,
+      locationOutdatedAgo: null,
+      date: payload.date,
+      warehouseCode: payload.warehouseCode,
+      mapPath: 'M 50 84',
+      labelPosition: { x: 50, y: 78 },
+      pathCoordinates: [BODEGA_COORDINATES],
+      labelCoordinates: [
+        BODEGA_COORDINATES[0] + 0.004,
+        BODEGA_COORDINATES[1] + 0.002,
+      ],
+    };
+    set({ routes: [...state.routes, route] });
+    return route;
+  },
+
   scheduleDelivery: (payload) => {
     const state = get();
     const original = state.dispatches.find(
@@ -311,6 +369,8 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
         targetRoute = {
           ...target,
           totalStops: routeStop,
+          nextClient: original.clientName,
+          nextZone: original.zone,
           mapPath: `${target.mapPath} L ${original.mapPosition.x} ${original.mapPosition.y}`,
           pathCoordinates: [...target.pathCoordinates, original.coordinates],
         };
@@ -472,6 +532,8 @@ export const useControlCenterStore = create<ControlCenterState>()((set, get) => 
         const nextTargetRoute: LogisticsRoute = {
           ...target,
           totalStops: routeStop,
+          nextClient: dispatch.clientName,
+          nextZone: dispatch.zone,
           mapPath: `${target.mapPath} L ${dispatch.mapPosition.x} ${dispatch.mapPosition.y}`,
           pathCoordinates: [...target.pathCoordinates, dispatch.coordinates],
         };

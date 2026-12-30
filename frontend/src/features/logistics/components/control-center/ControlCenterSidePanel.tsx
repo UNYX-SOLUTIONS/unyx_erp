@@ -8,6 +8,7 @@ import {
   CalendarPlus,
   ChevronDown,
   ChevronUp,
+  Plus,
   Search,
   Truck,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ interface Props {
   focusRoute?: { routeId: string; nonce: number } | null;
   onSelectDispatch: (dispatch: Dispatch) => void;
   onScheduleDispatch: (dispatch: Dispatch) => void;
+  onCreateRoute: () => void;
 }
 
 function RouteStatusBadge({ status }: { status: LogisticsRoute['status'] }) {
@@ -65,6 +67,7 @@ export function ControlCenterSidePanel({
   focusRoute,
   onSelectDispatch,
   onScheduleDispatch,
+  onCreateRoute,
 }: Props) {
   const [scheduleSearch, setScheduleSearch] = useState('');
   const [expandedRouteId, setExpandedRouteId] = useState<string | null>(
@@ -200,9 +203,19 @@ export function ControlCenterSidePanel({
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {panelTab === 'deliveries' && (
           <div className="space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-              Entregas del día ({deliveries.length})
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                Entregas del día ({deliveries.length})
+              </p>
+              <button
+                type="button"
+                onClick={onCreateRoute}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 text-sm font-medium text-blue-600 transition-colors hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400 dark:hover:bg-slate-800"
+              >
+                <Plus className="h-4 w-4" />
+                Crear ruta
+              </button>
+            </div>
 
             {sortedRoutes.map((route) => {
               const expanded = expandedRouteId === route.id;
