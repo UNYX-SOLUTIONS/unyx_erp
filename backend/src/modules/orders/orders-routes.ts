@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate } from '../../middlewares/auth-middleware';
+import { authenticate, optionalAuthenticate } from '../../middlewares/auth-middleware';
 import { requirePermission } from '../../middlewares/rbac-middleware';
 import { validate } from '../../middlewares/validate-middleware';
 import * as ordersController from './orders-controller';
@@ -14,6 +14,13 @@ import {
 
 export const ordersRoutes = Router();
 
+ordersRoutes.post(
+  '/',
+  optionalAuthenticate,
+  validate(createOrderSchema),
+  ordersController.create
+);
+
 ordersRoutes.use(authenticate);
 
 ordersRoutes.get(
@@ -21,13 +28,6 @@ ordersRoutes.get(
   requirePermission('orders.read'),
   validate(listOrdersQuerySchema, 'query'),
   ordersController.list
-);
-
-ordersRoutes.post(
-  '/',
-  requirePermission('orders.create'),
-  validate(createOrderSchema),
-  ordersController.create
 );
 
 ordersRoutes.patch(

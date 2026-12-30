@@ -90,6 +90,29 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
     setMaxReachedStep(1);
   };
 
+  const handleContinueWithoutLead = () => {
+    setSelectedLead(null);
+    setSelectedContacts((current) => {
+      if (current.length > 0 && current[0]?.id === -1) {
+        return current;
+      }
+      return [
+        {
+          id: -1,
+          firstName: '',
+          lastName: '',
+          name: '',
+          phone: null,
+          email: null,
+          company: null,
+          isMain: true,
+        },
+      ];
+    });
+    setStep(2);
+    setMaxReachedStep((current) => Math.max(current, 2) as NewOrderStepId);
+  };
+
   const toggleContact = (contact: KommoLeadContact) => {
     setSelectedContacts((current) =>
       current.some((item) => item.id === contact.id)
@@ -100,7 +123,7 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
 
   const updateContact = (
     contactId: number,
-    patch: Partial<Pick<SelectedOrderContact, 'firstName' | 'lastName' | 'email' | 'company'>>
+    patch: Partial<Pick<SelectedOrderContact, 'firstName' | 'lastName' | 'email' | 'phone' | 'company'>>
   ) => {
     setSelectedContacts((current) =>
       current.map((contact) => {
@@ -110,7 +133,7 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
         const next = { ...contact, ...patch };
         return {
           ...next,
-          name: `${next.firstName} ${next.lastName}`.trim() || contact.name,
+          name: `${next.firstName} ${next.lastName}`.trim() || (contactId === -1 ? '' : contact.name),
         };
       })
     );
@@ -119,7 +142,8 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
   const addItem = (
     product: OrderCatalogProduct,
     variant: OrderCatalogVariant,
-    quantity: number
+    quantity: number,
+    originNote?: string
   ) => {
     const itemId = `${product.id}-${variant.id}`;
     setItems((current) => {
@@ -133,6 +157,7 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
                   item.variant.stock,
                   item.quantity + quantity
                 ),
+                ...(originNote ? { originNote } : {}),
               }
             : item
         );
@@ -144,6 +169,7 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
           product,
           variant,
           quantity: Math.min(variant.stock, quantity),
+          ...(originNote ? { originNote } : {}),
         },
       ];
     });
@@ -167,36 +193,50 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
   };
 
   const handleCreate = () => {
-    if (!selectedLead || items.length === 0) {
+    if (items.length === 0) {
       return;
     }
 
     const primary = primaryContact;
-    const customerName = primary?.name || selectedLead.name || selectedLead.code;
+    const customerName =
+      primary?.name.trim() || selectedLead?.name || selectedLead?.code || '';
+    if (!selectedLead && !customerName) {
+      return;
+    }
 
-    createOrder.mutate(
-      {
-        lead: {
+    const leadPayload = selectedLead
+      ? {
           id: String(selectedLead.id),
           code: selectedLead.code,
           name: selectedLead.name || selectedLead.code,
-        },
+        }
+      : {
+          id: `MANUAL-${Date.now()}`,
+          code: 'SIN-LEAD',
+          name: customerName,
+        };
+
+    const validContacts = selectedContacts.filter((contact) => contact.name.trim());
+
+    createOrder.mutate(
+      {
+        lead: leadPayload,
         customer: {
           name: customerName,
           ...(primary?.email ? { email: primary.email } : {}),
           ...(primary?.phone ? { phone: primary.phone } : {}),
-          ...(primary ? { contactName: primary.name } : {}),
+          ...(primary?.name.trim() ? { contactName: primary.name.trim() } : {}),
           ...(primary?.phone ? { contactPhone: primary.phone } : {}),
         },
-        contacts: selectedContacts.map((contact) => ({
+        contacts: validContacts.map((contact) => ({
           id: String(contact.id),
-          name: contact.name,
+          name: contact.name.trim(),
           ...(contact.phone ? { phone: contact.phone } : {}),
           ...(contact.email ? { email: contact.email } : {}),
           ...(contact.company ? { company: contact.company } : {}),
           isMain: contact.id === primary?.id,
         })),
-        channel: 'Kommo CRM',
+        channel: selectedLead ? 'Kommo CRM' : 'Directo',
         items: items.map((item) => ({
           altosaProductId: String(item.product.id),
           altosaVariantId: String(item.variant.id),
@@ -210,6 +250,7 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
           unitPrice: item.variant.price,
           discountPercent: 0,
           taxRate: item.variant.taxRate,
+          ...(item.originNote ? { notes: item.originNote } : {}),
         })),
       },
       {
@@ -227,10 +268,11 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
   };
 
   const contactsAvailable = contactsQuery.data?.length ?? 0;
-  const canContinueContacts =
-    !contactsQuery.isLoading &&
-    !contactsQuery.isError &&
-    (contactsAvailable === 0 || selectedContacts.length > 0);
+  const canContinueContacts = selectedLead
+    ? !contactsQuery.isLoading &&
+      !contactsQuery.isError &&
+      (contactsAvailable === 0 || selectedContacts.length > 0)
+    : Boolean(primaryContact && (primaryContact.firstName.trim() || primaryContact.name.trim()));
 
   return (
     <div className="flex min-h-full flex-col">
@@ -260,7 +302,7 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
           />
         )}
 
-        {step === 2 && selectedLead && (
+        {step === 2 && (
           <ContactsStep
             lead={selectedLead}
             contacts={contactsQuery.data ?? []}
@@ -290,17 +332,27 @@ export function NewOrderWizard({ onClose, onCreated }: Props) {
             <Button variant="ghost" onClick={onClose}>
               Cancelar
             </Button>
-            <Button
-              disabled={!selectedLead}
-              onClick={() => {
-                setStep(2);
-                setMaxReachedStep((current) => Math.max(current, 2) as NewOrderStepId);
-              }}
-              className="gap-2 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-            >
-              Continuar a contactos
-              <ArrowRight className="h-4 w-4" />
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={handleContinueWithoutLead}
+                className="gap-2"
+              >
+                Continuar sin Lead
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+              <Button
+                disabled={!selectedLead}
+                onClick={() => {
+                  setStep(2);
+                  setMaxReachedStep((current) => Math.max(current, 2) as NewOrderStepId);
+                }}
+                className="gap-2 bg-blue-600 text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+              >
+                Continuar a contactos
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
           </>
         ) : step === 2 ? (
           <>

@@ -24,6 +24,10 @@ interface SyncOrderStatusInput {
 export async function syncOrderStatusToKommo(
   input: SyncOrderStatusInput
 ): Promise<KommoSyncResult> {
+  if (!/^\d+$/.test(input.leadId.trim())) {
+    return { synced: false };
+  }
+
   try {
     const { data } = await notifyKommoLeadStatus(
       input.leadId,

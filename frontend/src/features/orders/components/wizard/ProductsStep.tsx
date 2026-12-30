@@ -2,13 +2,12 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
   Loader2,
   Minus,
-  Package,
   Plus,
   Search,
   ShoppingCart,
@@ -27,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useInventoryWarehouses } from '@/features/warehouse/inventory/hooks/useInventoryData';
 import { cn } from '@/lib/utils';
 import { useOrderCatalog } from '../../hooks/useOrders';
 import { getOrderErrorMessage } from '../../utils/errors';
@@ -42,29 +42,22 @@ interface Props {
   onAddItem: (
     product: OrderCatalogProduct,
     variant: OrderCatalogVariant,
-    quantity: number
+    quantity: number,
+    originNote?: string
   ) => void;
   onUpdateQuantity: (itemId: string, quantity: number) => void;
   onRemoveItem: (itemId: string) => void;
 }
 
-const ORDER_WAREHOUSES = [
-  { code: 'GYE', city: 'Guayaquil' },
-  { code: 'UIO', city: 'Quito' },
-  { code: 'CUE', city: 'Cuenca' },
-] as const;
-
-function distributeWarehouseStock(stock: number): Record<string, number> {
-  if (stock <= 0) {
-    return { GYE: 0, UIO: 0, CUE: 0 };
-  }
-  if (stock < 3) {
-    return { GYE: stock, UIO: 0, CUE: 0 };
-  }
-  const gye = Math.floor(stock * 0.7);
-  const uio = stock - gye;
-  return { GYE: gye, UIO: uio, CUE: 0 };
+interface WarehouseRow {
+  id: string;
+  code: string;
+  label: string;
+  available: number;
+  isUnassigned?: boolean;
 }
+
+const UNASSIGNED_WAREHOUSE_ID = '__UNASSIGNED__';
 
 function getStockMeta(stock: number): { label: string; tone: string; dot: string } {
   if (stock <= 0) {
@@ -118,7 +111,70 @@ export function ProductsStep({
   const [expandedVariantId, setExpandedVariantId] = useState<string | null>(null);
 
   const catalogQuery = useOrderCatalog(search);
+  const { warehouses: companyWarehouses, isLoading: warehousesLoading } =
+    useInventoryWarehouses();
   const products = catalogQuery.data?.items ?? [];
+
+  const getVariantWarehouseRows = useCallback(
+    (variant: OrderCatalogVariant): WarehouseRow[] => {
+      const stocks = variant.warehouseStocks ?? [];
+      const byId = new Map(stocks.map((ws) => [ws.warehouseId, ws]));
+      const byCode = new Map(
+        stocks.map((ws) => [ws.warehouseCode.trim().toUpperCase(), ws])
+      );
+      const includedIds = new Set<string>();
+      const rows: WarehouseRow[] = [];
+
+      for (const wh of companyWarehouses) {
+        const match =
+          byId.get(wh.id) ?? byCode.get(wh.code.trim().toUpperCase());
+        if (match) {
+          includedIds.add(match.warehouseId);
+        }
+        const available = match?.available ?? 0;
+        if (available <= 0) {
+          continue;
+        }
+        const label =
+          wh.city && wh.city.trim().toLowerCase() !== wh.name.trim().toLowerCase()
+            ? `${wh.name} (${wh.city})`
+            : wh.name;
+        rows.push({
+          id: wh.id,
+          code: wh.code,
+          label,
+          available,
+        });
+      }
+
+      for (const ws of stocks) {
+        if (includedIds.has(ws.warehouseId) || ws.available <= 0) {
+          continue;
+        }
+        rows.push({
+          id: ws.warehouseId,
+          code: ws.warehouseCode,
+          label: ws.warehouseName || ws.warehouseCode,
+          available: ws.available,
+        });
+      }
+
+      const assignedTotal = rows.reduce((sum, row) => sum + row.available, 0);
+      const unassigned = Math.max(0, variant.stock - assignedTotal);
+      if (unassigned > 0 || rows.length === 0) {
+        rows.push({
+          id: UNASSIGNED_WAREHOUSE_ID,
+          code: 'SIN-BOD',
+          label: 'Sin bodega asignada',
+          available: unassigned,
+          isUnassigned: true,
+        });
+      }
+
+      return rows;
+    },
+    [companyWarehouses]
+  );
 
   const subtotal = items.reduce((sum, item) => sum + item.variant.price * item.quantity, 0);
   const tax = items.reduce(
@@ -128,30 +184,33 @@ export function ProductsStep({
   );
   const total = subtotal + tax;
 
-  const variantSelectedQuantity = (variantId: string): number =>
-    ORDER_WAREHOUSES.reduce(
-      (sum, warehouse) =>
-        sum + (warehouseQuantities[`${variantId}:${warehouse.code}`] ?? 0),
+  const variantSelectedQuantity = (variant: OrderCatalogVariant): number =>
+    getVariantWarehouseRows(variant).reduce(
+      (sum, row) => sum + (warehouseQuantities[`${variant.id}:${row.id}`] ?? 0),
       0
     );
 
   const dialogTotalUnits =
     dialogProduct?.variants.reduce(
-      (sum, variant) => sum + variantSelectedQuantity(variant.id),
+      (sum, variant) => sum + variantSelectedQuantity(variant),
       0
     ) ?? 0;
   const dialogTotal =
     dialogProduct?.variants.reduce(
-      (sum, variant) =>
-        sum + variant.price * variantSelectedQuantity(variant.id),
+      (sum, variant) => sum + variant.price * variantSelectedQuantity(variant),
       0
     ) ?? 0;
-  const originWarehousesCount = ORDER_WAREHOUSES.filter((warehouse) =>
-    (dialogProduct?.variants ?? []).some(
-      (variant) =>
-        (warehouseQuantities[`${variant.id}:${warehouse.code}`] ?? 0) > 0
-    )
-  ).length;
+  const originWarehousesCount = (() => {
+    const selectedWarehouseIds = new Set<string>();
+    for (const variant of dialogProduct?.variants ?? []) {
+      for (const row of getVariantWarehouseRows(variant)) {
+        if ((warehouseQuantities[`${variant.id}:${row.id}`] ?? 0) > 0) {
+          selectedWarehouseIds.add(row.id);
+        }
+      }
+    }
+    return selectedWarehouseIds.size;
+  })();
 
   const openVariantDialog = (product: OrderCatalogProduct) => {
     setDialogProduct(product);
@@ -170,15 +229,13 @@ export function ProductsStep({
 
   const updateWarehouseQuantity = (
     variant: OrderCatalogVariant,
-    warehouseCode: string,
+    row: WarehouseRow,
     next: number
   ) => {
-    const available =
-      distributeWarehouseStock(variant.stock)[warehouseCode] ?? 0;
-    const clamped = Math.max(0, Math.min(available, next));
+    const clamped = Math.max(0, Math.min(row.available, next));
     setWarehouseQuantities((current) => ({
       ...current,
-      [`${variant.id}:${warehouseCode}`]: clamped,
+      [`${variant.id}:${row.id}`]: clamped,
     }));
   };
 
@@ -187,9 +244,19 @@ export function ProductsStep({
       return;
     }
     dialogProduct.variants.forEach((variant) => {
-      const quantity = variantSelectedQuantity(variant.id);
+      const rows = getVariantWarehouseRows(variant);
+      const pickedRows = rows
+        .map((row) => ({
+          row,
+          qty: warehouseQuantities[`${variant.id}:${row.id}`] ?? 0,
+        }))
+        .filter((entry) => entry.qty > 0);
+      const quantity = pickedRows.reduce((sum, entry) => sum + entry.qty, 0);
       if (quantity > 0) {
-        onAddItem(dialogProduct, variant, quantity);
+        const originNote = `Origen: ${pickedRows
+          .map((entry) => `${entry.row.code} (${entry.qty})`)
+          .join(', ')}`;
+        onAddItem(dialogProduct, variant, quantity, originNote);
       }
     });
     closeVariantDialog();
@@ -204,7 +271,7 @@ export function ProductsStep({
               Productos disponibles
             </p>
             <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
-              Catálogo de productos Altosa.
+              Catálogo y existencias por bodega de la empresa activa.
             </p>
           </div>
           <div className="relative w-full sm:w-72">
@@ -258,7 +325,7 @@ export function ProductsStep({
             <p className="max-w-xs text-xs text-gray-500 dark:text-slate-400">
               {search.trim()
                 ? 'Intenta buscar por otro nombre, SKU o línea de producto.'
-                : 'El catálogo de Altosa no devolvió productos para esta empresa.'}
+                : 'No se encontraron productos activos para esta empresa.'}
             </p>
             {search.trim() && (
               <Button variant="outline" size="sm" onClick={() => setSearch('')}>
@@ -395,7 +462,14 @@ export function ProductsStep({
                       </div>
                     </td>
                     <td className="px-3 py-3 text-gray-700 dark:text-slate-300">
-                      {item.variant.sku} · {item.variant.name}
+                      <div>
+                        {item.variant.sku} · {item.variant.name}
+                      </div>
+                      {item.originNote && (
+                        <div className="mt-0.5 text-[10px] text-gray-400 dark:text-slate-500">
+                          {item.originNote}
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-3">
                       <div className="flex items-center justify-center gap-1">
@@ -527,8 +601,7 @@ export function ProductsStep({
                   {dialogProduct.variants.map((variant) => {
                     const stock = getStockMeta(variant.stock);
                     const expanded = expandedVariantId === variant.id;
-                    const selectedQuantity = variantSelectedQuantity(variant.id);
-                    const warehouseStock = distributeWarehouseStock(variant.stock);
+                    const warehouseRows = getVariantWarehouseRows(variant);
                     const variantImage =
                       variant.imageUrl ??
                       dialogProduct.variants.find((candidate) => candidate.imageUrl)
@@ -596,101 +669,116 @@ export function ProductsStep({
                             <p className="text-[9px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
                               Disponibilidad por bodega
                             </p>
-                            <table className="mt-2 w-full text-xs">
-                              <thead>
-                                <tr className="border-b border-gray-100 text-[9px] uppercase tracking-wider text-gray-400 dark:border-slate-800 dark:text-slate-500">
-                                  <th className="py-1.5 text-left font-medium">
-                                    Bodega
-                                  </th>
-                                  <th className="py-1.5 text-right font-medium">
-                                    Disponible
-                                  </th>
-                                  <th className="w-36 py-1.5 text-right font-medium">
-                                    Cantidad
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {ORDER_WAREHOUSES.map((warehouse) => {
-                                  const available =
-                                    warehouseStock[warehouse.code] ?? 0;
-                                  const quantity =
-                                    warehouseQuantities[
-                                      `${variant.id}:${warehouse.code}`
-                                    ] ?? 0;
-                                  return (
-                                    <tr
-                                      key={warehouse.code}
-                                      className="border-b border-gray-50 last:border-0 dark:border-slate-800/60"
-                                    >
-                                      <td className="py-2">
-                                        <span className="inline-flex items-center gap-1.5 text-xs text-gray-700 dark:text-slate-300">
-                                          <Store className="h-3.5 w-3.5 text-gray-400 dark:text-slate-500" />
-                                          {warehouse.city}
-                                        </span>
-                                      </td>
-                                      <td className="py-2 text-right">
-                                        <span
-                                          className={cn(
-                                            'block text-xs font-medium',
-                                            available > 0
-                                              ? 'text-gray-800 dark:text-slate-200'
-                                              : 'text-red-600 dark:text-red-400'
+                            {warehousesLoading && warehouseRows.length === 0 ? (
+                              <div className="flex items-center gap-2 py-3 text-xs text-gray-500 dark:text-slate-400">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                Cargando bodegas...
+                              </div>
+                            ) : warehouseRows.length === 0 ? (
+                              <p className="py-3 text-xs text-gray-500 dark:text-slate-400">
+                                No hay bodegas activas registradas para esta empresa.
+                              </p>
+                            ) : (
+                              <table className="mt-2 w-full text-xs">
+                                <thead>
+                                  <tr className="border-b border-gray-100 text-[9px] uppercase tracking-wider text-gray-400 dark:border-slate-800 dark:text-slate-500">
+                                    <th className="py-1.5 text-left font-medium">
+                                      Bodega
+                                    </th>
+                                    <th className="py-1.5 text-right font-medium">
+                                      Disponible
+                                    </th>
+                                    <th className="w-36 py-1.5 text-right font-medium">
+                                      Cantidad
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {warehouseRows.map((row) => {
+                                    const available = row.available;
+                                    const quantity =
+                                      warehouseQuantities[`${variant.id}:${row.id}`] ?? 0;
+                                    return (
+                                      <tr
+                                        key={row.id}
+                                        className="border-b border-gray-50 last:border-0 dark:border-slate-800/60"
+                                      >
+                                        <td className="py-2">
+                                          <span className="inline-flex items-center gap-1.5 text-xs text-gray-700 dark:text-slate-300">
+                                            <Store className="h-3.5 w-3.5 shrink-0 text-gray-400 dark:text-slate-500" />
+                                            <span>
+                                              <span className="block">{row.label}</span>
+                                              {!row.isUnassigned && (
+                                                <span className="block text-[9px] text-gray-400 dark:text-slate-500">
+                                                  {row.code}
+                                                </span>
+                                              )}
+                                            </span>
+                                          </span>
+                                        </td>
+                                        <td className="py-2 text-right">
+                                          <span
+                                            className={cn(
+                                              'block text-xs font-medium',
+                                              available > 0
+                                                ? 'text-gray-800 dark:text-slate-200'
+                                                : 'text-red-600 dark:text-red-400'
+                                            )}
+                                          >
+                                            {available}
+                                          </span>
+                                          {available <= 0 && (
+                                            <span className="block text-[9px] text-red-500 dark:text-red-400">
+                                              Sin stock
+                                            </span>
                                           )}
-                                        >
-                                          {available}
-                                        </span>
-                                        {available <= 0 && (
-                                          <span className="block text-[9px] text-red-500 dark:text-red-400">
-                                            Sin stock
-                                          </span>
-                                        )}
-                                      </td>
-                                      <td className="py-2">
-                                        <div className="flex items-center justify-end gap-1">
-                                          <button
-                                            type="button"
-                                            disabled={available <= 0 || quantity <= 0}
-                                            onClick={() =>
-                                              updateWarehouseQuantity(
-                                                variant,
-                                                warehouse.code,
-                                                quantity - 1
-                                              )
-                                            }
-                                            className="flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                                            aria-label={`Disminuir ${variant.name} en ${warehouse.city}`}
-                                          >
-                                            <Minus className="h-3 w-3" />
-                                          </button>
-                                          <span className="w-8 text-center text-sm font-medium text-gray-900 dark:text-slate-100">
-                                            {quantity}
-                                          </span>
-                                          <button
-                                            type="button"
-                                            disabled={
-                                              available <= 0 ||
-                                              quantity >= available
-                                            }
-                                            onClick={() =>
-                                              updateWarehouseQuantity(
-                                                variant,
-                                                warehouse.code,
-                                                quantity + 1
-                                              )
-                                            }
-                                            className="flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                                            aria-label={`Aumentar ${variant.name} en ${warehouse.city}`}
-                                          >
-                                            <Plus className="h-3 w-3" />
-                                          </button>
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
+                                        </td>
+                                        <td className="py-2">
+                                          <div className="flex items-center justify-end gap-1">
+                                            <button
+                                              type="button"
+                                              disabled={available <= 0 || quantity <= 0}
+                                              onClick={() =>
+                                                updateWarehouseQuantity(
+                                                  variant,
+                                                  row,
+                                                  quantity - 1
+                                                )
+                                              }
+                                              className="flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                              aria-label={`Disminuir ${variant.name} en ${row.label}`}
+                                            >
+                                              <Minus className="h-3 w-3" />
+                                            </button>
+                                            <span className="w-8 text-center text-sm font-medium text-gray-900 dark:text-slate-100">
+                                              {quantity}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              disabled={
+                                                available <= 0 ||
+                                                quantity >= available
+                                              }
+                                              onClick={() =>
+                                                updateWarehouseQuantity(
+                                                  variant,
+                                                  row,
+                                                  quantity + 1
+                                                )
+                                              }
+                                              className="flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                              aria-label={`Aumentar ${variant.name} en ${row.label}`}
+                                            >
+                                              <Plus className="h-3 w-3" />
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            )}
                           </div>
                         )}
                       </div>
@@ -727,8 +815,8 @@ export function ProductsStep({
               </div>
 
               <p className="text-[10px] text-gray-400 dark:text-slate-500">
-                El stock y precio se validan nuevamente contra Altosa al confirmar el
-                pedido.
+                El stock disponible refleja las existencias registradas en las bodegas de la
+                empresa y se valida nuevamente al confirmar el pedido.
               </p>
               </div>
 

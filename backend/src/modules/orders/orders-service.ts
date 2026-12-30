@@ -55,7 +55,7 @@ interface CustomerSnapshot {
 }
 
 interface ResponsibleSnapshot {
-  id: string;
+  id: string | null;
   name: string | null;
 }
 
@@ -170,6 +170,9 @@ function toDateOnly(value: Date | null): string | null {
 }
 
 async function resolveActorName(actor: AuthUser): Promise<string | null> {
+  if (!actor.id) {
+    return null;
+  }
   const user = await prisma.user.findUnique({
     where: { id: actor.id },
     select: { firstName: true, lastName: true },
@@ -186,7 +189,7 @@ async function resolveResponsible(
   actorName: string | null
 ): Promise<ResponsibleSnapshot> {
   if (!responsibleId) {
-    return { id: actor.id, name: actorName };
+    return { id: actor.id || null, name: actorName };
   }
 
   const user = await prisma.user.findFirst({
@@ -616,7 +619,7 @@ export async function createOrder(
         preferredTimeFrom: input.delivery?.preferredTimeFrom || null,
         preferredTimeTo: input.delivery?.preferredTimeTo || null,
         deliveryNotes: input.delivery?.notes || null,
-        createdById: actor.id,
+        createdById: actor.id || null,
       },
       select: { id: true, number: true },
     });
@@ -633,7 +636,7 @@ export async function createOrder(
         orderId: order.id,
         fromStatus: null,
         toStatus: 'NEGOTIATION',
-        changedById: actor.id,
+        changedById: actor.id || null,
         changedByName: actorName,
         note: 'Pedido creado en Cotización',
         metadata: {
@@ -649,7 +652,7 @@ export async function createOrder(
 
   await writeAudit({
     companyId: actor.companyId,
-    userId: actor.id,
+    userId: actor.id || undefined,
     action: 'order.create',
     entity: 'Order',
     entityId: created.id,

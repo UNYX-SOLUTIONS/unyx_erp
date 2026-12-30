@@ -200,6 +200,16 @@ export interface KommoLeadContact {
   isMain: boolean;
 }
 
+export interface OrderVariantWarehouseStock {
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  quantity: number;
+  reserved: number;
+  unavailable: number;
+  available: number;
+}
+
 export interface OrderCatalogVariant {
   id: string;
   sku: string;
@@ -208,6 +218,7 @@ export interface OrderCatalogVariant {
   taxRate: number;
   stock: number;
   imageUrl: string | null;
+  warehouseStocks?: OrderVariantWarehouseStock[];
 }
 
 export interface OrderCatalogProduct {
@@ -223,6 +234,7 @@ export interface SelectedOrderItem {
   product: OrderCatalogProduct;
   variant: OrderCatalogVariant;
   quantity: number;
+  originNote?: string;
 }
 
 export interface UpdateOrderStatusPayload {
