@@ -19,7 +19,7 @@ export function reservedForSku(
   sku: string,
   reservedBySku: Record<string, number>
 ): number {
-  return reservedBySku[sku] ?? 0;
+  return reservedBySku[sku] ?? reservedBySku[sku.toUpperCase()] ?? 0;
 }
 
 export function productReserved(

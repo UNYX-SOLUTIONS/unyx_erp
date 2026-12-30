@@ -24,7 +24,6 @@ import {
   DELIVERY_MODALITY_LABELS,
   formatDeliveryWindow,
   getAdvanceBreakdown,
-  PAYMENT_METHOD_LABELS,
   PAYMENT_MODALITY_LABELS,
 } from '../../utils/order-negotiation';
 import {
@@ -53,6 +52,7 @@ interface Props {
   authorizations?: PreparationAuthorization[];
   onSave: () => void;
   onReserved: () => void;
+  onEditProducts?: () => void;
   onRequestPreparation?: () => void;
   onAuthorizePreparation?: () => void;
 }
@@ -92,6 +92,7 @@ export function OrderSummarySidebar({
   authorizations = [],
   onSave,
   onReserved,
+  onEditProducts,
   onRequestPreparation,
   onAuthorizePreparation,
 }: Props) {
@@ -134,8 +135,12 @@ export function OrderSummarySidebar({
   const readyToReserve = completion.ready && order.status === 'NEGOTIATION';
 
   const handleEditProducts = () => {
+    if (onEditProducts) {
+      onEditProducts();
+      return;
+    }
     toast('Edición de productos', {
-      description: 'La edición de productos se conectará en un siguiente bloque.',
+      description: 'No tienes permisos para editar los productos de este pedido.',
     });
   };
 
@@ -239,7 +244,7 @@ export function OrderSummarySidebar({
                   </span>
                 )}
               </div>
-              {(isNegotiation && canEdit) || isReservedLike ? (
+              {onEditProducts ? (
                 <button
                   type="button"
                   onClick={handleEditProducts}
@@ -312,11 +317,6 @@ export function OrderSummarySidebar({
                 {values.economic.paymentModality
                   ? PAYMENT_MODALITY_LABELS[values.economic.paymentModality]
                   : 'Por completar'}
-              </SummaryValue>
-              <SummaryValue className="text-[10px] text-gray-500 dark:text-slate-400">
-                {values.economic.paymentMethod
-                  ? PAYMENT_METHOD_LABELS[values.economic.paymentMethod]
-                  : 'Método pendiente'}
               </SummaryValue>
               <SummaryValue className="text-[10px] text-gray-500 dark:text-slate-400">
                 Anticipo {formatOrderMoney(advanceAmount)} · Saldo{' '}

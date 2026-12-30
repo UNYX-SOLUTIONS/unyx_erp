@@ -243,6 +243,10 @@ export interface UpdateOrderStatusPayload {
   acceptPriceChanges?: boolean;
 }
 
+export interface UpdateOrderItemsPayload {
+  items: CreateOrderItemPayload[];
+}
+
 export interface OrderPriceChangeItem {
   itemId: string;
   sku: string;

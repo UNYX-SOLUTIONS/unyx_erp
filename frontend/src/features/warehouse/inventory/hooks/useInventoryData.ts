@@ -145,8 +145,13 @@ export function useInventoryLocalState() {
   const reservedBySku = useMemo(() => {
     const map: Record<string, number> = {};
     for (const reservation of reservations) {
-      map[reservation.variantSku] =
-        (map[reservation.variantSku] ?? 0) + reservation.reservedQuantity;
+      const sku = reservation.variantSku.trim();
+      if (!sku) continue;
+      const upper = sku.toUpperCase();
+      map[sku] = (map[sku] ?? 0) + reservation.reservedQuantity;
+      if (upper !== sku) {
+        map[upper] = (map[upper] ?? 0) + reservation.reservedQuantity;
+      }
     }
     return map;
   }, [reservations]);

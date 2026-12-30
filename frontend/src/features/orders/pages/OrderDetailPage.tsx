@@ -19,6 +19,7 @@ import { resolveOrderTracking } from '../utils/order-tracking';
 import { OrderActivityBar } from '../components/detail/OrderActivityBar';
 import { OrderAuthorizationSheet } from '../components/detail/OrderAuthorizationSheet';
 import { OrderDetailHeader } from '../components/detail/OrderDetailHeader';
+import { OrderEditProductsSheet } from '../components/detail/OrderEditProductsSheet';
 import { OrderManagementPanel } from '../components/detail/OrderManagementPanel';
 import { OrderPaymentSheet } from '../components/detail/OrderPaymentSheet';
 import { OrderPreparationRequestSheet } from '../components/detail/OrderPreparationRequestSheet';
@@ -69,6 +70,11 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
   const [editingPayment, setEditingPayment] = useState<OrderPayment | null>(null);
   const [preparationSheetOpen, setPreparationSheetOpen] = useState(false);
   const [authorizationSheetOpen, setAuthorizationSheetOpen] = useState(false);
+  const [editProductsSheetOpen, setEditProductsSheetOpen] = useState(false);
+  const canEditProducts =
+    canUpdate &&
+    !isArchived &&
+    (order.status === 'NEGOTIATION' || order.status === 'RESERVED');
 
   const isLocalPayment =
     !isArchived &&
@@ -293,6 +299,9 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
           authorizations={workflow.authorizations}
           onSave={handleSave}
           onReserved={() => negotiation.saveDraft()}
+          onEditProducts={
+            canEditProducts ? () => setEditProductsSheetOpen(true) : undefined
+          }
           onRequestPreparation={() => setPreparationSheetOpen(true)}
           onAuthorizePreparation={() => setAuthorizationSheetOpen(true)}
         />
@@ -338,6 +347,13 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
         open={authorizationSheetOpen}
         onOpenChange={setAuthorizationSheetOpen}
         onSubmit={handleSubmitAuthorization}
+      />
+
+      <OrderEditProductsSheet
+        order={order}
+        authorizations={workflow.authorizations}
+        open={editProductsSheetOpen}
+        onOpenChange={setEditProductsSheetOpen}
       />
     </div>
   );

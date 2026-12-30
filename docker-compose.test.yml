@@ -88,6 +88,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
         API_PROXY_URL: http://backend:4000
+        NEXT_PUBLIC_MAPBOX_TOKEN: ${NEXT_PUBLIC_MAPBOX_TOKEN:-}
     image: unyx-erp-frontend:test
     container_name: unyx-test-frontend
     restart: unless-stopped

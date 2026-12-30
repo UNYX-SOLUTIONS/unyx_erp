@@ -103,6 +103,27 @@ export function useUpdateOrderStatus(idOrNumber: string) {
       queryClient.setQueryData(ORDER_QUERY_KEYS.detail(order.number), order);
       queryClient.setQueryData(ORDER_QUERY_KEYS.detail(order.id), order);
       void queryClient.invalidateQueries({ queryKey: ['orders', 'list'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['order-catalog'] });
+    },
+  });
+}
+
+export function useUpdateOrderItems(idOrNumber: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: Parameters<typeof ordersApi.updateOrderItems>[1]) =>
+      ordersApi.updateOrderItems(idOrNumber, payload),
+    onSuccess: (order) => {
+      queryClient.setQueryData(ORDER_QUERY_KEYS.detail(idOrNumber), order);
+      queryClient.setQueryData(ORDER_QUERY_KEYS.detail(order.number), order);
+      queryClient.setQueryData(ORDER_QUERY_KEYS.detail(order.id), order);
+      void queryClient.invalidateQueries({ queryKey: ['orders', 'list'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
+      void queryClient.invalidateQueries({ queryKey: ['order-catalog'] });
     },
   });
 }

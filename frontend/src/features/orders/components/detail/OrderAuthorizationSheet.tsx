@@ -29,7 +29,6 @@ import type {
 import type { OrderNegotiationValues } from '../../types/order-negotiation.types';
 import {
   getAdvanceBreakdown,
-  PAYMENT_METHOD_LABELS,
   PAYMENT_MODALITY_LABELS,
 } from '../../utils/order-negotiation';
 import {
@@ -223,12 +222,6 @@ export function OrderAuthorizationSheet({
                 Condiciones solicitadas por el asesor
               </p>
               <div className="mt-1.5 grid grid-cols-2 gap-2 text-gray-600 dark:text-slate-300">
-                <p>
-                  <span className="text-gray-400 dark:text-slate-500">Forma de pago:</span>{' '}
-                  {values.economic.paymentMethod
-                    ? PAYMENT_METHOD_LABELS[values.economic.paymentMethod]
-                    : 'Por completar'}
-                </p>
                 <p>
                   <span className="text-gray-400 dark:text-slate-500">Condiciones:</span>{' '}
                   {values.economic.paymentModality

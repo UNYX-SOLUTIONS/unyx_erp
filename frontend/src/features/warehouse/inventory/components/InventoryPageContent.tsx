@@ -556,25 +556,6 @@ export function InventoryPageContent() {
         <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0 lg:flex-nowrap">
           <ContificoStatusBadge showCount={false} className="h-9 px-3.5 text-xs" />
 
-          <Select
-            value={warehouseFilter}
-            onValueChange={handleWarehouseChange}
-          >
-            <SelectTrigger className="h-10 w-[210px] gap-2 rounded-lg border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
-              <Warehouse className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-              <span className="min-w-0 flex-1 truncate text-left">
-                <SelectValue />
-              </span>
-            </SelectTrigger>
-            <SelectContent className="max-h-80">
-              {warehouseOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
           <Button
             type="button"
             variant="outline"

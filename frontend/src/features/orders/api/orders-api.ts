@@ -15,6 +15,7 @@ import type {
   OrderListParams,
   OrderStatusSearchResponse,
   OrderSummaryDto,
+  UpdateOrderItemsPayload,
   UpdateOrderStatusPayload,
 } from '../types/order-api.types';
 
@@ -167,8 +168,11 @@ function mapCatalogVariant(
       };
     });
 
-    const sumAvailable = warehouseStocks.reduce((sum, ws) => sum + ws.available, 0);
-    const totalStock = Math.max(readStockValue(variant.stock) ?? 0, sumAvailable);
+    const sumQuantity = warehouseStocks.reduce((sum, ws) => sum + ws.quantity, 0);
+    const sumReserved = warehouseStocks.reduce((sum, ws) => sum + ws.reserved, 0);
+    const sumUnavailable = warehouseStocks.reduce((sum, ws) => sum + ws.unavailable, 0);
+    const totalPhysical = Math.max(readStockValue(variant.stock) ?? 0, sumQuantity);
+    const totalStock = Math.max(0, totalPhysical - sumReserved - sumUnavailable);
 
     return {
       id: String(variant.id),
@@ -286,6 +290,17 @@ export async function updateOrderPayments(
   const { data } = await apiClient.patch<ApiResponse<OrderDetailDto>>(
     `${ORDERS_BASE}/${encodeURIComponent(idOrNumber)}/payments`,
     { payments: sanitized }
+  );
+  return data.data;
+}
+
+export async function updateOrderItems(
+  idOrNumber: string,
+  payload: UpdateOrderItemsPayload
+): Promise<OrderDetailDto> {
+  const { data } = await apiClient.patch<ApiResponse<OrderDetailDto>>(
+    `${ORDERS_BASE}/${encodeURIComponent(idOrNumber)}/items`,
+    payload
   );
   return data.data;
 }

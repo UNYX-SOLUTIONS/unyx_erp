@@ -62,8 +62,8 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Package,
         permission: 'warehouses.view',
         items: [
-          { title: 'Inventario', href: '/operations/warehouse/inventory', icon: Package },
           { title: 'Preparación', href: '/operations/warehouse/picking', icon: ClipboardList },
+          { title: 'Inventario', href: '/operations/warehouse/inventory', icon: Package },
           { title: 'Productos', href: '/operations/warehouse/products', icon: Boxes },
           { title: 'Movimientos', href: '/operations/warehouse/movements', icon: ArrowLeftRight },
           { title: 'Transferencias', href: '/operations/warehouse/transfers', icon: Truck },

@@ -373,8 +373,32 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
         ) ?? null
       );
     }
-    return null;
-  }, [order, warehouses]);
+    // Respaldo: inferir bodega desde las secciones físicas donde viven los productos de la orden
+    for (const item of order.items) {
+      const skuUpper = item.variantSku.trim().toUpperCase();
+      if (!skuUpper) continue;
+      const locMatch = locations.find((loc) =>
+        loc.products.some(
+          (line) => line.sku.trim().toUpperCase() === skuUpper && line.physical > 0
+        )
+      );
+      if (locMatch) {
+        const matchedWh = warehouses.find((wh) => locationMatchesWarehouse(locMatch, wh));
+        if (matchedWh) {
+          return matchedWh;
+        }
+        if (locMatch.warehouseCode) {
+          return {
+            id: locMatch.warehouseId ?? '',
+            code: locMatch.warehouseCode,
+            name: locMatch.warehouseCity || locMatch.warehouseCode,
+            city: locMatch.warehouseCity || null,
+          };
+        }
+      }
+    }
+    return defaultWarehouse;
+  }, [defaultWarehouse, locations, order, warehouses]);
 
   const getLocationsForSku = useCallback(
     (sku: string): StockLocationMatch[] => {
@@ -883,9 +907,13 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
       })
       .join('');
 
-    const warehouseLabel = order.warehouseCode
-      ? `${order.warehouseCity ?? order.warehouseName ?? order.warehouseCode} — ${order.warehouseCode}`
-      : 'Sin asignar';
+    const warehouseLabel = orderWarehouse
+      ? orderWarehouse.code
+        ? `${orderWarehouse.city ?? orderWarehouse.name ?? orderWarehouse.code} — ${orderWarehouse.code}`
+        : orderWarehouse.name || 'Sin asignar'
+      : order.warehouseCode
+        ? `${order.warehouseCity ?? order.warehouseName ?? order.warehouseCode} — ${order.warehouseCode}`
+        : 'Sin asignar';
 
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(
       order.code
@@ -968,9 +996,13 @@ export function PreparationDetailPage({ orderId }: PreparationDetailPageProps) {
     canEditPreparation &&
     metrics.totalRequired > 0 &&
     metrics.totalPrepared >= metrics.totalRequired;
-  const warehouseDisplay = order.warehouseCode
-    ? `${order.warehouseCity ?? order.warehouseName ?? order.warehouseCode} — ${order.warehouseCode}`
-    : 'Sin asignar';
+  const warehouseDisplay = orderWarehouse
+    ? orderWarehouse.code
+      ? `${orderWarehouse.city ?? orderWarehouse.name ?? orderWarehouse.code} — ${orderWarehouse.code}`
+      : orderWarehouse.name || 'Sin asignar'
+    : order.warehouseCode
+      ? `${order.warehouseCity ?? order.warehouseName ?? order.warehouseCode} — ${order.warehouseCode}`
+      : 'Sin asignar';
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-4">

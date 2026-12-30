@@ -91,7 +91,7 @@ export function buildNegotiationDefaults(order: OrderDetailDto): OrderNegotiatio
     },
     economic: {
       paymentModality: 'ANTICIPO_SALDO',
-      paymentMethod: 'TRANSFERENCIA',
+      paymentMethod: '',
       advanceType: 'PERCENTAGE',
       advanceValue: 50,
       notes: '',
@@ -131,7 +131,6 @@ export function getNegotiationCompletion(
   const advanceValue = Number(economic.advanceValue);
   const economicComplete =
     Boolean(economic.paymentModality) &&
-    Boolean(economic.paymentMethod) &&
     Number.isFinite(advanceValue) &&
     advanceValue >= 0 &&
     (economic.advanceType === 'PERCENTAGE'

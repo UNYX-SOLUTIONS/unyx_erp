@@ -10,6 +10,7 @@ import type {
   ArchiveOrderInput,
   CreateOrderInput,
   ListOrdersQuery,
+  UpdateOrderItemsInput,
   UpdateOrderPaymentsInput,
   UpdateOrderStatusInput,
 } from './types/orders.types';
@@ -134,6 +135,15 @@ export const updatePayments = asyncHandler(async (req: Request, res: Response) =
     actor(req),
     req.params.id as string,
     req.body as UpdateOrderPaymentsInput
+  );
+  sendSuccess(res, order);
+});
+
+export const updateItems = asyncHandler(async (req: Request, res: Response) => {
+  const order = await ordersService.updateOrderItems(
+    actor(req),
+    req.params.id as string,
+    req.body as UpdateOrderItemsInput
   );
   sendSuccess(res, order);
 });

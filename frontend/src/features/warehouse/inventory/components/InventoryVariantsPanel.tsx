@@ -15,11 +15,9 @@ import {
   useInventoryVariantsUiStore,
 } from '../stores/inventory-variants-ui-store';
 import {
-  CodeChips,
   StockValue,
   Thumb,
   reservedForSku,
-  variantCodes,
 } from './InventoryTablePrimitives';
 import { InventoryVariantsActions } from './InventoryVariantsActions';
 
@@ -42,9 +40,6 @@ export function InventoryVariantsPanel({
   product,
   reservedBySku,
   unavailableBySku = EMPTY_MAP,
-  distributions,
-  defaultWarehouseId,
-  codeById,
   onViewVariant,
   onEditVariant,
   onManageLocations,
@@ -162,16 +157,6 @@ export function InventoryVariantsPanel({
             <TableCell className="px-4 py-3 text-right">
               <StockValue
                 value={Math.max(0, variant.physicalStock - reserved - unavailable)}
-              />
-            </TableCell>
-            <TableCell className="px-4 py-3">
-              <CodeChips
-                codes={variantCodes(
-                  variant,
-                  distributions,
-                  defaultWarehouseId,
-                  codeById
-                )}
               />
             </TableCell>
             <TableCell className="px-4 py-3 text-right ml-20">

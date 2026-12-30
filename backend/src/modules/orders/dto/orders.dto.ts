@@ -205,6 +205,28 @@ export const updateOrderPaymentsSchema = z.object({
   payments: z.array(orderPaymentSchema).max(100),
 });
 
+export const updateOrderItemsSchema = z
+  .object({
+    items: z
+      .array(orderItemSchema)
+      .min(1, 'El pedido debe tener al menos un producto')
+      .max(200, 'El pedido no puede tener más de 200 productos'),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+    value.items.forEach((item, index) => {
+      const key = (item.altosaVariantId || item.variantSku).toLowerCase();
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['items', index, 'variantSku'],
+          message: 'La variante está duplicada en el pedido',
+        });
+      }
+      seen.add(key);
+    });
+  });
+
 export const archiveOrderSchema = z.object({
   archived: z.boolean().default(true),
 });

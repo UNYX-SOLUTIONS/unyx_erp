@@ -5,6 +5,7 @@ import type {
   archiveOrderSchema,
   createOrderSchema,
   listOrdersQuerySchema,
+  updateOrderItemsSchema,
   updateOrderPaymentsSchema,
   updateOrderStatusSchema,
 } from '../dto/orders.dto';
@@ -13,6 +14,7 @@ export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type UpdateOrderPaymentsInput = z.infer<typeof updateOrderPaymentsSchema>;
+export type UpdateOrderItemsInput = z.infer<typeof updateOrderItemsSchema>;
 export type ArchiveOrderInput = z.infer<typeof archiveOrderSchema>;
 
 export type OrderPaymentMethodDto =

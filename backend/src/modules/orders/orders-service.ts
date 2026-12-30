@@ -6,6 +6,7 @@ import {
   type Order,
   type OrderItem,
   type OrderPayment,
+  type OrderStatus,
   type OrderStatusHistory,
 } from '@prisma/client';
 import type { AltosaOrderValidationItem } from '../../integrations/altosa/altosa-order-types';
@@ -16,6 +17,7 @@ import { buildPaginationMeta, getPagination } from '../../utils/pagination';
 import {
   validateOrderForCreation,
   validateOrderForReservation,
+  validateOrderItemsForUpdate,
   type ReservationPriceChange,
   type ValidatedOrderItemSnapshot,
 } from './orders-altosa.service';
@@ -25,6 +27,10 @@ import {
   type OrderTotalsSnapshot,
 } from './orders-calculations';
 import { syncOrderStatusToKommo } from './orders-kommo.service';
+import {
+  releaseOrderReservations,
+  reserveOrderStock,
+} from './orders-reservations.service';
 import { canTransitionOrderStatus, ORDER_STATUS_TRANSITIONS } from './orders-state-machine';
 import type {
   CreateOrderInput,
@@ -40,6 +46,7 @@ import type {
   OrderStatusHistoryDto,
   OrderSummaryDto,
   OrderTrackingSummaryDto,
+  UpdateOrderItemsInput,
   UpdateOrderPaymentsInput,
   UpdateOrderStatusInput,
 } from './types/orders.types';
@@ -792,6 +799,30 @@ export async function updateOrderStatus(
       });
     }
 
+    if (toStatus === 'RESERVED') {
+      await reserveOrderStock(tx, {
+        companyId: actor.companyId,
+        actorId: actor.id || null,
+        orderId: order.id,
+        orderNumber: order.number,
+        items: order.items,
+      });
+    } else if (toStatus === 'CANCELLED' || toStatus === 'NEGOTIATION') {
+      await releaseOrderReservations(tx, {
+        companyId: actor.companyId,
+        orderId: order.id,
+        orderNumber: order.number,
+        nextStatus: 'RELEASED',
+      });
+    } else if (toStatus === 'DISPATCHED' || toStatus === 'DELIVERED') {
+      await releaseOrderReservations(tx, {
+        companyId: actor.companyId,
+        orderId: order.id,
+        orderNumber: order.number,
+        nextStatus: 'CONSUMED',
+      });
+    }
+
     await tx.orderStatusHistory.create({
       data: {
         orderId: order.id,
@@ -1051,6 +1082,221 @@ export async function updateOrderPayments(
       registeredCount: summary.count,
       registeredTotal: summary.total,
       approvedTotal: summary.approvedTotal,
+    },
+  });
+
+  return getOrderById(actor, order.id);
+}
+
+const EDITABLE_ITEM_STATUSES = new Set<OrderStatus>(['NEGOTIATION', 'RESERVED']);
+
+export async function updateOrderItems(
+  actor: AuthUser,
+  idOrNumber: string,
+  input: UpdateOrderItemsInput
+): Promise<OrderDetailDto> {
+  const identifier = idOrNumber.replace(/^#/, '').trim();
+
+  const order = await prisma.order.findFirst({
+    where: {
+      companyId: actor.companyId,
+      deletedAt: null,
+      OR: [{ id: identifier }, { number: identifier.toUpperCase() }],
+    },
+    include: {
+      items: {
+        orderBy: { sortOrder: 'asc' },
+        include: {
+          _count: { select: { pickingItems: true } },
+        },
+      },
+    },
+  });
+
+  if (!order) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Pedido no encontrado', 'ORDER_NOT_FOUND');
+  }
+
+  if (order.archivedAt !== null) {
+    throw new ApiError(
+      StatusCodes.UNPROCESSABLE_ENTITY,
+      'No se pueden modificar los productos de un pedido archivado.',
+      'ORDER_ARCHIVED'
+    );
+  }
+
+  if (!EDITABLE_ITEM_STATUSES.has(order.status)) {
+    throw new ApiError(
+      StatusCodes.UNPROCESSABLE_ENTITY,
+      'Solo se pueden editar productos en pedidos en cotización o reservados.',
+      'ORDER_ITEMS_LOCKED',
+      { status: order.status }
+    );
+  }
+
+  const validation = await validateOrderItemsForUpdate(actor.companyId, input.items);
+  const computedItems = validation.items.map((item, index) => computeOrderItem(item, index));
+  const totals = sumOrderTotals(
+    computedItems.map((item) => ({
+      gross: item.gross,
+      discountAmount: item.data.discountAmount,
+      taxAmount: item.data.taxAmount,
+    }))
+  );
+
+  const existingBySku = new Map(
+    order.items.map((item) => [item.variantSku.toLowerCase(), item])
+  );
+  const incomingBySku = new Map(
+    computedItems.map((item) => [item.data.variantSku.toLowerCase(), item])
+  );
+
+  // Evitar eliminar o reducir debajo de unidades ya autorizadas/en preparación.
+  for (const existing of order.items) {
+    const skuKey = existing.variantSku.toLowerCase();
+    const authorized = Number(existing.authorizedQty);
+    const hasPicking = existing._count.pickingItems > 0;
+    const incoming = incomingBySku.get(skuKey);
+
+    if (!incoming && (authorized > 0 || hasPicking)) {
+      throw new ApiError(
+        StatusCodes.UNPROCESSABLE_ENTITY,
+        `No puedes quitar ${existing.productName} (${existing.variantSku}) porque ya tiene unidades autorizadas para preparación.`,
+        'ORDER_ITEM_IN_PREPARATION'
+      );
+    }
+
+    if (incoming && authorized > 0 && Number(incoming.data.quantity) < authorized) {
+      throw new ApiError(
+        StatusCodes.UNPROCESSABLE_ENTITY,
+        `La cantidad de ${existing.productName} (${existing.variantSku}) no puede ser menor a las ${authorized} unidades ya autorizadas.`,
+        'ORDER_ITEM_BELOW_AUTHORIZED'
+      );
+    }
+  }
+
+  const actorName = await resolveActorName(actor);
+  let addedCount = 0;
+  let updatedCount = 0;
+  let removedCount = 0;
+
+  await prisma.$transaction(async (tx) => {
+    const idsToDelete: string[] = [];
+    for (const existing of order.items) {
+      const skuKey = existing.variantSku.toLowerCase();
+      if (!incomingBySku.has(skuKey)) {
+        idsToDelete.push(existing.id);
+      }
+    }
+
+    if (idsToDelete.length > 0) {
+      removedCount = idsToDelete.length;
+      await tx.orderItem.deleteMany({
+        where: { id: { in: idsToDelete }, orderId: order.id },
+      });
+    }
+
+    for (const item of computedItems) {
+      const skuKey = item.data.variantSku.toLowerCase();
+      const existing = existingBySku.get(skuKey);
+
+      if (existing) {
+        if (
+          Number(existing.quantity) !== Number(item.data.quantity) ||
+          (existing.notes ?? null) !== (item.data.notes ?? null)
+        ) {
+          updatedCount += 1;
+        }
+        await tx.orderItem.update({
+          where: { id: existing.id },
+          data: item.data,
+        });
+      } else {
+        addedCount += 1;
+        await tx.orderItem.create({
+          data: {
+            ...item.data,
+            orderId: order.id,
+          },
+        });
+      }
+    }
+
+    await tx.order.update({
+      where: { id: order.id },
+      data: {
+        subtotal: totals.subtotal,
+        discountTotal: totals.discountTotal,
+        taxTotal: totals.taxTotal,
+        total: totals.total,
+      },
+    });
+
+    if (order.status === 'RESERVED') {
+      const updatedItems = await tx.orderItem.findMany({
+        where: { orderId: order.id },
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          id: true,
+          variantId: true,
+          variantSku: true,
+          productName: true,
+          quantity: true,
+          notes: true,
+        },
+      });
+      await reserveOrderStock(tx, {
+        companyId: actor.companyId,
+        actorId: actor.id || null,
+        orderId: order.id,
+        orderNumber: order.number,
+        items: updatedItems,
+      });
+    }
+
+    const summaryParts: string[] = [];
+    if (addedCount > 0) summaryParts.push(`${addedCount} agregado${addedCount === 1 ? '' : 's'}`);
+    if (updatedCount > 0) summaryParts.push(`${updatedCount} actualizado${updatedCount === 1 ? '' : 's'}`);
+    if (removedCount > 0) summaryParts.push(`${removedCount} quitado${removedCount === 1 ? '' : 's'}`);
+
+    await tx.orderStatusHistory.create({
+      data: {
+        orderId: order.id,
+        fromStatus: order.status,
+        toStatus: order.status,
+        changedById: actor.id || null,
+        changedByName: actorName,
+        note:
+          summaryParts.length > 0
+            ? `Productos actualizados (${summaryParts.join(', ')}).`
+            : 'Productos del pedido actualizados.',
+        metadata: {
+          addedCount,
+          updatedCount,
+          removedCount,
+          previousTotal: Number(order.total),
+          newTotal: Number(totals.total),
+        },
+      },
+    });
+  });
+
+  await writeAudit({
+    companyId: actor.companyId,
+    userId: actor.id,
+    action: 'order.items.update',
+    entity: 'Order',
+    entityId: order.id,
+    oldValues: {
+      itemCount: order.items.length,
+      total: Number(order.total).toFixed(2),
+    },
+    newValues: {
+      itemCount: computedItems.length,
+      addedCount,
+      updatedCount,
+      removedCount,
+      total: totals.total.toFixed(2),
     },
   });
 

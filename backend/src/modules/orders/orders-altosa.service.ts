@@ -228,13 +228,13 @@ function validateCurrentItem(
 
 async function validateCreationItems(
   companyId: string,
-  input: CreateOrderInput
+  inputItems: CreateOrderInput['items']
 ): Promise<{
   items: ValidatedOrderItemSnapshot[];
   priceAdjusted: boolean;
 }> {
   const { data } = await validateOrderItems(
-    input.items.map((item) => ({
+    inputItems.map((item) => ({
       sku: item.variantSku,
       quantity: item.quantity,
     })),
@@ -245,7 +245,7 @@ async function validateCreationItems(
   const items: ValidatedOrderItemSnapshot[] = [];
   let priceAdjusted = false;
 
-  for (const inputItem of input.items) {
+  for (const inputItem of inputItems) {
     const current = bySku.get(inputItem.variantSku);
     if (!validateCurrentItem(inputItem.variantSku, current, inputItem.quantity, issues)) {
       continue;
@@ -328,13 +328,23 @@ async function validateCreationItems(
   return { items, priceAdjusted };
 }
 
+export async function validateOrderItemsForUpdate(
+  companyId: string,
+  items: CreateOrderInput['items']
+): Promise<{
+  items: ValidatedOrderItemSnapshot[];
+  priceAdjusted: boolean;
+}> {
+  return validateCreationItems(companyId, items);
+}
+
 export async function validateOrderForCreation(
   companyId: string,
   input: CreateOrderInput
 ): Promise<CreationValidationResult> {
   const [lead, itemValidation] = await Promise.all([
     validateLead(companyId, input.lead),
-    validateCreationItems(companyId, input),
+    validateCreationItems(companyId, input.items),
   ]);
 
   return {

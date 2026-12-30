@@ -33,9 +33,6 @@ export function InventoryFilters({
   categoryOptions,
   availability,
   onAvailabilityChange,
-  warehouse,
-  onWarehouseChange,
-  warehouseOptions,
   location,
   onLocationChange,
   locationOptions,
@@ -68,13 +65,6 @@ export function InventoryFilters({
         value={availability}
         onChange={onAvailabilityChange}
         className="w-44"
-      />
-      <FilterSelect
-        label="Bodega"
-        options={warehouseOptions}
-        value={warehouse}
-        onChange={onWarehouseChange}
-        className="w-52"
       />
       <FilterSelect
         label="Ubicación"

@@ -15,10 +15,8 @@ import type {
 import { InventoryActions } from './InventoryActions';
 import { InventoryVariantsPanel } from './InventoryVariantsPanel';
 import {
-  CodeChips,
   StockValue,
   Thumb,
-  productCodes,
   productReserved,
 } from './InventoryTablePrimitives';
 
@@ -166,22 +164,6 @@ export function InventoryTable({
         },
       },
       {
-        id: 'warehouses',
-        header: () => <span className="block text-right">Bodegas</span>,
-        size: 150,
-        enableSorting: false,
-        cell: ({ row }) => (
-          <CodeChips
-            codes={productCodes(
-              row.original,
-              distributions,
-              defaultWarehouseId,
-              codeById
-            )}
-          />
-        ),
-      },
-      {
         id: 'actions',
         header: () => <span className="block text-right">Acciones</span>,
         size: 70,
@@ -216,9 +198,6 @@ export function InventoryTable({
       },
     ],
     [
-      codeById,
-      defaultWarehouseId,
-      distributions,
       onAdjustInventory,
       onGenerateProductQr,
       onManageLocations,

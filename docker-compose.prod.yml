@@ -95,6 +95,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: https://${UNYX_DOMAIN:?UNYX_DOMAIN requerido}
         API_PROXY_URL: http://unyx-backend:4000
+        NEXT_PUBLIC_MAPBOX_TOKEN: ${NEXT_PUBLIC_MAPBOX_TOKEN:-}
     restart: always
     networks:
       - unyx-internal

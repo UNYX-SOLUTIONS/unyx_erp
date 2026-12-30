@@ -84,7 +84,7 @@ function normalizeMovementType(input: string): MovementType {
 
 export async function getInventoryState(actor: AuthUser): Promise<InventoryStateDto> {
   const companyId = actor.companyId;
-  const [stocks, movements, reservations] = await Promise.all([
+  const [stocks, movements, reservations, reservedOrderItems] = await Promise.all([
     prisma.stock.findMany({
       where: { companyId },
       select: {
@@ -113,11 +113,47 @@ export async function getInventoryState(actor: AuthUser): Promise<InventoryState
       include: {
         orderItem: {
           select: {
+            id: true,
             productName: true,
             variantSku: true,
             reservedQty: true,
             authorizedQty: true,
-            order: { select: { number: true, customerName: true, status: true } },
+            order: {
+              select: {
+                number: true,
+                customerName: true,
+                status: true,
+                deletedAt: true,
+                archivedAt: true,
+              },
+            },
+          },
+        },
+      },
+    }),
+    prisma.orderItem.findMany({
+      where: {
+        order: {
+          companyId,
+          deletedAt: null,
+          archivedAt: null,
+          status: { in: ['RESERVED', 'PICKING'] },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        productName: true,
+        variantSku: true,
+        quantity: true,
+        reservedQty: true,
+        authorizedQty: true,
+        createdAt: true,
+        order: {
+          select: {
+            number: true,
+            customerName: true,
+            status: true,
           },
         },
       },
@@ -189,18 +225,61 @@ export async function getInventoryState(actor: AuthUser): Promise<InventoryState
     };
   });
 
-  const mappedReservations: InventoryReservationDto[] = reservations.map((res) => ({
-    id: res.id,
-    orderNumber: res.orderNumber ?? res.orderItem?.order.number ?? '—',
-    customerName: res.orderItem?.order.customerName ?? '—',
-    variantSku: res.variantSku ?? res.orderItem?.variantSku ?? '',
-    productName: res.orderItem?.productName ?? res.variantSku ?? 'Producto',
-    reservedQuantity: Number(res.qtyReserved),
-    authorizedQuantity: Number(res.orderItem?.authorizedQty ?? 0),
-    status: res.orderItem?.order.status === 'PICKING' ? 'PREPARATION' : 'PAYMENT_PROCESSING',
-    createdAt: res.createdAt.toISOString(),
-    authorizedAt: null,
-  }));
+  const activeReservationOrderItemIds = new Set<string>();
+  const mappedReservations: InventoryReservationDto[] = [];
+
+  for (const res of reservations) {
+    if (
+      res.orderItem?.order &&
+      (res.orderItem.order.deletedAt !== null ||
+        res.orderItem.order.archivedAt !== null ||
+        res.orderItem.order.status === 'CANCELLED' ||
+        res.orderItem.order.status === 'DISPATCHED' ||
+        res.orderItem.order.status === 'DELIVERED')
+    ) {
+      continue;
+    }
+
+    if (res.orderItem?.id) {
+      activeReservationOrderItemIds.add(res.orderItem.id);
+    }
+
+    mappedReservations.push({
+      id: res.id,
+      orderNumber: res.orderNumber ?? res.orderItem?.order.number ?? '—',
+      customerName: res.orderItem?.order.customerName ?? '—',
+      variantSku: res.variantSku ?? res.orderItem?.variantSku ?? '',
+      productName: res.orderItem?.productName ?? res.variantSku ?? 'Producto',
+      reservedQuantity: Number(res.qtyReserved),
+      authorizedQuantity: Number(res.orderItem?.authorizedQty ?? 0),
+      status: res.orderItem?.order.status === 'PICKING' ? 'PREPARATION' : 'PAYMENT_PROCESSING',
+      createdAt: res.createdAt.toISOString(),
+      authorizedAt: null,
+    });
+  }
+
+  // Respaldo para pedidos en RESERVED/PICKING creados antes de persistir stock_reservations.
+  for (const item of reservedOrderItems) {
+    if (activeReservationOrderItemIds.has(item.id)) {
+      continue;
+    }
+    const qty = Math.max(0, Number(item.reservedQty) || Number(item.quantity));
+    if (qty <= 0) {
+      continue;
+    }
+    mappedReservations.push({
+      id: `order-item-${item.id}`,
+      orderNumber: item.order.number,
+      customerName: item.order.customerName,
+      variantSku: item.variantSku,
+      productName: item.productName,
+      reservedQuantity: qty,
+      authorizedQuantity: Number(item.authorizedQty),
+      status: item.order.status === 'PICKING' ? 'PREPARATION' : 'PAYMENT_PROCESSING',
+      createdAt: item.createdAt.toISOString(),
+      authorizedAt: null,
+    });
+  }
 
   return {
     distributions,

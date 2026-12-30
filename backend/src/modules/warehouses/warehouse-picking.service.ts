@@ -119,6 +119,147 @@ function buildDeliveryTimeWindow(
   return null;
 }
 
+interface ResolvedWarehouseInfo {
+  id: string;
+  code: string;
+  name: string;
+  city: string | null;
+}
+
+function expandSkuCandidates(skus: string[]): string[] {
+  const expanded = new Set<string>();
+  for (const raw of skus) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    expanded.add(trimmed);
+    expanded.add(trimmed.toUpperCase());
+    expanded.add(trimmed.toLowerCase());
+  }
+  return Array.from(expanded);
+}
+
+async function resolveWarehouseForPickingItems(
+  companyId: string,
+  params: {
+    orderId?: string | null;
+    orderNumber?: string | null;
+    skus: string[];
+  }
+): Promise<{
+  warehouse: ResolvedWarehouseInfo | null;
+  locationBySku: Map<string, { id: string; code: string; warehouseId: string }>;
+}> {
+  const normalizedSkus = expandSkuCandidates(params.skus);
+  const locationBySku = new Map<string, { id: string; code: string; warehouseId: string }>();
+
+  const [variants, defaultWarehouse] = await Promise.all([
+    normalizedSkus.length > 0
+      ? prisma.productVariant.findMany({
+          where: { companyId, deletedAt: null, sku: { in: normalizedSkus } },
+          select: { id: true, sku: true },
+        })
+      : Promise.resolve([]),
+    prisma.warehouse.findFirst({
+      where: {
+        branch: { companyId },
+        deletedAt: null,
+        isActive: true,
+      },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      select: { id: true, code: true, name: true, city: true },
+    }),
+  ]);
+
+  const variantIds = variants.map((v) => v.id);
+  const skuByVariantId = new Map(variants.map((v) => [v.id, v.sku.trim().toUpperCase()]));
+
+  const [reservations, stocks] = await Promise.all([
+    params.orderId || params.orderNumber
+      ? prisma.stockReservation.findMany({
+          where: {
+            companyId,
+            status: 'ACTIVE',
+            OR: [
+              ...(params.orderId ? [{ orderItem: { orderId: params.orderId } }] : []),
+              ...(params.orderNumber ? [{ orderNumber: params.orderNumber }] : []),
+            ],
+          },
+          include: {
+            warehouse: { select: { id: true, code: true, name: true, city: true } },
+            location: { select: { id: true, code: true } },
+          },
+          orderBy: { qtyReserved: 'desc' },
+        })
+      : Promise.resolve([]),
+    normalizedSkus.length > 0 || variantIds.length > 0
+      ? prisma.stock.findMany({
+          where: {
+            companyId,
+            quantity: { gt: 0 },
+            OR: [
+              ...(normalizedSkus.length > 0 ? [{ variantSku: { in: normalizedSkus } }] : []),
+              ...(variantIds.length > 0 ? [{ variantId: { in: variantIds } }] : []),
+            ],
+          },
+          include: {
+            warehouse: { select: { id: true, code: true, name: true, city: true } },
+            location: { select: { id: true, code: true } },
+          },
+          orderBy: [{ quantity: 'desc' }, { updatedAt: 'desc' }],
+        })
+      : Promise.resolve([]),
+  ]);
+
+  // 1. Priorizar ubicación desde reservas activas, luego desde stocks con ubicación física
+  for (const res of reservations) {
+    const skuKey = (res.variantSku ?? '').trim().toUpperCase();
+    if (skuKey && res.location && !locationBySku.has(skuKey)) {
+      locationBySku.set(skuKey, {
+        id: res.location.id,
+        code: res.location.code,
+        warehouseId: res.warehouseId,
+      });
+    }
+  }
+  for (const stock of stocks) {
+    const skuKey =
+      (stock.variantSku ?? '').trim().toUpperCase() ||
+      (stock.variantId ? skuByVariantId.get(stock.variantId) ?? '' : '');
+    if (skuKey && stock.location && !locationBySku.has(skuKey)) {
+      locationBySku.set(skuKey, {
+        id: stock.location.id,
+        code: stock.location.code,
+        warehouseId: stock.warehouseId,
+      });
+    }
+  }
+
+  // 2. Resolver bodega: primero reserva activa del pedido, luego bodega con más stock del producto, luego bodega por defecto
+  if (reservations.length > 0 && reservations[0]?.warehouse) {
+    return { warehouse: reservations[0].warehouse, locationBySku };
+  }
+
+  if (stocks.length > 0) {
+    const qtyByWh = new Map<string, { warehouse: ResolvedWarehouseInfo; total: number }>();
+    for (const stock of stocks) {
+      if (!stock.warehouse) continue;
+      const qty = Math.max(0, Number(stock.quantity));
+      const existing = qtyByWh.get(stock.warehouse.id);
+      if (existing) {
+        existing.total += qty;
+      } else {
+        qtyByWh.set(stock.warehouse.id, { warehouse: stock.warehouse, total: qty });
+      }
+    }
+    const best = Array.from(qtyByWh.values()).sort((a, b) => b.total - a.total)[0];
+    if (best) {
+      return { warehouse: best.warehouse, locationBySku };
+    }
+  }
+
+  return { warehouse: defaultWarehouse, locationBySku };
+}
+
 async function hydratePickingDtos(
   companyId: string,
   records: PickingRecord[],
@@ -129,7 +270,11 @@ async function hydratePickingDtos(
   }
 
   const skuSet = new Set<string>();
+  const orderIds = new Set<string>();
+  const orderNumbers = new Set<string>();
   for (const record of records) {
+    if (record.orderId) orderIds.add(record.orderId);
+    if (record.orderNumber) orderNumbers.add(record.orderNumber);
     for (const item of record.items) {
       const sku = (item.variantSku ?? '').trim();
       if (sku) {
@@ -137,7 +282,7 @@ async function hydratePickingDtos(
       }
     }
   }
-  const skus = Array.from(skuSet);
+  const skus = expandSkuCandidates(Array.from(skuSet));
 
   const variantMetaBySku = new Map<
     string,
@@ -150,69 +295,173 @@ async function hydratePickingDtos(
   >();
   const suggestedLocationByWhSku = new Map<string, { id: string; code: string }>();
   const suggestedLocationBySku = new Map<string, { id: string; code: string }>();
+  const warehouseBySku = new Map<string, { warehouse: ResolvedWarehouseInfo; quantity: number }>();
+  const warehouseByOrderKey = new Map<string, ResolvedWarehouseInfo>();
+  let defaultWarehouse: ResolvedWarehouseInfo | null = null;
 
-  if (skus.length > 0) {
-    const [variants, stocks] = await Promise.all([
-      prisma.productVariant.findMany({
-        where: { companyId, deletedAt: null, sku: { in: skus } },
-        select: {
-          id: true,
-          productId: true,
-          sku: true,
-          imageUrl: true,
-          product: { select: { id: true, sku: true, thumbnailUrl: true, imageUrl: true } },
-        },
-      }),
-      prisma.stock.findMany({
-        where: {
-          companyId,
-          variantSku: { in: skus },
-          locationId: { not: null },
-          quantity: { gt: 0 },
-        },
-        include: {
-          location: { select: { id: true, code: true } },
-        },
-        orderBy: [{ quantity: 'desc' }, { updatedAt: 'desc' }],
-      }),
-    ]);
+  const [variants, defaultWh, activeReservations] = await Promise.all([
+    skus.length > 0
+      ? prisma.productVariant.findMany({
+          where: { companyId, deletedAt: null, sku: { in: skus } },
+          select: {
+            id: true,
+            productId: true,
+            sku: true,
+            imageUrl: true,
+            product: { select: { id: true, sku: true, thumbnailUrl: true, imageUrl: true } },
+          },
+        })
+      : Promise.resolve([]),
+    prisma.warehouse.findFirst({
+      where: {
+        branch: { companyId },
+        deletedAt: null,
+        isActive: true,
+      },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      select: { id: true, code: true, name: true, city: true },
+    }),
+    orderIds.size > 0 || orderNumbers.size > 0
+      ? prisma.stockReservation.findMany({
+          where: {
+            companyId,
+            status: 'ACTIVE',
+            OR: [
+              ...(orderIds.size > 0 ? [{ orderItem: { orderId: { in: Array.from(orderIds) } } }] : []),
+              ...(orderNumbers.size > 0 ? [{ orderNumber: { in: Array.from(orderNumbers) } }] : []),
+            ],
+          },
+          include: {
+            warehouse: { select: { id: true, code: true, name: true, city: true } },
+            location: { select: { id: true, code: true } },
+            orderItem: { select: { orderId: true } },
+          },
+          orderBy: { qtyReserved: 'desc' },
+        })
+      : Promise.resolve([]),
+  ]);
 
-    for (const variant of variants) {
-      const key = variant.sku.trim().toUpperCase();
-      variantMetaBySku.set(key, {
-        variantId: variant.id,
-        productId: variant.product?.id ?? variant.productId,
-        productSku: variant.product?.sku ?? null,
-        imageUrl:
-          variant.imageUrl ?? variant.product?.thumbnailUrl ?? variant.product?.imageUrl ?? null,
-      });
+  defaultWarehouse = defaultWh;
+
+  const skuByVariantId = new Map<string, string>();
+  for (const variant of variants) {
+    const key = variant.sku.trim().toUpperCase();
+    skuByVariantId.set(variant.id, key);
+    variantMetaBySku.set(key, {
+      variantId: variant.id,
+      productId: variant.product?.id ?? variant.productId,
+      productSku: variant.product?.sku ?? null,
+      imageUrl:
+        variant.imageUrl ?? variant.product?.thumbnailUrl ?? variant.product?.imageUrl ?? null,
+    });
+  }
+
+  for (const res of activeReservations) {
+    if (res.warehouse) {
+      if (res.orderItem?.orderId && !warehouseByOrderKey.has(res.orderItem.orderId)) {
+        warehouseByOrderKey.set(res.orderItem.orderId, res.warehouse);
+      }
+      if (res.orderNumber && !warehouseByOrderKey.has(res.orderNumber)) {
+        warehouseByOrderKey.set(res.orderNumber, res.warehouse);
+      }
     }
-
-    for (const stock of stocks) {
-      if (!stock.location || !stock.variantSku) continue;
-      const skuKey = stock.variantSku.trim().toUpperCase();
-      const whKey = `${stock.warehouseId}:${skuKey}`;
+    if (res.location && res.variantSku) {
+      const skuKey = res.variantSku.trim().toUpperCase();
+      const whKey = `${res.warehouseId}:${skuKey}`;
       if (!suggestedLocationByWhSku.has(whKey)) {
-        suggestedLocationByWhSku.set(whKey, {
-          id: stock.location.id,
-          code: stock.location.code,
-        });
+        suggestedLocationByWhSku.set(whKey, { id: res.location.id, code: res.location.code });
       }
       if (!suggestedLocationBySku.has(skuKey)) {
-        suggestedLocationBySku.set(skuKey, {
-          id: stock.location.id,
-          code: stock.location.code,
-        });
+        suggestedLocationBySku.set(skuKey, { id: res.location.id, code: res.location.code });
       }
     }
   }
 
-  return records.map((record) => {
+  const variantIds = variants.map((v) => v.id);
+  if (skus.length > 0 || variantIds.length > 0) {
+    const stocks = await prisma.stock.findMany({
+      where: {
+        companyId,
+        quantity: { gt: 0 },
+        OR: [
+          ...(skus.length > 0 ? [{ variantSku: { in: skus } }] : []),
+          ...(variantIds.length > 0 ? [{ variantId: { in: variantIds } }] : []),
+        ],
+      },
+      include: {
+        warehouse: { select: { id: true, code: true, name: true, city: true } },
+        location: { select: { id: true, code: true } },
+      },
+      orderBy: [{ quantity: 'desc' }, { updatedAt: 'desc' }],
+    });
+
+    for (const stock of stocks) {
+      const skuKey =
+        (stock.variantSku ?? '').trim().toUpperCase() ||
+        (stock.variantId ? skuByVariantId.get(stock.variantId) ?? '' : '');
+      if (!skuKey) continue;
+
+      if (stock.warehouse) {
+        const qty = Math.max(0, Number(stock.quantity));
+        const currentBest = warehouseBySku.get(skuKey);
+        if (!currentBest || qty > currentBest.quantity) {
+          warehouseBySku.set(skuKey, { warehouse: stock.warehouse, quantity: qty });
+        }
+      }
+
+      if (stock.location) {
+        const whKey = `${stock.warehouseId}:${skuKey}`;
+        if (!suggestedLocationByWhSku.has(whKey)) {
+          suggestedLocationByWhSku.set(whKey, {
+            id: stock.location.id,
+            code: stock.location.code,
+          });
+        }
+        if (!suggestedLocationBySku.has(skuKey)) {
+          suggestedLocationBySku.set(skuKey, {
+            id: stock.location.id,
+            code: stock.location.code,
+          });
+        }
+      }
+    }
+  }
+
+  const repairs: Array<{ pickingId: string; warehouseId: string }> = [];
+  const itemLocationRepairs: Array<{ pickingItemId: string; locationId: string }> = [];
+
+  const dtos = records.map((record) => {
     const assignedName = record.assignedTo
       ? `${record.assignedTo.firstName} ${record.assignedTo.lastName}`.trim() ||
         record.assignedTo.email
       : record.responsibleName;
 
+    let resolvedWarehouse: ResolvedWarehouseInfo | null = record.warehouse ?? null;
+    if (!resolvedWarehouse) {
+      resolvedWarehouse =
+        (record.orderId ? warehouseByOrderKey.get(record.orderId) : undefined) ??
+        (record.orderNumber ? warehouseByOrderKey.get(record.orderNumber) : undefined) ??
+        null;
+    }
+    if (!resolvedWarehouse) {
+      for (const item of record.items) {
+        const skuKey = (item.variantSku ?? '').trim().toUpperCase();
+        const match = skuKey ? warehouseBySku.get(skuKey) : undefined;
+        if (match) {
+          resolvedWarehouse = match.warehouse;
+          break;
+        }
+      }
+    }
+    if (!resolvedWarehouse) {
+      resolvedWarehouse = defaultWarehouse;
+    }
+
+    if (!record.warehouseId && resolvedWarehouse) {
+      repairs.push({ pickingId: record.id, warehouseId: resolvedWarehouse.id });
+    }
+
+    const effectiveWarehouseId = record.warehouseId ?? resolvedWarehouse?.id ?? null;
     const resolvedMeta = metaByPickingId?.get(record.id);
     const effectiveOrderStatus = resolvedMeta?.orderStatus ?? record.order?.status ?? null;
     const isOrderDispatched = effectiveOrderStatus === 'DISPATCHED';
@@ -220,11 +469,14 @@ async function hydratePickingDtos(
     const items: PickingOrderItemDto[] = record.items.map((item) => {
       const skuKey = (item.variantSku ?? '').trim().toUpperCase();
       const suggested =
-        (record.warehouseId
-          ? suggestedLocationByWhSku.get(`${record.warehouseId}:${skuKey}`)
+        (effectiveWarehouseId
+          ? suggestedLocationByWhSku.get(`${effectiveWarehouseId}:${skuKey}`)
           : undefined) ?? suggestedLocationBySku.get(skuKey);
 
       const variantMeta = skuKey ? variantMetaBySku.get(skuKey) : undefined;
+      if (!item.locationId && suggested?.id) {
+        itemLocationRepairs.push({ pickingItemId: item.id, locationId: suggested.id });
+      }
 
       return {
         id: item.id,
@@ -268,10 +520,10 @@ async function hydratePickingDtos(
           : record.preparedUnits,
       responsibleId: record.assignedToId,
       responsibleName: assignedName ?? null,
-      warehouseId: record.warehouseId,
-      warehouseCode: record.warehouse?.code ?? null,
-      warehouseName: record.warehouse?.name ?? null,
-      warehouseCity: record.warehouse?.city ?? null,
+      warehouseId: effectiveWarehouseId,
+      warehouseCode: resolvedWarehouse?.code ?? null,
+      warehouseName: resolvedWarehouse?.name ?? null,
+      warehouseCity: resolvedWarehouse?.city ?? null,
       notes: record.notes ?? null,
       orderStatus: effectiveOrderStatus,
       paymentsCount: resolvedMeta?.paymentsCount ?? fallbackSummary?.count ?? 0,
@@ -294,6 +546,29 @@ async function hydratePickingDtos(
         ),
     };
   });
+
+  if (repairs.length > 0 || itemLocationRepairs.length > 0) {
+    await Promise.all([
+      ...repairs.map((repair) =>
+        prisma.pickingOrder
+          .update({
+            where: { id: repair.pickingId },
+            data: { warehouseId: repair.warehouseId },
+          })
+          .catch(() => undefined)
+      ),
+      ...itemLocationRepairs.map((repair) =>
+        prisma.pickingItem
+          .update({
+            where: { id: repair.pickingItemId },
+            data: { locationId: repair.locationId },
+          })
+          .catch(() => undefined)
+      ),
+    ]);
+  }
+
+  return dtos;
 }
 
 async function findPickingRecord(companyId: string, idOrCode: string): Promise<PickingRecord | null> {
@@ -394,21 +669,10 @@ async function ensurePickingOrdersForEligibleOrders(actor: AuthUser): Promise<vo
     return;
   }
 
-  const [defaultWarehouse, existingCodesRows] = await Promise.all([
-    prisma.warehouse.findFirst({
-      where: {
-        branch: { companyId },
-        deletedAt: null,
-        isActive: true,
-      },
-      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-      select: { id: true },
-    }),
-    prisma.pickingOrder.findMany({
-      where: { companyId, code: { not: null } },
-      select: { code: true },
-    }),
-  ]);
+  const existingCodesRows = await prisma.pickingOrder.findMany({
+    where: { companyId, code: { not: null } },
+    select: { code: true },
+  });
 
   const usedCodes = new Set(
     existingCodesRows
@@ -432,11 +696,17 @@ async function ensurePickingOrdersForEligibleOrders(actor: AuthUser): Promise<vo
     );
     const isDispatched = order.status === 'DISPATCHED';
 
+    const resolved = await resolveWarehouseForPickingItems(companyId, {
+      orderId: order.id,
+      orderNumber: order.number,
+      skus: order.items.map((item) => item.variantSku),
+    });
+
     await prisma.pickingOrder.create({
       data: {
         companyId,
         orderId: order.id,
-        warehouseId: defaultWarehouse?.id ?? null,
+        warehouseId: resolved.warehouse?.id ?? null,
         createdById: actor.id,
         code,
         orderNumber: order.number,
@@ -449,14 +719,19 @@ async function ensurePickingOrdersForEligibleOrders(actor: AuthUser): Promise<vo
         authorizedAt: new Date(),
         status: isDispatched ? 'READY' : 'PENDING',
         items: {
-          create: order.items.map((item) => ({
-            orderItemId: item.id,
-            productName: item.productName,
-            variantSku: item.variantSku,
-            qtyToPick: item.quantity,
-            qtyPicked: isDispatched ? item.quantity : 0,
-            unitPrice: item.unitPrice,
-          })),
+          create: order.items.map((item) => {
+            const skuKey = item.variantSku.trim().toUpperCase();
+            const suggestedLoc = resolved.locationBySku.get(skuKey);
+            return {
+              orderItemId: item.id,
+              ...(suggestedLoc ? { locationId: suggestedLoc.id } : {}),
+              productName: item.productName,
+              variantSku: item.variantSku,
+              qtyToPick: item.quantity,
+              qtyPicked: isDispatched ? item.quantity : 0,
+              unitPrice: item.unitPrice,
+            };
+          }),
         },
       },
     });
@@ -723,6 +998,15 @@ export async function syncPickingOrders(
       select: { id: true },
     });
 
+    const resolved = await resolveWarehouseForPickingItems(companyId, {
+      orderId: order?.id ?? null,
+      orderNumber: input.orderNumber,
+      skus: input.items.map((item) => item.variantSku),
+    });
+    if (!warehouseId) {
+      warehouseId = resolved.warehouse?.id ?? null;
+    }
+
     await prisma.pickingOrder.create({
       data: {
         companyId,
@@ -739,12 +1023,18 @@ export async function syncPickingOrders(
         authorizedAt: input.authorizedAt ? new Date(input.authorizedAt) : new Date(),
         status: 'PENDING',
         items: {
-          create: input.items.map((item) => ({
-            productName: item.productName,
-            variantSku: item.variantSku,
-            qtyToPick: item.authorizedQuantity,
-            unitPrice: item.unitPrice,
-          })),
+          create: input.items.map((item) => {
+            const skuKey = item.variantSku.trim().toUpperCase();
+            const suggestedLoc = resolved.locationBySku.get(skuKey);
+            return {
+              ...(item.itemId ? { orderItemId: item.itemId } : {}),
+              ...(suggestedLoc ? { locationId: suggestedLoc.id } : {}),
+              productName: item.productName,
+              variantSku: item.variantSku,
+              qtyToPick: item.authorizedQuantity,
+              unitPrice: item.unitPrice,
+            };
+          }),
         },
       },
     });

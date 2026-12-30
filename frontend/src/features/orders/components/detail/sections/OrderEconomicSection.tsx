@@ -14,7 +14,6 @@ import type {
 import {
   ADVANCE_TYPE_LABELS,
   getAdvanceBreakdown,
-  PAYMENT_METHOD_LABELS,
   PAYMENT_MODALITY_LABELS,
 } from '../../../utils/order-negotiation';
 import { formatOrderMoney } from '../../../utils/format';
@@ -41,10 +40,9 @@ export function OrderEconomicSection({
   const economic = form.watch('economic');
   const { advanceAmount, balanceAmount } = getAdvanceBreakdown(orderTotal, economic);
 
-  const summary =
-    economic.paymentModality && economic.paymentMethod
-      ? `${PAYMENT_MODALITY_LABELS[economic.paymentModality]} · ${PAYMENT_METHOD_LABELS[economic.paymentMethod]}`
-      : 'Forma de pago pendiente';
+  const summary = economic.paymentModality
+    ? PAYMENT_MODALITY_LABELS[economic.paymentModality]
+    : 'Forma de pago pendiente';
 
   return (
     <OrderSection
@@ -57,7 +55,7 @@ export function OrderEconomicSection({
     >
       <div className="space-y-3">
         <FieldGrid>
-          <div className="space-y-1">
+          <div className="space-y-1 sm:col-span-2">
             <FieldLabel htmlFor="economic-modality" required>
               Modalidad de pago acordada
             </FieldLabel>
@@ -69,25 +67,6 @@ export function OrderEconomicSection({
             >
               <option value="">Seleccionar modalidad</option>
               {Object.entries(PAYMENT_MODALITY_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <FieldLabel htmlFor="economic-method" required>
-              Método de pago
-            </FieldLabel>
-            <select
-              id="economic-method"
-              className={cn(fieldSelectClass, 'bg-white')}
-              disabled={disabled}
-              {...form.register('economic.paymentMethod')}
-            >
-              <option value="">Seleccionar método</option>
-              {Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
