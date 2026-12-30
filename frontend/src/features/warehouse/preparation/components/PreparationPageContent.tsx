@@ -8,6 +8,7 @@ import {
   ArrowLeftRight,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   Clock,
   History,
   MoreHorizontal,
@@ -15,11 +16,10 @@ import {
   Printer,
   Search,
   UserRound,
+  Warehouse,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DataTablePagination } from '@/components/data-table/DataTablePagination';
-import { FilterSelect } from '@/components/filters/FilterSelect';
-import { SearchInput } from '@/components/filters/SearchInput';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -54,6 +54,13 @@ const STATUS_META: Record<
     progressClassName: 'bg-amber-400',
     icon: Clock,
   },
+  ASSIGNED: {
+    label: 'Asignado',
+    className:
+      'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300',
+    progressClassName: 'bg-indigo-500',
+    icon: UserRound,
+  },
   IN_PROGRESS: {
     label: 'En preparación',
     className:
@@ -69,7 +76,7 @@ const STATUS_META: Record<
     icon: ArrowLeftRight,
   },
   READY: {
-    label: 'Completado',
+    label: 'Lista para despacho',
     className:
       'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
     progressClassName: 'bg-emerald-500',
@@ -128,6 +135,7 @@ export function PreparationPageContent() {
   const summary = useMemo(() => {
     const counts: Record<PreparationStatus, number> = {
       PENDING: 0,
+      ASSIGNED: 0,
       IN_PROGRESS: 0,
       IN_TRANSFER: 0,
       READY: 0,
@@ -286,6 +294,13 @@ export function PreparationPageContent() {
       className: 'text-amber-600 dark:text-amber-300',
     },
     {
+      id: 'ASSIGNED',
+      label: 'Asignados',
+      count: summary.ASSIGNED,
+      icon: UserRound,
+      className: 'text-indigo-600 dark:text-indigo-300',
+    },
+    {
       id: 'IN_PROGRESS',
       label: 'En preparación',
       count: summary.IN_PROGRESS,
@@ -301,32 +316,60 @@ export function PreparationPageContent() {
     },
     {
       id: 'READY',
-      label: 'Completados',
+      label: 'Listas para despacho',
       count: summary.READY,
       icon: CheckCircle2,
       className: 'text-emerald-600 dark:text-emerald-300',
     },
   ];
 
+  const summaryCardTone: Record<
+    PreparationStatus,
+    { iconBg: string; ring: string }
+  > = {
+    PENDING: {
+      iconBg: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+      ring: 'border-amber-300 ring-2 ring-amber-100 dark:border-amber-500/50 dark:ring-amber-500/20',
+    },
+    ASSIGNED: {
+      iconBg: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300',
+      ring: 'border-indigo-300 ring-2 ring-indigo-100 dark:border-indigo-500/50 dark:ring-indigo-500/20',
+    },
+    IN_PROGRESS: {
+      iconBg: 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300',
+      ring: 'border-blue-300 ring-2 ring-blue-100 dark:border-blue-500/50 dark:ring-blue-500/20',
+    },
+    IN_TRANSFER: {
+      iconBg: 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300',
+      ring: 'border-violet-300 ring-2 ring-violet-100 dark:border-violet-500/50 dark:ring-violet-500/20',
+    },
+    READY: {
+      iconBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+      ring: 'border-emerald-300 ring-2 ring-emerald-100 dark:border-emerald-500/50 dark:ring-emerald-500/20',
+    },
+  };
+
   return (
     <div className="mx-auto max-w-[1600px] space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
+          <h1 className="text-3xl font-semibold tracking-tight text-gray-900 dark:text-slate-100">
             Órdenes de preparación
           </h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
+          <p className="mt-1 text-base text-gray-500 dark:text-slate-400">
             Gestiona las órdenes de preparación asignadas a tu bodega.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="relative">
+          <Warehouse className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <select
             value={warehouseFilter}
             onChange={(event) => {
               setWarehouseFilter(event.target.value);
               resetPage();
             }}
-            className="h-9 rounded-md border border-gray-200 bg-white px-3 text-xs text-gray-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            className="h-10 appearance-none rounded-lg border border-gray-200 bg-white pl-9 pr-9 text-sm font-medium text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
           >
             <option value="all">Todas las bodegas</option>
             {warehouses.map((warehouse) => (
@@ -338,9 +381,11 @@ export function PreparationPageContent() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {summaryCards.map((card) => {
           const Icon = card.icon;
+          const active = statusFilter === card.id;
+          const tone = summaryCardTone[card.id];
           return (
             <button
               key={card.id}
@@ -349,86 +394,123 @@ export function PreparationPageContent() {
                 setStatusFilter((current) => (current === card.id ? 'all' : card.id));
                 resetPage();
               }}
-              className="flex items-center justify-between rounded-lg border border-gray-200 bg-white px-4 py-3 text-left transition-colors hover:border-blue-200 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-800"
+              className={cn(
+                'flex items-center justify-between rounded-xl border bg-white px-4 py-3.5 text-left transition-all hover:shadow-sm dark:bg-slate-900',
+                active
+                  ? tone.ring
+                  : 'border-gray-200 dark:border-slate-700'
+              )}
             >
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+                <p className="text-sm font-medium text-gray-500 dark:text-slate-400">
                   {card.label}
                 </p>
-                <p className="mt-1 text-xl font-semibold text-gray-900 dark:text-slate-100">
+                <p className="mt-1 text-3xl font-semibold text-gray-900 dark:text-slate-100">
                   {numberFormatter.format(card.count)}
                 </p>
               </div>
-              <Icon className={cn('h-5 w-5', card.className)} />
+              <span
+                className={cn(
+                  'flex h-11 w-11 items-center justify-center rounded-lg',
+                  tone.iconBg
+                )}
+              >
+                <Icon className="h-5 w-5" />
+              </span>
             </button>
           );
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-        <SearchInput
-          value={search}
-          onChange={(value) => {
-            setSearch(value);
-            resetPage();
-          }}
-          placeholder="Buscar por N° de OP, pedido o cliente..."
-          className="min-w-[260px] max-w-[360px] flex-1"
-        />
-        <FilterSelect
-          label="Estado"
-          options={[
-            { label: 'Todos los estados', value: 'all' },
-            { label: 'Pendiente', value: 'PENDING' },
-            { label: 'En preparación', value: 'IN_PROGRESS' },
-            { label: 'En transferencia', value: 'IN_TRANSFER' },
-            { label: 'Completado', value: 'READY' },
-          ]}
-          value={statusFilter}
-          onChange={(value) => {
-            setStatusFilter(value as 'all' | PreparationStatus);
-            resetPage();
-          }}
-          className="w-48"
-        />
-        <FilterSelect
-          label="Entrega"
-          options={[
-            { label: 'Todas las fechas', value: 'all' },
-            { label: 'Más próxima', value: 'upcoming' },
-            { label: 'Vencidas', value: 'overdue' },
-          ]}
-          value={deliveryFilter}
-          onChange={(value) => {
-            setDeliveryFilter(value as 'all' | 'upcoming' | 'overdue');
-            resetPage();
-          }}
-          className="w-44"
-        />
-        <FilterSelect
-          label="Responsable"
-          options={responsibleOptions}
-          value={responsibleFilter}
-          onChange={(value) => {
-            setResponsibleFilter(value);
-            resetPage();
-          }}
-          className="w-52"
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => router.push('/operations/warehouse/movements')}
-          className="gap-1.5 text-gray-500 hover:text-gray-700 dark:text-slate-400"
-        >
-          <History className="h-3.5 w-3.5" />
-          Historial
-        </Button>
+      <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
+          <div className="relative min-w-0 flex-1 lg:min-w-[240px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                resetPage();
+              }}
+              placeholder="Buscar por N° de OP, pedido o cliente..."
+              className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            />
+          </div>
+          <div className="relative w-full lg:w-auto">
+            <select
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value as 'all' | PreparationStatus);
+                resetPage();
+              }}
+              aria-label="Estado"
+              className="h-10 w-full appearance-none rounded-lg border border-gray-200 bg-white pl-3 pr-9 text-sm font-medium text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 lg:w-[180px]"
+            >
+              <option value="all">Todos los estados</option>
+              <option value="PENDING">Pendiente</option>
+              <option value="ASSIGNED">Asignado</option>
+              <option value="IN_PROGRESS">En preparación</option>
+              <option value="IN_TRANSFER">En transferencia</option>
+              <option value="READY">Lista para despacho</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          </div>
+          <div className="relative w-full lg:w-auto">
+            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <select
+              value={deliveryFilter}
+              onChange={(event) => {
+                setDeliveryFilter(
+                  event.target.value as 'all' | 'upcoming' | 'overdue'
+                );
+                resetPage();
+              }}
+              aria-label="Fecha de entrega"
+              className="h-10 w-full appearance-none rounded-lg border border-gray-200 bg-white pl-9 pr-9 text-sm font-medium text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 lg:w-[230px]"
+            >
+              <option value="all">Fecha de entrega: Todas</option>
+              <option value="upcoming">Fecha de entrega: Más próxima</option>
+              <option value="overdue">Fecha de entrega: Vencidas</option>
+            </select>
+          </div>
+          <div className="relative w-full lg:w-auto">
+            <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <select
+              value={responsibleFilter}
+              onChange={(event) => {
+                setResponsibleFilter(event.target.value);
+                resetPage();
+              }}
+              aria-label="Responsable"
+              className="h-10 w-full appearance-none rounded-lg border border-gray-200 bg-white pl-9 pr-9 text-sm font-medium text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 lg:w-[210px]"
+            >
+              {responsibleOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.value === 'all'
+                    ? 'Responsable: Todos'
+                    : option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => router.push('/operations/warehouse/movements')}
+            className="h-10 gap-1.5 text-sm text-gray-500 hover:text-gray-700 dark:text-slate-400"
+          >
+            <History className="h-4 w-4" />
+            Historial
+          </Button>
+        </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-        <table className="w-full">
+      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[960px]">
           <thead className="border-b border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800/50">
             <tr>
               {[
@@ -437,13 +519,14 @@ export function PreparationPageContent() {
                 'Responsable',
                 'Fecha de entrega',
                 'Estado',
-                '',
+                'Acciones',
               ].map((header) => (
                 <th
                   key={header}
                   className={cn(
-                    'px-4 py-3 text-left text-[10px] font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400',
-                    header === 'Estado' && 'min-w-[180px]'
+                    'px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400',
+                    header === 'Estado' && 'min-w-[190px]',
+                    header === 'Acciones' && 'text-right'
                   )}
                 >
                   {header}
@@ -498,15 +581,15 @@ export function PreparationPageContent() {
                             `/operations/warehouse/picking/${encodeURIComponent(order.id)}`
                           );
                         }}
-                        className="text-left text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                        className="text-left text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400"
                       >
                         {order.code}
                       </button>
-                      <p className="mt-0.5 text-[10px] font-medium text-gray-400 dark:text-slate-500">
+                      <p className="mt-0.5 text-xs font-medium text-gray-400 dark:text-slate-500">
                         {order.orderNumber}
                       </p>
                       {(order.paymentsCount ?? 0) > 0 && (
-                        <span className="mt-1 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+                        <span className="mt-1 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
                           {order.paymentsCount}{' '}
                           {order.paymentsCount === 1 ? 'abono' : 'abonos'} · $
                           {(order.paymentsTotal ?? 0).toFixed(2)}
@@ -519,23 +602,23 @@ export function PreparationPageContent() {
                     <td className="px-4 py-3">
                       {order.responsibleName ? (
                         <div className="flex items-center gap-2">
-                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-100 text-[8px] font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
                             {initials}
                           </span>
-                          <span className="text-xs text-gray-700 dark:text-slate-300">
+                          <span className="text-sm text-gray-700 dark:text-slate-300">
                             {order.responsibleName}
                           </span>
                         </div>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-gray-400 dark:text-slate-500">
-                          <UserRound className="h-3.5 w-3.5" />
+                        <span className="inline-flex items-center gap-1.5 text-sm text-gray-400 dark:text-slate-500">
+                          <UserRound className="h-4 w-4" />
                           Sin asignar
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-gray-600 dark:text-slate-300">
+                    <td className="px-4 py-3 text-sm text-gray-600 dark:text-slate-300">
                       <span className="inline-flex items-center gap-1.5">
-                        <CalendarDays className="h-3.5 w-3.5 text-gray-400" />
+                        <CalendarDays className="h-4 w-4 text-gray-400" />
                         {order.toBeArranged
                           ? 'Por coordinar'
                           : formatDate(order.deliveryDate)}
@@ -545,24 +628,24 @@ export function PreparationPageContent() {
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={cn(
-                            'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-medium',
+                            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium',
                             meta.className
                           )}
                         >
-                          <StatusIcon className="h-3 w-3" />
+                          <StatusIcon className="h-3.5 w-3.5" />
                           {meta.label}
                         </span>
-                        <span className="text-[10px] text-gray-400 dark:text-slate-500">
+                        <span className="text-xs font-medium text-gray-500 dark:text-slate-400">
                           {Math.round(progress)}%
                         </span>
                       </div>
-                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
                         <div
                           className={cn('h-full rounded-full', meta.progressClassName)}
                           style={{ width: `${Math.min(100, progress)}%` }}
                         />
                       </div>
-                      <p className="mt-0.5 text-[10px] text-gray-400 dark:text-slate-500">
+                      <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
                         {order.preparedUnits}/{order.authorizedUnits} uds.
                       </p>
                     </td>
@@ -621,6 +704,7 @@ export function PreparationPageContent() {
             )}
           </tbody>
         </table>
+        </div>
 
         <DataTablePagination
           page={pageIndex + 1}

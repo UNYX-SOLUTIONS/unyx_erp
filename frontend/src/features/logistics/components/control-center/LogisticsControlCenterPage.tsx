@@ -4,11 +4,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CalendarPlus } from 'lucide-react';
+import { CalendarPlus, Truck, Warehouse } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { warehouseOpsApi } from '@/features/warehouse/api/warehouse-ops-api';
+import { cn } from '@/lib/utils';
 import { useInventoryWarehouses } from '@/features/warehouse/inventory/hooks/useInventoryData';
 import { LOGISTICS_TEAMS } from '../../data/control-center.mock';
 import { useControlCenterStore } from '../../stores/control-center-store';
@@ -20,11 +21,16 @@ import type {
   Dispatch,
   IncidentReportPayload,
   ListStatusFilter,
+  LogisticsProfile,
   LogisticsWarehouseOption,
   PanelTab,
   PrepareDeliveryPayload,
   RescheduleDeliveryPayload,
 } from '../../types/logistics.types';
+import {
+  displayDispatchStatus,
+  LOGISTICS_PROFILE_STORAGE_KEY,
+} from '../../utils/logistics-profile';
 import { ConfirmDeliverySheet } from './ConfirmDeliverySheet';
 import { ControlCenterFilters } from './ControlCenterFilters';
 import { ControlCenterKpis } from './ControlCenterKpis';
@@ -36,6 +42,15 @@ import { DispatchDetailSheet } from './DispatchDetailSheet';
 import { PrepareDeliverySheet } from './PrepareDeliverySheet';
 import { ReportIncidentSheet } from './ReportIncidentSheet';
 import { RescheduleDeliverySheet } from './RescheduleDeliverySheet';
+
+function cnProfileButton(active: boolean): string {
+  return cn(
+    'inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors',
+    active
+      ? 'bg-blue-600 text-white shadow-sm'
+      : 'text-gray-600 hover:bg-gray-50 dark:text-slate-300 dark:hover:bg-slate-800'
+  );
+}
 
 export function LogisticsControlCenterPage() {
   const activeCompanyId = useAuthStore((state) => state.company?.id ?? null);
@@ -65,7 +80,32 @@ export function LogisticsControlCenterPage() {
   const [team, setTeam] = useState('all');
   const [search, setSearch] = useState('');
   const [panelTab, setPanelTab] = useState<PanelTab>('deliveries');
+  const [profile, setProfile] = useState<LogisticsProfile>('warehouse');
   const hasAutoSelectedTabRef = useRef(false);
+  const canSchedule = profile === 'warehouse';
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(
+        LOGISTICS_PROFILE_STORAGE_KEY
+      );
+      if (stored === 'warehouse' || stored === 'transport') {
+        setProfile(stored);
+      }
+    } catch {
+      // localStorage no disponible
+    }
+  }, []);
+
+  const changeProfile = (next: LogisticsProfile) => {
+    setProfile(next);
+    setDetailDispatchId(null);
+    try {
+      window.localStorage.setItem(LOGISTICS_PROFILE_STORAGE_KEY, next);
+    } catch {
+      // localStorage no disponible
+    }
+  };
 
   const loadCompletedOrders = useCallback(async () => {
     try {
@@ -271,8 +311,17 @@ export function LogisticsControlCenterPage() {
     return base;
   }, [date, dispatches, prepareInitialDispatch, warehouse]);
 
+  const displayDispatches = useMemo(
+    () =>
+      filteredDispatches.map((dispatch) => ({
+        ...dispatch,
+        status: displayDispatchStatus(dispatch.status, profile),
+      })),
+    [filteredDispatches, profile]
+  );
+
   const kpis = useMemo<ControlCenterKpiCounts>(() => {
-    return filteredDispatches.reduce<ControlCenterKpiCounts>(
+    return displayDispatches.reduce<ControlCenterKpiCounts>(
       (counts, dispatch) => {
         if (dispatch.status === 'TO_SCHEDULE') counts.toSchedule += 1;
         if (dispatch.status === 'SCHEDULED') counts.scheduled += 1;
@@ -295,7 +344,7 @@ export function LogisticsControlCenterPage() {
         incident: 0,
       }
     );
-  }, [filteredDispatches]);
+  }, [displayDispatches]);
 
   const highlightedDispatchId =
     detailDispatchId ?? recentlyScheduledId ?? null;
@@ -548,14 +597,36 @@ export function LogisticsControlCenterPage() {
             tiempo real.
           </p>
         </div>
-        <Button
-          size="sm"
-          onClick={() => openPrepareDelivery(null)}
-          className="h-10 gap-2 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-        >
-          <CalendarPlus className="h-4 w-4" />
-          Programar entrega
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
+            <button
+              type="button"
+              onClick={() => changeProfile('warehouse')}
+              className={cnProfileButton(profile === 'warehouse')}
+            >
+              <Warehouse className="h-4 w-4" />
+              Jefe de bodega
+            </button>
+            <button
+              type="button"
+              onClick={() => changeProfile('transport')}
+              className={cnProfileButton(profile === 'transport')}
+            >
+              <Truck className="h-4 w-4" />
+              Transporte
+            </button>
+          </div>
+          {canSchedule && (
+            <Button
+              size="sm"
+              onClick={() => openPrepareDelivery(null)}
+              className="h-10 gap-2 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+            >
+              <CalendarPlus className="h-4 w-4" />
+              Programar entrega
+            </Button>
+          )}
+        </div>
       </div>
 
       <ControlCenterKpis counts={kpis} />
@@ -581,18 +652,19 @@ export function LogisticsControlCenterPage() {
             <ControlCenterSidePanel
               panelTab={panelTab}
               onPanelTabChange={setPanelTab}
-              dispatches={filteredDispatches}
+              dispatches={displayDispatches}
               routes={filteredRoutes}
               selectedDispatchId={highlightedDispatchId}
               focusRoute={focusRoute}
               onSelectDispatch={handleSelectDispatch}
               onScheduleDispatch={(dispatch) => openPrepareDelivery(dispatch)}
               onCreateRoute={() => setCreateRouteOpen(true)}
+              canSchedule={canSchedule}
             />
           </div>
           <div className="order-1 h-[320px] min-h-0 sm:h-[400px] lg:order-2 lg:h-[calc(100vh-320px)] lg:min-h-[560px] lg:max-h-[820px]">
             <ControlCenterMap
-              dispatches={filteredDispatches}
+              dispatches={displayDispatches}
               routes={filteredRoutes}
               activeTab={panelTab}
               selectedDispatchId={highlightedDispatchId}
@@ -603,16 +675,18 @@ export function LogisticsControlCenterPage() {
         </div>
       ) : (
         <ControlCenterListView
-          dispatches={filteredDispatches}
+          dispatches={displayDispatches}
           statusFilter={listStatusFilter}
           onStatusFilterChange={setListStatusFilter}
           onSelectDispatch={handleSelectDispatch}
           onScheduleDispatch={(dispatch) => openPrepareDelivery(dispatch)}
+          canSchedule={canSchedule}
         />
       )}
 
       <DispatchDetailSheet
         dispatch={detailDispatch}
+        profile={profile}
         open={Boolean(detailDispatch)}
         onOpenChange={(open) => {
           if (!open) {

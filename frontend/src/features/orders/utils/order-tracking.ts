@@ -22,14 +22,13 @@ export interface ResolvedOrderTracking {
 }
 
 const STAGE_RANK: Record<OrderWorkflowStage, number> = {
-  DRAFT: 0,
-  NEGOTIATION: 1,
-  RESERVED: 2,
-  PAYMENT_PROCESSING: 3,
-  PICKING: 4,
-  DISPATCHED: 5,
-  IN_TRANSIT: 6,
-  DELIVERED: 7,
+  NEGOTIATION: 0,
+  RESERVED: 1,
+  PAYMENT_PROCESSING: 2,
+  PICKING: 3,
+  DISPATCHED: 4,
+  IN_TRANSIT: 5,
+  DELIVERED: 6,
   CANCELLED: -1,
 };
 
@@ -136,6 +135,8 @@ export function resolveOrderTracking(
     }
     if (tracking?.pickingStatus === 'IN_TRANSFER') {
       detail = 'En transferencia';
+    } else if (tracking?.pickingStatus === 'ASSIGNED') {
+      detail = 'Asignado';
     }
   } else if (stage === 'DISPATCHED') {
     progressPercent = 75;

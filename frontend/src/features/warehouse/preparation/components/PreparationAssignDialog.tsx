@@ -116,7 +116,7 @@ export function PreparationAssignDialog({
               <span className="block text-xs font-medium text-gray-800 dark:text-slate-200">
                 Sin asignar
               </span>
-              <span className="block text-[10px] text-gray-400 dark:text-slate-500">
+              <span className="block text-xs text-gray-400 dark:text-slate-500">
                 La orden queda pendiente de responsable
               </span>
             </span>
@@ -144,14 +144,14 @@ export function PreparationAssignDialog({
                       : 'border-gray-200 hover:bg-gray-50 dark:border-slate-700 dark:hover:bg-slate-800/60'
                   )}
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-[10px] font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
                     {initials || <UsersRound className="h-4 w-4" />}
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate text-xs font-medium text-gray-800 dark:text-slate-200">
                       {name}
                     </span>
-                    <span className="block truncate text-[10px] text-gray-400 dark:text-slate-500">
+                    <span className="block truncate text-xs text-gray-400 dark:text-slate-500">
                       {user.email} · {user.role}
                     </span>
                   </span>

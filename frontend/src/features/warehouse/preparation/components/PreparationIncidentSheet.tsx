@@ -194,7 +194,7 @@ export function PreparationIncidentSheet({
         side="right"
         showClose={false}
         aria-describedby={undefined}
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-[520px]"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
       >
         {/* Header */}
         <div className="flex items-start justify-between border-b border-gray-100 px-6 py-4 dark:border-slate-800">
@@ -236,7 +236,7 @@ export function PreparationIncidentSheet({
                   <p className="truncate text-xs font-semibold uppercase tracking-wide text-gray-900 dark:text-slate-100">
                     {item.productName}
                   </p>
-                  <p className="mt-0.5 font-mono text-[11px] text-gray-500 dark:text-slate-400">
+                  <p className="mt-0.5 font-mono text-sm text-gray-500 dark:text-slate-400">
                     {item.variantSku || 'Sin SKU'}
                   </p>
                 </div>
@@ -321,7 +321,7 @@ export function PreparationIncidentSheet({
                   onChange={(event) => setAffectedUnits(event.target.value)}
                   className="h-10 rounded-lg text-sm"
                 />
-                <p className="text-[11px] leading-snug text-gray-400 dark:text-slate-500">
+                <p className="text-sm leading-snug text-gray-400 dark:text-slate-500">
                   {helperText}
                 </p>
               </div>
@@ -385,7 +385,7 @@ export function PreparationIncidentSheet({
                       >
                         <X className="h-3 w-3" />
                       </button>
-                      <p className="truncate px-1.5 py-1 text-[10px] text-gray-500 dark:text-slate-400">
+                      <p className="truncate px-1.5 py-1 text-xs text-gray-500 dark:text-slate-400">
                         {entry.name}
                       </p>
                     </div>

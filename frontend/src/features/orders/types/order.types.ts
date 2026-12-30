@@ -1,7 +1,6 @@
 // frontend/src/features/orders/types/order.types.ts
 
 export type OrderStatus =
-  | 'DRAFT'
   | 'NEGOTIATION'
   | 'RESERVED'
   | 'PICKING'
@@ -14,7 +13,6 @@ export type OrderWorkflowStage = OrderStatus | 'PAYMENT_PROCESSING';
 
 export type OrderTabFilter =
   | 'ALL'
-  | 'DRAFT'
   | 'NEGOTIATION'
   | 'RESERVED'
   | 'IN_PROGRESS'
@@ -33,7 +31,6 @@ export interface OrderStatusMeta {
 }
 
 export const ORDER_STATUS_META: Record<OrderStatus, OrderStatusMeta> = {
-  DRAFT: { label: 'Borrador', color: 'gray', tab: 'DRAFT', group: 'COMERCIAL' },
   NEGOTIATION: {
     label: 'En Cotización',
     color: 'blue',
@@ -66,7 +63,6 @@ export interface OrderTabMeta {
 
 export const ORDER_TABS: OrderTabMeta[] = [
   { id: 'ALL', label: 'Todos' },
-  { id: 'DRAFT', label: 'Borradores' },
   { id: 'NEGOTIATION', label: 'En Cotización' },
   { id: 'RESERVED', label: 'Reservados' },
   { id: 'IN_PROGRESS', label: 'En proceso' },
@@ -77,7 +73,6 @@ export const ORDER_TABS: OrderTabMeta[] = [
 
 export const ORDER_TAB_STATUSES: Record<OrderTabFilter, OrderStatus[] | undefined> = {
   ALL: undefined,
-  DRAFT: ['DRAFT'],
   NEGOTIATION: ['NEGOTIATION'],
   RESERVED: ['RESERVED'],
   IN_PROGRESS: ['PICKING', 'DISPATCHED', 'IN_TRANSIT'],
@@ -114,7 +109,6 @@ export interface OrderProgressStepDefinition {
 }
 
 export const ORDER_PROGRESS_STEPS: OrderProgressStepDefinition[] = [
-  { status: 'DRAFT', kind: 'status', id: 'draft', label: 'Borrador', caption: 'Creado' },
   {
     status: 'NEGOTIATION',
     kind: 'status',

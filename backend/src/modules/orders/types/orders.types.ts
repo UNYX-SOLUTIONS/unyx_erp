@@ -139,7 +139,7 @@ export interface OrderStatusHistoryDto {
 export interface OrderPickingSummaryDto {
   id: string;
   code: string;
-  status: 'PENDING' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
   authorizedUnits: number;
   preparedUnits: number;
   deliveryDate: string;
@@ -154,7 +154,7 @@ export interface OrderTrackingSummaryDto {
   authorizedUnits: number;
   preparedUnits: number;
   progressPercent: number;
-  pickingStatus: 'NONE' | 'PENDING' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
+  pickingStatus: 'NONE' | 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
   pickingOrders: OrderPickingSummaryDto[];
 }
 

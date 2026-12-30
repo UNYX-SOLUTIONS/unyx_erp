@@ -10,9 +10,7 @@ import {
   Loader2,
   PackageCheck,
   Play,
-  Send,
   Truck,
-  Undo2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -62,16 +60,6 @@ const CANCEL_ACTION: StatusAction = {
 };
 
 const STATUS_ACTIONS: Partial<Record<OrderStatus, StatusAction[]>> = {
-  DRAFT: [
-    {
-      to: 'NEGOTIATION',
-      label: 'Enviar a cotización',
-      description: 'El pedido pasará a cotización comercial para revisar condiciones con el cliente.',
-      variant: 'default',
-      icon: Send,
-    },
-    CANCEL_ACTION,
-  ],
   NEGOTIATION: [
     {
       to: 'RESERVED',
@@ -80,13 +68,6 @@ const STATUS_ACTIONS: Partial<Record<OrderStatus, StatusAction[]>> = {
         'Se revalidarán precio y stock contra el catálogo antes de reservar. Si hubo cambios de precio podrás revisarlos.',
       variant: 'default',
       icon: PackageCheck,
-    },
-    {
-      to: 'DRAFT',
-      label: 'Volver a borrador',
-      description: 'El pedido regresará a borrador para seguir editando la selección comercial.',
-      variant: 'outline',
-      icon: Undo2,
     },
     CANCEL_ACTION,
   ],

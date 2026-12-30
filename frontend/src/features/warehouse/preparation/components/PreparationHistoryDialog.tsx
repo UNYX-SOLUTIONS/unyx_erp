@@ -204,7 +204,7 @@ export function PreparationHistoryDialog({
                   <p className="truncate text-xs font-semibold uppercase tracking-wide text-gray-900 dark:text-slate-100">
                     {item.productName}
                   </p>
-                  <p className="mt-0.5 font-mono text-[11px] text-gray-500 dark:text-slate-400">
+                  <p className="mt-0.5 font-mono text-sm text-gray-500 dark:text-slate-400">
                     SKU: {item.variantSku || 'Sin SKU'}
                   </p>
                 </div>
@@ -220,7 +220,7 @@ export function PreparationHistoryDialog({
                 {statusBadge && (
                   <span
                     className={cn(
-                      'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
+                      'inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm font-medium',
                       statusBadge.className
                     )}
                   >
@@ -261,7 +261,7 @@ export function PreparationHistoryDialog({
               ) : (
                 groupedEvents.map((group) => (
                   <div key={group.dateKey} className="space-y-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500">
                       {group.heading}
                     </p>
 
@@ -297,7 +297,7 @@ export function PreparationHistoryDialog({
                                 </p>
                               )}
                               {event.evidenceNames && event.evidenceNames.length > 0 && (
-                                <p className="mt-0.5 text-[11px] text-gray-500 dark:text-slate-400">
+                                <p className="mt-0.5 text-sm text-gray-500 dark:text-slate-400">
                                   Evidencias adjuntas: {event.evidenceNames.join(', ')}
                                 </p>
                               )}

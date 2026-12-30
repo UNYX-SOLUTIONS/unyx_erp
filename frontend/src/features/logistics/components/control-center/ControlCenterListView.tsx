@@ -32,6 +32,7 @@ interface Props {
   onStatusFilterChange: (value: ListStatusFilter) => void;
   onSelectDispatch: (dispatch: Dispatch) => void;
   onScheduleDispatch: (dispatch: Dispatch) => void;
+  canSchedule?: boolean;
 }
 
 const PAGE_SIZE = 8;
@@ -42,6 +43,7 @@ export function ControlCenterListView({
   onStatusFilterChange,
   onSelectDispatch,
   onScheduleDispatch,
+  canSchedule = true,
 }: Props) {
   const [pageIndex, setPageIndex] = useState(0);
 
@@ -155,7 +157,7 @@ export function ControlCenterListView({
                     : 'Sin asignar'}
                 </p>
               </div>
-              {dispatch.status === 'TO_SCHEDULE' && (
+              {canSchedule && dispatch.status === 'TO_SCHEDULE' && (
                 <div className="mt-3 flex justify-end">
                   <Button
                     size="sm"
@@ -296,14 +298,15 @@ export function ControlCenterListView({
                           <Eye className="mr-2 h-4 w-4" />
                           Ver detalle rápido
                         </DropdownMenuItem>
-                        {dispatch.status === 'TO_SCHEDULE' && (
-                          <DropdownMenuItem
-                            onClick={() => onScheduleDispatch(dispatch)}
-                          >
-                            <CalendarPlus className="mr-2 h-4 w-4" />
-                            Programar entrega
-                          </DropdownMenuItem>
-                        )}
+                        {canSchedule &&
+                          dispatch.status === 'TO_SCHEDULE' && (
+                            <DropdownMenuItem
+                              onClick={() => onScheduleDispatch(dispatch)}
+                            >
+                              <CalendarPlus className="mr-2 h-4 w-4" />
+                              Programar entrega
+                            </DropdownMenuItem>
+                          )}
                         {dispatch.routeId && (
                           <>
                             <DropdownMenuSeparator />

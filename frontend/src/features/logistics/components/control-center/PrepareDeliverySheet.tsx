@@ -187,7 +187,7 @@ export function PrepareDeliverySheet({
     if (!open) return;
     const firstWarehouseCode =
       initialDispatch?.warehouseCode ?? warehouses[0]?.code ?? 'all';
-    setStep(1);
+    setStep(initialDispatch ? 2 : 1);
     setSearch('');
     setWarehouseFilter(firstWarehouseCode);
     setSelectedId(initialDispatch?.id ?? null);

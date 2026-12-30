@@ -34,7 +34,7 @@ export interface PickingOrderDto {
   toBeArranged: boolean;
   authorizedAt: string;
   items: PickingOrderItemDto[];
-  status: 'PENDING' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'IN_TRANSFER' | 'READY';
   preparedUnits: number;
   responsibleId: string | null;
   responsibleName: string | null;
@@ -88,6 +88,7 @@ type PickingRecord = Prisma.PickingOrderGetPayload<{ include: typeof pickingIncl
 
 const STATUS_MAP: Record<string, PickingOrderDto['status']> = {
   PENDING: 'PENDING',
+  ASSIGNED: 'ASSIGNED',
   IN_PROGRESS: 'IN_PROGRESS',
   IN_TRANSFER: 'IN_TRANSFER',
   READY: 'READY',
@@ -940,7 +941,9 @@ export async function updatePickingItem(
       where: { id: order.id },
       data: {
         preparedUnits,
-        ...(preparedUnits > 0 && order.status === 'PENDING' ? { status: 'IN_PROGRESS' } : {}),
+        ...(preparedUnits > 0 && (order.status === 'PENDING' || order.status === 'ASSIGNED')
+          ? { status: 'IN_PROGRESS' }
+          : {}),
         ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
       },
     });

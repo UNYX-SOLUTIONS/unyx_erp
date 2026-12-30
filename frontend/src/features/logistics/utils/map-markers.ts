@@ -37,6 +37,8 @@ export function getDispatchMarkerSpec(dispatch: Dispatch): MapMarkerSpec {
       return { className: 'bg-red-600', icon: AlertTriangle };
     case 'TO_PICK':
       return { className: 'bg-yellow-400', icon: Clock };
+    case 'HANDED_OVER':
+      return { className: 'bg-teal-500', icon: Check };
     case 'TO_SCHEDULE':
     default:
       return { className: 'bg-slate-600', icon: Package };

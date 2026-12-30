@@ -2,7 +2,6 @@
 
 import {
   CheckCircle2,
-  FileText,
   Handshake,
   LockKeyhole,
   Package,
@@ -36,7 +35,6 @@ const COLOR_CLASSES: Record<string, string> = {
 };
 
 const STATUS_ICONS: Record<OrderStatus, LucideIcon> = {
-  DRAFT: FileText,
   NEGOTIATION: Handshake,
   RESERVED: LockKeyhole,
   PICKING: Package,

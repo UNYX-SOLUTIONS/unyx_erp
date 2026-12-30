@@ -2,7 +2,13 @@
 
 'use client';
 
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
@@ -19,6 +25,7 @@ import {
   Package,
   Phone,
   Truck,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -31,16 +38,22 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useControlCenterStore } from '../../stores/control-center-store';
-import type { Dispatch } from '../../types/logistics.types';
+import type {
+  Dispatch,
+  DispatchDeliveryEvidencePhoto,
+  LogisticsProfile,
+} from '../../types/logistics.types';
 import {
   addMinutesToTime,
   formatLongDate,
   startTimeOf,
 } from '../../utils/logistics-format';
+import { displayDispatchStatus } from '../../utils/logistics-profile';
 import { DispatchStatusBadge } from './DispatchStatusBadge';
 
 interface Props {
   dispatch: Dispatch | null;
+  profile: LogisticsProfile;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onReprogram?: (dispatch: Dispatch) => void;
@@ -84,6 +97,7 @@ const TRACKING_STEPS = [
 
 export function DispatchDetailSheet({
   dispatch,
+  profile,
   open,
   onOpenChange,
   onReprogram,
@@ -96,19 +110,94 @@ export function DispatchDetailSheet({
   const markReadyForPickup = useControlCenterStore(
     (state) => state.markReadyForPickup
   );
+  const confirmPickupHandover = useControlCenterStore(
+    (state) => state.confirmPickupHandover
+  );
   const confirmPickup = useControlCenterStore((state) => state.confirmPickup);
 
   const [showActivity, setShowActivity] = useState(false);
-  const [receptionMode, setReceptionMode] = useState(false);
   const [receivedIds, setReceivedIds] = useState<string[]>([]);
   const [receptionNotes, setReceptionNotes] = useState('');
+  const [receptionPhotos, setReceptionPhotos] = useState<
+    DispatchDeliveryEvidencePhoto[]
+  >([]);
+  const [receptionConfirmed, setReceptionConfirmed] = useState(false);
+  const [handoffAnimating, setHandoffAnimating] = useState(false);
+  const receptionFileInputRef = useRef<HTMLInputElement | null>(null);
+  const canSchedule = profile === 'warehouse';
+  const isTransport = profile === 'transport';
 
   useEffect(() => {
     setShowActivity(false);
-    setReceptionMode(false);
-    setReceivedIds([]);
+    setReceivedIds(
+      dispatch?.status === 'HANDED_OVER'
+        ? dispatch.products.map((product) => product.id)
+        : []
+    );
     setReceptionNotes('');
-  }, [dispatch?.id, dispatch?.status]);
+    setReceptionPhotos([]);
+    setReceptionConfirmed(false);
+    setHandoffAnimating(false);
+  }, [dispatch?.id, dispatch?.products, dispatch?.status]);
+
+  useEffect(() => {
+    if (!handoffAnimating) {
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      setHandoffAnimating(false);
+    }, 1500);
+    return () => window.clearTimeout(timeout);
+  }, [handoffAnimating]);
+
+  const handleReceptionPhotosSelected = (files: FileList | null) => {
+    if (!files || files.length === 0) {
+      return;
+    }
+    const slots = Math.max(0, 4 - receptionPhotos.length);
+    const selected = Array.from(files)
+      .filter((file) => file.type.startsWith('image/'))
+      .slice(0, slots);
+    if (selected.length === 0) {
+      toast('Evidencias fotográficas', {
+        description: 'Puedes adjuntar hasta 4 fotografías como evidencia.',
+      });
+      return;
+    }
+    const now = new Date();
+    const timeLabel = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+    for (const file of selected) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl =
+          typeof reader.result === 'string' ? reader.result : null;
+        setReceptionPhotos((current) =>
+          current.length >= 4
+            ? current
+            : [
+                ...current,
+                {
+                  id: `${Date.now()}-${Math.random()
+                    .toString(36)
+                    .slice(2, 8)}`,
+                  label: file.name,
+                  time: timeLabel,
+                  dataUrl,
+                },
+              ]
+        );
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const removeReceptionPhoto = (photoId: string) => {
+    setReceptionPhotos((current) =>
+      current.filter((photo) => photo.id !== photoId)
+    );
+  };
 
   const route = dispatch?.routeId
     ? routes.find((candidate) => candidate.id === dispatch.routeId) ?? null
@@ -164,15 +253,66 @@ export function DispatchDetailSheet({
       }
     : null;
 
-  const isReception = dispatch?.status === 'TO_PICK' && receptionMode;
+  const shownStatus = dispatch
+    ? displayDispatchStatus(dispatch.status, profile)
+    : null;
+  const isReception =
+    dispatch?.status === 'HANDED_OVER' && isTransport;
+  const canConfirmReception =
+    Boolean(dispatch) &&
+    receivedTotal >= totalUnits &&
+    receptionPhotos.length > 0 &&
+    receptionConfirmed;
+
+  const handleHandoverToTransport = () => {
+    if (!dispatch) {
+      return;
+    }
+    confirmPickupHandover(dispatch.id);
+    setHandoffAnimating(true);
+    toast.success('Orden entregada al transporte.', {
+      description:
+        'El transportista deberá confirmar la recepción con evidencias fotográficas.',
+    });
+  };
+
+  const handleConfirmReception = () => {
+    if (!dispatch) {
+      return;
+    }
+    if (receivedTotal < totalUnits) {
+      toast.warning(
+        'Marca todos los productos recibidos antes de confirmar la recepción.'
+      );
+      return;
+    }
+    if (receptionPhotos.length === 0) {
+      toast.warning(
+        'Adjunta al menos una fotografía como evidencia de la recepción.'
+      );
+      return;
+    }
+    if (!receptionConfirmed) {
+      toast.warning(
+        'Marca la confirmación de recepción exitosa de la orden.'
+      );
+      return;
+    }
+    confirmPickup(dispatch.id, {
+      notes: receptionNotes,
+      photos: receptionPhotos,
+    });
+    toast.success('Recepción confirmada. La orden continúa en ruta.');
+  };
 
   const renderTrackingStepper = (current: Dispatch) => {
+    const stepStatus = displayDispatchStatus(current.status, profile);
     const currentIndex =
-      current.status === 'SCHEDULED'
+      stepStatus === 'SCHEDULED'
         ? 0
-        : current.status === 'TO_PICK'
+        : stepStatus === 'TO_PICK'
           ? 1
-          : current.status === 'IN_ROUTE' || current.status === 'INCIDENT'
+          : stepStatus === 'IN_ROUTE' || stepStatus === 'INCIDENT'
             ? 2
             : 3;
     return (
@@ -182,9 +322,9 @@ export function DispatchDetailSheet({
       >
         {TRACKING_STEPS.map((step, index) => {
           const done =
-            index < currentIndex || current.status === 'DELIVERED';
+            index < currentIndex || stepStatus === 'DELIVERED';
           const active =
-            index === currentIndex && current.status !== 'DELIVERED';
+            index === currentIndex && stepStatus !== 'DELIVERED';
           const incidentStep =
             current.status === 'INCIDENT' && index === 2;
           return (
@@ -452,10 +592,28 @@ export function DispatchDetailSheet({
       >
         {dispatch && (
           <>
+            {handoffAnimating && (
+              <div className="pointer-events-none absolute inset-0 z-[60] flex flex-col items-center justify-center gap-4 bg-white/90 backdrop-blur-sm dark:bg-slate-950/90">
+                <div className="relative flex h-20 w-20 items-center justify-center">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/40" />
+                  <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg">
+                    <Truck className="h-8 w-8" />
+                  </span>
+                </div>
+                <div className="px-6 text-center">
+                  <p className="text-base font-semibold text-gray-900 dark:text-slate-100">
+                    Orden entregada al transporte
+                  </p>
+                  <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
+                    El transportista confirmará la recepción de la mercadería.
+                  </p>
+                </div>
+              </div>
+            )}
             <SheetHeader className="border-b border-gray-100 px-5 py-4 dark:border-slate-800">
               <div className="flex items-center gap-2 pr-6">
                 <SheetTitle className="text-xl">{dispatch.code}</SheetTitle>
-                <DispatchStatusBadge status={dispatch.status} />
+                <DispatchStatusBadge status={shownStatus ?? dispatch.status} />
               </div>
               <SheetDescription className="text-xs">
                 {dispatch.orderNumber} · {dispatch.orderCode}
@@ -501,7 +659,9 @@ export function DispatchDetailSheet({
               )}
 
               {/* POR RECOGER · DETALLE */}
-              {dispatch.status === 'TO_PICK' && !isReception && (
+              {(dispatch.status === 'TO_PICK' ||
+                (dispatch.status === 'HANDED_OVER' && !isReception)) &&
+                !isReception && (
                 <>
                   {renderProgramming(dispatch, false)}
                   {renderProducts(
@@ -554,8 +714,17 @@ export function DispatchDetailSheet({
                         <span className="text-gray-500 dark:text-slate-400">
                           Estado del retiro:
                         </span>
-                        <span className="text-right font-medium text-amber-600 dark:text-amber-300">
-                          Pendiente de entrega al transportista
+                        <span
+                          className={cn(
+                            'text-right font-medium',
+                            dispatch.status === 'HANDED_OVER'
+                              ? 'text-emerald-600 dark:text-emerald-300'
+                              : 'text-amber-600 dark:text-amber-300'
+                          )}
+                        >
+                          {dispatch.status === 'HANDED_OVER'
+                            ? 'Entregado al transportista — pendiente de recepción'
+                            : 'Pendiente de entrega al transportista'}
                         </span>
                       </div>
                     </div>
@@ -629,6 +798,91 @@ export function DispatchDetailSheet({
                       placeholder="Observaciones de recepción (opcional)..."
                       className="mt-2 w-full resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     />
+
+                    <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-md border border-emerald-200 bg-emerald-50/50 px-3 py-2.5 text-xs text-gray-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={receptionConfirmed}
+                        onChange={(event) =>
+                          setReceptionConfirmed(event.target.checked)
+                        }
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-blue-600"
+                      />
+                      <span>
+                        <span className="block font-semibold text-gray-900 dark:text-slate-100">
+                          Confirmo recepción exitosa de la orden
+                        </span>
+                        <span className="mt-0.5 block text-gray-500 dark:text-slate-400">
+                          El transportista confirma que recibió la mercadería y
+                          que las cantidades son correctas.
+                        </span>
+                      </span>
+                    </label>
+
+                    <div className="mt-3 border-t border-gray-100 pt-3 dark:border-slate-800">
+                      <p className="text-xs font-medium text-gray-700 dark:text-slate-300">
+                        Evidencias fotográficas{' '}
+                        <span className="text-red-500">*</span>
+                      </p>
+                      <input
+                        ref={receptionFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(event) => {
+                          handleReceptionPhotosSelected(event.target.files);
+                          event.target.value = '';
+                        }}
+                      />
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {receptionPhotos.map((photo) => (
+                          <div
+                            key={photo.id}
+                            className="relative h-16 w-16 overflow-hidden rounded-md border border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800"
+                          >
+                            {photo.dataUrl ? (
+                              <img
+                                src={photo.dataUrl}
+                                alt={photo.label}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-full w-full items-center justify-center text-gray-400">
+                                <Camera className="h-5 w-5" />
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                removeReceptionPhoto(photo.id)
+                              }
+                              aria-label="Quitar fotografía"
+                              className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                        {receptionPhotos.length < 4 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              receptionFileInputRef.current?.click()
+                            }
+                            className="flex h-16 w-16 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-gray-300 text-gray-400 transition-colors hover:border-blue-400 hover:text-blue-500 dark:border-slate-600 dark:hover:border-blue-400"
+                          >
+                            <Camera className="h-4 w-4" />
+                            <span className="text-[11px]">Adjuntar</span>
+                          </button>
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">
+                        {receptionPhotos.length === 0
+                          ? 'Adjunta al menos una fotografía como evidencia de la recepción (máx. 4).'
+                          : `${receptionPhotos.length} de 4 fotografías adjuntas.`}
+                      </p>
+                    </div>
                   </section>
                   {renderTeam(dispatch)}
                   {renderDocuments(dispatch, 'Documentos', false)}
@@ -654,6 +908,24 @@ export function DispatchDetailSheet({
                         confirmado · Guía de remisión disponible
                       </span>
                     </p>
+                    {dispatch.pickupReception && (
+                      <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
+                        Recepción confirmada por{' '}
+                        {dispatch.pickupReception.confirmedBy} ·{' '}
+                        {dispatch.pickupReception.confirmedAt}
+                        {dispatch.pickupReception.photos.length > 0
+                          ? ` · ${dispatch.pickupReception.photos.length} evidencia${
+                              dispatch.pickupReception.photos.length === 1
+                                ? ''
+                                : 's'
+                            } fotográfica${
+                              dispatch.pickupReception.photos.length === 1
+                                ? ''
+                                : 's'
+                            }`
+                          : ''}
+                      </p>
+                    )}
                   </section>
                   {renderTeam(dispatch)}
                   {renderDocuments(dispatch, 'Documentos', false)}
@@ -968,7 +1240,7 @@ export function DispatchDetailSheet({
               </section>
             </div>
 
-            {/* Footer por estado */}
+            {/* Footer por estado y perfil */}
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-5 py-3 dark:border-slate-800">
               {dispatch.status === 'TO_SCHEDULE' && (
                 <>
@@ -980,79 +1252,102 @@ export function DispatchDetailSheet({
                   >
                     Cerrar
                   </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => onReprogram?.(dispatch)}
-                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-                  >
-                    Programar entrega
-                  </Button>
+                  {canSchedule && (
+                    <Button
+                      size="sm"
+                      onClick={() => onReprogram?.(dispatch)}
+                      className="h-9 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    >
+                      Programar entrega
+                    </Button>
+                  )}
                 </>
               )}
 
               {dispatch.status === 'SCHEDULED' && (
                 <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onReprogram?.(dispatch)}
-                    className="h-9 text-sm"
-                  >
-                    Reprogramar
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onViewRoute?.(dispatch)}
-                    className="h-9 text-sm"
-                  >
-                    Ver ruta
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      markReadyForPickup(dispatch.id);
-                      toast.success(
-                        'Despacho marcado como por recoger.'
-                      );
-                    }}
-                    className="h-9 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-                  >
-                    Marcar por recoger
-                  </Button>
+                  {canSchedule ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onReprogram?.(dispatch)}
+                        className="h-9 text-sm"
+                      >
+                        Reprogramar
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onViewRoute?.(dispatch)}
+                        className="h-9 text-sm"
+                      >
+                        Ver ruta
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          markReadyForPickup(dispatch.id);
+                          toast.success(
+                            'Despacho marcado como por recoger.'
+                          );
+                        }}
+                        className="h-9 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                      >
+                        Marcar por recoger
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenChange(false)}
+                      className="h-9 text-sm"
+                    >
+                      Cerrar
+                    </Button>
+                  )}
                 </>
               )}
 
-              {dispatch.status === 'TO_PICK' && !isReception && (
+              {dispatch.status === 'TO_PICK' && (
                 <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      toast('Orden de preparación', {
-                        description: `${dispatch.orderCode} · ${dispatch.orderNumber}`,
-                      })
-                    }
-                    className="h-9 text-sm"
-                  >
-                    Ver orden de preparación
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setReceivedIds(
-                        dispatch.products.map((product) => product.id)
-                      );
-                      setReceptionMode(true);
-                    }}
-                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-                  >
-                    Confirmar entrega al transportista
-                  </Button>
+                  {canSchedule ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          toast('Orden de preparación', {
+                            description: `${dispatch.orderCode} · ${dispatch.orderNumber}`,
+                          })
+                        }
+                        className="h-9 text-sm"
+                      >
+                        Ver orden de preparación
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={handleHandoverToTransport}
+                        className="h-9 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                      >
+                        Confirmar entrega al transportista
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenChange(false)}
+                      className="h-9 text-sm"
+                    >
+                      Cerrar
+                    </Button>
+                  )}
                 </>
               )}
 
-              {isReception && (
+              {dispatch.status === 'HANDED_OVER' && isTransport && (
                 <>
                   <Button
                     variant="outline"
@@ -1069,43 +1364,61 @@ export function DispatchDetailSheet({
                   </Button>
                   <Button
                     size="sm"
-                    onClick={() => {
-                      confirmPickup(dispatch.id);
-                      setReceptionMode(false);
-                      toast.success('Recepción confirmada correctamente.');
-                    }}
-                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    disabled={!canConfirmReception}
+                    onClick={handleConfirmReception}
+                    title={
+                      !canConfirmReception
+                        ? 'Marca todos los productos, adjunta al menos una fotografía y confirma la recepción exitosa.'
+                        : undefined
+                    }
+                    className="h-9 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-100"
                   >
                     Confirmar recepción
                   </Button>
                 </>
               )}
 
+              {dispatch.status === 'HANDED_OVER' && !isTransport && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onOpenChange(false)}
+                  className="h-9 text-sm"
+                >
+                  Cerrar
+                </Button>
+              )}
+
               {dispatch.status === 'IN_ROUTE' && (
                 <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onReprogram?.(dispatch)}
-                    className="h-9 text-sm"
-                  >
-                    Reprogramar
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onReportIncident?.(dispatch)}
-                    className="h-9 text-sm"
-                  >
-                    Reportar incidencia
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => onConfirmDelivery?.(dispatch)}
-                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
-                  >
-                    Confirmar entrega
-                  </Button>
+                  {isTransport ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onReportIncident?.(dispatch)}
+                        className="h-9 text-sm"
+                      >
+                        Reportar incidencia
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => onConfirmDelivery?.(dispatch)}
+                        className="h-9 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                      >
+                        Confirmar entrega
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onOpenChange(false)}
+                      className="h-9 text-sm"
+                    >
+                      Cerrar
+                    </Button>
+                  )}
                 </>
               )}
 
@@ -1126,7 +1439,7 @@ export function DispatchDetailSheet({
                   <Button
                     size="sm"
                     onClick={() => onOpenChange(false)}
-                    className="h-8 bg-blue-600 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
+                    className="h-9 bg-blue-600 px-4 text-sm text-gray-50 hover:bg-blue-700 dark:text-slate-100"
                   >
                     Cerrar
                   </Button>

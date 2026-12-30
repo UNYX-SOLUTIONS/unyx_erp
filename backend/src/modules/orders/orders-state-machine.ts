@@ -1,8 +1,7 @@
 import type { OrderStatus } from '@prisma/client';
 
 export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  DRAFT: ['NEGOTIATION', 'CANCELLED'],
-  NEGOTIATION: ['RESERVED', 'DRAFT', 'CANCELLED'],
+  NEGOTIATION: ['RESERVED', 'CANCELLED'],
   RESERVED: ['PICKING', 'CANCELLED'],
   PICKING: ['DISPATCHED', 'CANCELLED'],
   DISPATCHED: ['IN_TRANSIT'],

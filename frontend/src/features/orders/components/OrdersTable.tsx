@@ -44,7 +44,7 @@ interface Props {
   emptyMessage?: string;
 }
 
-const CANCELLABLE_STATUSES: OrderStatus[] = ['DRAFT', 'NEGOTIATION', 'RESERVED', 'PICKING'];
+const CANCELLABLE_STATUSES: OrderStatus[] = ['NEGOTIATION', 'RESERVED', 'PICKING'];
 
 const AVATAR_TONES = [
   'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
