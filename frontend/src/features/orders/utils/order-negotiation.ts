@@ -28,6 +28,7 @@ export const DELIVERY_MODALITY_LABELS: Record<OrderNegotiationValues['delivery']
 export const PAYMENT_MODALITY_LABELS: Record<PaymentModality, string> = {
   ANTICIPO_SALDO: 'Anticipo y saldo contra entrega',
   CONTADO: 'Contado',
+  TARJETA_CREDITO: 'Tarjeta de crédito',
   CREDITO: 'Crédito',
   POR_DEFINIR: 'Por definir',
 };
@@ -100,7 +101,8 @@ export function buildNegotiationDefaults(order: OrderDetailDto): OrderNegotiatio
 }
 
 export function getNegotiationCompletion(
-  values: OrderNegotiationValues
+  values: OrderNegotiationValues,
+  options?: { requireDelivery?: boolean }
 ): NegotiationCompletion {
   const billingComplete =
     Boolean(values.billing.idType) &&
@@ -110,7 +112,9 @@ export function getNegotiationCompletion(
     Boolean(values.billing.address.trim());
 
   const delivery = values.delivery;
+  const requireDelivery = options?.requireDelivery ?? true;
   const deliveryComplete =
+    !requireDelivery ||
     delivery.modality === 'TO_BE_ARRANGED' ||
     (delivery.modality === 'STORE_PICKUP'
       ? Boolean(delivery.contactName.trim()) &&

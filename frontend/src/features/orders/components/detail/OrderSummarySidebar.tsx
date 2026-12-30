@@ -286,32 +286,34 @@ export function OrderSummarySidebar({
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <div>
-              <SummaryLabel>Condiciones de entrega</SummaryLabel>
-              <SummaryValue className="font-medium">
-                {DELIVERY_MODALITY_LABELS[delivery.modality]}
-              </SummaryValue>
-              {delivery.modality === 'TO_BE_ARRANGED' ? (
-                <SummaryValue className="text-[10px] text-gray-500 dark:text-slate-400">
-                  Por coordinar con el cliente
+            {!isNegotiation && (
+              <div>
+                <SummaryLabel>Condiciones de entrega</SummaryLabel>
+                <SummaryValue className="font-medium">
+                  {DELIVERY_MODALITY_LABELS[delivery.modality]}
                 </SummaryValue>
-              ) : (
-                <>
+                {delivery.modality === 'TO_BE_ARRANGED' ? (
                   <SummaryValue className="text-[10px] text-gray-500 dark:text-slate-400">
-                    {[delivery.city, delivery.address, delivery.sector]
-                      .filter(Boolean)
-                      .join(' · ') || 'Dirección pendiente'}
+                    Por coordinar con el cliente
                   </SummaryValue>
-                  <SummaryValue className="text-[10px] text-gray-500 dark:text-slate-400">
-                    {delivery.contactName || 'Contacto pendiente'}
-                    {delivery.preferredDate
-                      ? ` · ${delivery.preferredDate} · ${formatDeliveryWindow(delivery)}`
-                      : ''}
-                  </SummaryValue>
-                </>
-              )}
-            </div>
-            <div>
+                ) : (
+                  <>
+                    <SummaryValue className="text-[10px] text-gray-500 dark:text-slate-400">
+                      {[delivery.city, delivery.address, delivery.sector]
+                        .filter(Boolean)
+                        .join(' · ') || 'Dirección pendiente'}
+                    </SummaryValue>
+                    <SummaryValue className="text-[10px] text-gray-500 dark:text-slate-400">
+                      {delivery.contactName || 'Contacto pendiente'}
+                      {delivery.preferredDate
+                        ? ` · ${delivery.preferredDate} · ${formatDeliveryWindow(delivery)}`
+                        : ''}
+                    </SummaryValue>
+                  </>
+                )}
+              </div>
+            )}
+            <div className={cn(isNegotiation && 'col-span-2')}>
               <SummaryLabel>Condiciones económicas</SummaryLabel>
               <SummaryValue className="font-medium">
                 {values.economic.paymentModality

@@ -81,6 +81,7 @@ export function OrderManagementPanel({
   const deliveryModality = form.watch('delivery.modality');
   const deliveryComplete = completion.delivery && deliveryModality !== 'TO_BE_ARRANGED';
   const reservedUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const isQuotationStage = order.status === 'NEGOTIATION';
   const effectiveReservedStage =
     workflowStage ?? (order.status === 'RESERVED' ? 'RESERVED' : undefined);
   const isPreparationStage = effectiveReservedStage === 'PREPARATION';
@@ -205,13 +206,15 @@ export function OrderManagementPanel({
           onToggle={() => toggle('billing')}
         />
 
-        <OrderDeliverySection
-          form={form}
-          status={sectionStatus(deliveryComplete, expanded.delivery)}
-          disabled={!canEdit}
-          expanded={expanded.delivery}
-          onToggle={() => toggle('delivery')}
-        />
+        {!isQuotationStage && (
+          <OrderDeliverySection
+            form={form}
+            status={sectionStatus(deliveryComplete, expanded.delivery)}
+            disabled={!canEdit}
+            expanded={expanded.delivery}
+            onToggle={() => toggle('delivery')}
+          />
+        )}
 
         <OrderEconomicSection
           form={form}

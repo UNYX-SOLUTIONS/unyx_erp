@@ -46,7 +46,14 @@ export function useOrderNegotiation(order: OrderDetailDto): UseOrderNegotiationR
   }, [form, order]);
 
   const values = form.watch();
-  const completion = useMemo(() => getNegotiationCompletion(values), [values]);
+  const isQuotationStage = order.status === 'NEGOTIATION';
+  const completion = useMemo(
+    () =>
+      getNegotiationCompletion(values, {
+        requireDelivery: !isQuotationStage,
+      }),
+    [isQuotationStage, values]
+  );
 
   const saveDraft = () => {
     const current = form.getValues();

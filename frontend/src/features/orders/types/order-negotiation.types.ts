@@ -4,7 +4,12 @@ import type { OrderDeliveryDto } from './order-api.types';
 
 export type OrderDeliveryModality = OrderDeliveryDto['modality'];
 export type BillingIdType = 'RUC' | 'CEDULA' | 'PASAPORTE' | 'CONSUMIDOR_FINAL';
-export type PaymentModality = 'ANTICIPO_SALDO' | 'CONTADO' | 'CREDITO' | 'POR_DEFINIR';
+export type PaymentModality =
+  | 'ANTICIPO_SALDO'
+  | 'CONTADO'
+  | 'TARJETA_CREDITO'
+  | 'CREDITO'
+  | 'POR_DEFINIR';
 export type PaymentMethod = 'TRANSFERENCIA' | 'EFECTIVO' | 'TARJETA' | 'CHEQUE' | 'POR_DEFINIR';
 export type AdvanceType = 'PERCENTAGE' | 'AMOUNT';
 

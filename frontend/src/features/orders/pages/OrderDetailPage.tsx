@@ -23,6 +23,7 @@ import { OrderEditProductsSheet } from '../components/detail/OrderEditProductsSh
 import { OrderManagementPanel } from '../components/detail/OrderManagementPanel';
 import { OrderPaymentSheet } from '../components/detail/OrderPaymentSheet';
 import { OrderPreparationRequestSheet } from '../components/detail/OrderPreparationRequestSheet';
+import { OrderPrintDocument } from '../components/detail/OrderPrintDocument';
 import { OrderProgressPanel } from '../components/detail/OrderProgressPanel';
 import { OrderStatusActions } from '../components/detail/OrderStatusActions';
 import { OrderSummarySidebar } from '../components/detail/OrderSummarySidebar';
@@ -355,6 +356,8 @@ function OrderDetailContent({ order }: { order: OrderDetailDto }) {
         open={editProductsSheetOpen}
         onOpenChange={setEditProductsSheetOpen}
       />
+
+      <OrderPrintDocument order={order} values={negotiation.values} />
     </div>
   );
 }

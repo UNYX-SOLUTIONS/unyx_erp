@@ -121,3 +121,28 @@
     animation: none;
   }
 }
+
+/* Impresión de pedidos: solo se imprime el documento del pedido */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+  }
+
+  body > :not(#order-print-root) {
+    display: none !important;
+  }
+
+  #order-print-root {
+    display: block !important;
+    width: 100%;
+    color: #111827;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
